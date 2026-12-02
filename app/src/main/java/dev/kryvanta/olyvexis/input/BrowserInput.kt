@@ -1,7 +1,9 @@
 package dev.kryvanta.olyvexis.input
 
+import android.os.Build
 import android.os.SystemClock
 import android.util.Log
+import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
 import dev.kryvanta.olyvexis.desktop.DesktopController
@@ -39,6 +41,10 @@ class BrowserInput(
     private var downTime = 0L
     private var pointerX = 0f
     private var pointerY = 0f
+    // On the HONOR Magic8 Pro with Android 17, injecting mouse events can crash system_server.
+    private val useTouchPointer = Build.VERSION.SDK_INT == 37 &&
+        Build.MANUFACTURER.equals("HONOR", ignoreCase = true) &&
+        Build.DEVICE.equals("HNBKQ", ignoreCase = true)
     private val keyDownTimes = HashMap<Int, Long>()
 
     init {
@@ -71,6 +77,7 @@ class BrowserInput(
         }
     }
 
+    @Synchronized
     private fun mouse(msg: JSONObject) {
         if (msg.optString("a") == "cancel") {
             if (buttons != 0) {
@@ -78,7 +85,8 @@ class BrowserInput(
                 val y = pointerY
                 val dt = downTime
                 buttons = 0
-                send { it.injectMouse(displayId, MotionEvent.ACTION_CANCEL, x, y, 0, 0, dt, 0f, 0f) }
+                if (useTouchPointer) sendTouch(MotionEvent.ACTION_CANCEL, x, y, dt)
+                else send { it.injectMouse(displayId, MotionEvent.ACTION_CANCEL, x, y, 0, 0, dt, 0f, 0f) }
             }
             return
         }
@@ -87,6 +95,10 @@ class BrowserInput(
         if (!x.isFinite() || !y.isFinite()) return
         pointerX = x
         pointerY = y
+        if (useTouchPointer) {
+            touchPointer(msg, x, y)
+            return
+        }
         val newButtons = msg.optInt("b") and (BUTTON_PRIMARY or BUTTON_SECONDARY or BUTTON_TERTIARY)
         val changed = when (msg.optInt("btn")) {
             0 -> BUTTON_PRIMARY
@@ -132,7 +144,36 @@ class BrowserInput(
         }
     }
 
+    private fun touchPointer(msg: JSONObject, x: Float, y: Float) {
+        when (msg.optString("a")) {
+            "down" -> if (msg.optInt("btn") == 0 && buttons == 0) {
+                buttons = BUTTON_PRIMARY
+                downTime = SystemClock.uptimeMillis()
+                sendTouch(MotionEvent.ACTION_DOWN, x, y, downTime)
+            }
+            "move" -> if (buttons != 0) sendTouch(MotionEvent.ACTION_MOVE, x, y, downTime)
+            "up" -> if (buttons != 0 && msg.optInt("b") and BUTTON_PRIMARY == 0) {
+                buttons = 0
+                sendTouch(MotionEvent.ACTION_UP, x, y, downTime)
+            }
+        }
+    }
+
+    private fun sendTouch(action: Int, x: Float, y: Float, downTime: Long) {
+        send { shell ->
+            val event = MotionEvent.obtain(downTime, SystemClock.uptimeMillis(), action, x, y, 0).apply {
+                source = InputDevice.SOURCE_TOUCHSCREEN
+            }
+            try {
+                shell.injectMotionEvent(displayId, event)
+            } finally {
+                event.recycle()
+            }
+        }
+    }
+
     private fun wheel(msg: JSONObject) {
+        if (useTouchPointer) return
         val x = (msg.optDouble("x") * width).toFloat()
         val y = (msg.optDouble("y") * height).toFloat()
         // Browser: dy > 0 scrolls down (~100 px per detent). Android: VSCROLL > 0 scrolls up.

@@ -26,6 +26,8 @@
 
 If Android blocks the wired desktop on your external display, tap **Laptop** to open the desktop in a browser over Wi-Fi.
 
+On the HONOR Magic8 Pro (HNBKQ) running Android 17, Olyvexis treats browser and phone-trackpad primary clicks and drags as touch input to avoid a system crash. Mouse hover, secondary click, and wheel scrolling are unavailable through those controls on this device.
+
 ## Build
 
 Requires JDK 17 or 21 and Android SDK (platform 35, `minSdk 30`).

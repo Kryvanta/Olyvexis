@@ -26,6 +26,8 @@
 
 Nếu Android chặn mở desktop qua cáp trên màn hình ngoài, chọn **Laptop** để mở desktop trong trình duyệt qua Wi-Fi.
 
+Trên HONOR Magic8 Pro (HNBKQ) chạy Android 17, Olyvexis chuyển thao tác bấm chính và kéo từ trình duyệt hoặc trackpad điện thoại thành thao tác chạm để tránh lỗi hệ thống. Di chuột qua nút, bấm phải và cuộn bánh xe hiện không khả dụng qua các cách điều khiển này.
+
 ## Build từ mã nguồn
 
 Cần JDK 17 hoặc 21 và Android SDK (platform 35, `minSdk 30`).
