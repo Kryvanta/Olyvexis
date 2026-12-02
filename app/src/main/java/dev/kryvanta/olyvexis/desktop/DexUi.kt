@@ -133,9 +133,6 @@ private object DexTheme {
     val accentBright = Color(0xFF409CFF)
     val text = Color(0xFFFFFFFF)
     val textDim = Color(0x99EBEBF5)
-    val close = Color(0xFFFF5F57)
-    val minimize = Color(0xFFFEBC2E)
-    val maximize = Color(0xFF28C840)
 }
 
 /** Gradient wallpaper presets; see [DesktopController.wallpaper] for the other choices. */
@@ -831,26 +828,21 @@ private fun Taskbar(
     val pinnedPackages = pinned.map { it.component.packageName }.toSet()
     val running = windows.map { it.app }.distinctBy { it.component.packageName }
         .filterNot { it.component.packageName in pinnedPackages }
-    val pillShape = RoundedCornerShape(15.dp)
 
     Row(
         modifier
             .fillMaxWidth()
             .height(with(density) { DesktopController.TASKBAR.toDp() })
-            .padding(start = 8.dp, end = 0.dp, bottom = 4.dp),
-        verticalAlignment = Alignment.Bottom,
+            .background(DexTheme.taskbar)
+            .padding(start = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        // Floating dock pill (system squircles, workspaces, pinned & running app icons)
         Row(
             Modifier
                 .weight(1f)
-                .height(48.dp)
-                .shadow(12.dp, pillShape)
-                .clip(pillShape)
-                .background(DexTheme.taskbar)
-                .border(1.dp, Color(0x24FFFFFF), pillShape)
-                .padding(horizontal = 8.dp),
+                .fillMaxHeight()
+                .horizontalScroll(rememberScrollState()),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
@@ -924,47 +916,30 @@ private fun Taskbar(
                     .background(Color(0x40FFFFFF)),
             )
 
-            // Pinned + running app icons (iDesk dock slot style)
-            Row(
-                Modifier.weight(1f).horizontalScroll(rememberScrollState()),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                (pinned + running).forEach { app ->
-                    val appWindows = windows.filter { it.app.component.packageName == app.component.packageName }
-                    val w = appWindows.maxByOrNull { it.z }
-                    val focused = w != null && w.id == top?.id && !w.minimized
-                    val isRunning = w != null
-                    TaskbarAppPill(
-                        app = app,
-                        running = isRunning,
-                        focused = focused,
-                        minimized = w?.minimized == true,
-                        onClick = {
-                            if (w == null) DesktopController.open(app) else DesktopController.toggleFromTaskbar(w.id)
-                        },
-                        onRightClick = { gx, gy ->
-                            onItemContextMenu(app, w, gx, gy)
-                        },
-                    )
-                }
+            (pinned + running).forEach { app ->
+                val appWindows = windows.filter { it.app.component.packageName == app.component.packageName }
+                val w = appWindows.maxByOrNull { it.z }
+                val focused = w != null && w.id == top?.id && !w.minimized
+                val isRunning = w != null
+                TaskbarAppPill(
+                    app = app,
+                    running = isRunning,
+                    focused = focused,
+                    minimized = w?.minimized == true,
+                    onClick = {
+                        if (w == null) DesktopController.open(app) else DesktopController.toggleFromTaskbar(w.id)
+                    },
+                    onRightClick = { gx, gy ->
+                        onItemContextMenu(app, w, gx, gy)
+                    },
+                )
             }
         }
 
-        // Right floating pill: system tray (opens QuickPanel)
-        Box(
-            Modifier
-                .height(48.dp)
-                .shadow(12.dp, pillShape)
-                .clip(pillShape)
-                .background(DexTheme.taskbar)
-                .border(1.dp, Color(0x24FFFFFF), pillShape),
-        ) {
-            SystemTray(
-                active = quickPanelOpen,
-                onClick = onToggleQuickPanel,
-            )
-        }
+        SystemTray(
+            active = quickPanelOpen,
+            onClick = onToggleQuickPanel,
+        )
 
         // Far right: Show desktop strip
         val showDeskSource = remember { MutableInteractionSource() }
@@ -1623,7 +1598,7 @@ private fun WindowFrame(window: AppWindow) {
             .border(1.dp, if (focused) DexTheme.borderAccent else DexTheme.borderLight, shape)
             .background(DexTheme.windowBackground),
     ) {
-        // Window title bar with macOS / iDesk traffic-light controls
+        // Window title bar
         Box(
             Modifier
                 .fillMaxWidth()
@@ -1673,32 +1648,12 @@ private fun WindowFrame(window: AppWindow) {
                     }
                 },
         ) {
-            val dotsSource = remember { MutableInteractionSource() }
-            val dotsHovered by dotsSource.collectIsHoveredAsState()
             Row(
-                Modifier
-                    .align(Alignment.CenterStart)
-                    .padding(start = 12.dp)
-                    .hoverable(dotsSource),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                Modifier.fillMaxSize().padding(start = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
-            ) {
-                val activeDots = focused || dotsHovered
-                TrafficDot(DexTheme.close, activeDots, dotsHovered, { DesktopController.close(window.id) }) { drawCloseGlyph(it) }
-                TrafficDot(DexTheme.minimize, activeDots, dotsHovered, { DesktopController.minimize(window.id) }) { drawMinimizeGlyph(it) }
-                TrafficDot(DexTheme.maximize, activeDots, dotsHovered, { DesktopController.toggleMaximize(window.id) }) {
-                    if (maximized) drawRestoreGlyph(it) else drawMaximizeGlyph(it)
-                }
-            }
-
-            Row(
-                Modifier
-                    .align(Alignment.Center)
-                    .padding(horizontal = 84.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 AppIcon(window.app, 16.dp)
+                Spacer(Modifier.width(6.dp))
                 Text(
                     window.app.label,
                     color = if (focused) DexTheme.text else DexTheme.textDim,
@@ -1706,21 +1661,35 @@ private fun WindowFrame(window: AppWindow) {
                     fontWeight = FontWeight.Medium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
                 )
-            }
-
-            TitleRoundButton(
-                active = window.keepOnTop,
-                activeColor = Color(0xFFFFD60A),
-                onClick = { DesktopController.toggleKeepOnTop(window.id) },
-                modifier = Modifier.align(Alignment.CenterEnd).padding(end = 10.dp),
-            ) {
-                Icon(
-                    DeskIcons.Pin,
-                    contentDescription = null,
-                    tint = if (window.keepOnTop) Color.Black else DexTheme.textDim.copy(alpha = 0.7f),
-                    modifier = Modifier.size(11.dp),
-                )
+                TitleRoundButton(
+                    active = window.keepOnTop,
+                    activeColor = Color(0xFFFFD60A),
+                    onClick = { DesktopController.toggleKeepOnTop(window.id) },
+                    modifier = Modifier.padding(horizontal = 4.dp),
+                ) {
+                    Icon(
+                        DeskIcons.Pin,
+                        contentDescription = null,
+                        tint = if (window.keepOnTop) Color.Black else DexTheme.textDim,
+                        modifier = Modifier.size(11.dp),
+                    )
+                }
+                WindowControl(stringResource(R.string.desk_win_minimize), { DesktopController.minimize(window.id) }) {
+                    drawMinimizeGlyph(it)
+                }
+                WindowControl(
+                    stringResource(if (maximized) R.string.desk_win_restore else R.string.desk_win_maximize),
+                    { DesktopController.toggleMaximize(window.id) },
+                ) {
+                    if (maximized) drawRestoreGlyph(it) else drawMaximizeGlyph(it)
+                }
+                WindowControl(
+                    stringResource(R.string.desk_win_close),
+                    { DesktopController.close(window.id) },
+                    hoverColor = Color(0xFFC42B1C),
+                ) { drawCloseGlyph(it) }
             }
         }
 
@@ -1797,24 +1766,24 @@ private fun WindowFrame(window: AppWindow) {
 }
 
 @Composable
-private fun TrafficDot(
-    color: Color,
-    active: Boolean,
-    showGlyph: Boolean,
+private fun WindowControl(
+    label: String,
     onClick: () -> Unit,
+    hoverColor: Color = Color(0x26FFFFFF),
     glyph: DrawScope.(Color) -> Unit,
 ) {
+    val source = remember { MutableInteractionSource() }
+    val hovered by source.collectIsHoveredAsState()
     Box(
         Modifier
-            .size(16.dp)
-            .clip(CircleShape)
-            .background(if (active) color else Color(0xFF595959))
-            .clickable(onClick = onClick),
+            .width(34.dp)
+            .fillMaxHeight()
+            .background(if (hovered) hoverColor else Color.Transparent)
+            .hoverable(source)
+            .clickable(interactionSource = source, indication = null, onClickLabel = label, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        if (showGlyph) {
-            Canvas(Modifier.size(7.dp)) { glyph(Color(0x99000000)) }
-        }
+        Canvas(Modifier.size(10.dp)) { glyph(DexTheme.text) }
     }
 }
 

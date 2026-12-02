@@ -148,6 +148,8 @@
     <string name="desk_win_show">Hiện cửa sổ</string>
     <string name="desk_win_focus">Đưa lên trước</string>
     <string name="desk_win_minimize">Thu nhỏ</string>
+    <string name="desk_win_maximize">Phóng to</string>
+    <string name="desk_win_restore">Khôi phục kích thước cửa sổ</string>
     <string name="desk_win_snap_left">Bám nửa trái</string>
     <string name="desk_win_snap_right">Bám nửa phải</string>
     <string name="desk_win_close">Đóng cửa sổ</string>

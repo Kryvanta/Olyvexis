@@ -148,6 +148,8 @@
     <string name="desk_win_show">Show window</string>
     <string name="desk_win_focus">Bring to front</string>
     <string name="desk_win_minimize">Minimize</string>
+    <string name="desk_win_maximize">Maximize</string>
+    <string name="desk_win_restore">Restore window</string>
     <string name="desk_win_snap_left">Snap left</string>
     <string name="desk_win_snap_right">Snap right</string>
     <string name="desk_win_close">Close window</string>
