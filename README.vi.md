@@ -2,7 +2,7 @@
 
 **Chế độ desktop cho điện thoại Android chưa có desktop riêng.** Cắm màn hình ngoài qua USB-C, hoặc mở trình duyệt trên laptop / TV cùng Wi-Fi: màn hình lớn có desktop hoàn chỉnh với cửa sổ di chuyển/đổi cỡ tự do, thanh tác vụ và ngăn ứng dụng. Điện thoại trở thành trackpad và bàn phím.
 
-[English](README.md) · Phát triển bởi **Kryvanta** · Dùng iPhone / iPad? Xem [iDesk](https://github.com/itshieuk/iDesk), dự án chị em có cùng giao diện và phím tắt
+[English](README.md) · Phát triển bởi **Kryvanta** · Dùng iPhone / iPad? Xem [iDesk](https://github.com/Kryvanta/iDesk), dự án chị em có cùng giao diện và phím tắt
 
 > **Lưu ý:** Olyvexis cần Android 11+ và [Shizuku](https://shizuku.rikka.app/) (bật bằng Gỡ lỗi không dây ngay trên máy - không cần root, không cần máy tính). Ứng dụng không thay thế Samsung DeX, Motorola Ready For hay Honor PC mode; hãy tắt chế độ của hãng trước khi dùng qua cáp.
 
@@ -20,7 +20,7 @@
 
 | Cách dùng               | Cần có                                                                               |
 | ----------------------- | ------------------------------------------------------------------------------------ |
-| **Qua cáp**             | Cáp USB-C → HDMI / DisplayPort (máy hỗ trợ xuất hình)                                |
+| **Qua cáp**             | Cáp USB-C sang HDMI / DisplayPort (máy hỗ trợ xuất hình)                             |
 | **Laptop / TV (Wi-Fi)** | Bấm **Laptop** và mở địa chỉ `https://` (hoặc `http://`) trên trình duyệt cùng Wi-Fi |
 | **Qua USB (adb)**       | `adb forward tcp:8765 tcp:8765` rồi mở `http://localhost:8765`                       |
 
@@ -50,4 +50,4 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 | `Alt + F4`                 | Đóng cửa sổ đang chọn                    |
 | `Esc`                      | Đóng Ngăn ứng dụng / Quick Panel / menu  |
 
-[GPL-3.0](LICENSE) · © Kryvanta · Olyvexis không liên quan tới Google, Shizuku hay nhà phát triển app nào.
+[AGPL-3.0](LICENSE) · © Kryvanta · Olyvexis không liên quan tới Google, Shizuku hay nhà phát triển app nào.

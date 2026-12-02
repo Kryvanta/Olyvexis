@@ -2,7 +2,7 @@
 
 **Desktop mode for Android phones without built-in desktop support.** Connect an external monitor over USB-C, or open a browser on your laptop or TV over Wi-Fi: the big screen gets a full desktop with movable, resizable windows, a taskbar, and an app drawer. Your phone becomes the trackpad and keyboard.
 
-[Tiếng Việt](README.vi.md) · Developed by **Kryvanta** · Looking for iOS/iPadOS? See [iDesk](https://github.com/itshieuk/iDesk), the sister project with the same desktop look and shortcuts
+[Tiếng Việt](README.vi.md) · Developed by **Kryvanta** · Looking for iOS/iPadOS? See [iDesk](https://github.com/Kryvanta/iDesk), the sister project with the same desktop look and shortcuts
 
 > **Note:** Olyvexis requires Android 11+ and [Shizuku](https://shizuku.rikka.app/) (activated via Wireless Debugging - no root, no PC required). It does not replace Samsung DeX, Motorola Ready For, or Honor PC mode; disable vendor desktop mode first if your device has one.
 
@@ -20,7 +20,7 @@
 
 | Mode                    | What you need                                                                                |
 | ----------------------- | -------------------------------------------------------------------------------------------- |
-| **Cable**               | USB-C → HDMI / DisplayPort cable (for phones with DP Alt Mode)                               |
+| **Cable**               | USB-C to HDMI / DisplayPort cable (for phones with DP Alt Mode)                              |
 | **Laptop / TV (Wi-Fi)** | Tap **Laptop** and open the `https://` (or `http://`) address in a browser on the same Wi-Fi |
 | **USB (adb)**           | `adb forward tcp:8765 tcp:8765` and open `http://localhost:8765`                             |
 
@@ -68,4 +68,4 @@ Package: `dev.kryvanta.olyvexis`
 
 Browser client assets live in `app/src/main/assets/web/`.
 
-[GPL-3.0](LICENSE) · © Kryvanta · Olyvexis is not affiliated with Google, Shizuku or any app developer.
+[AGPL-3.0](LICENSE) · © Kryvanta · Olyvexis is not affiliated with Google, Shizuku or any app developer.
