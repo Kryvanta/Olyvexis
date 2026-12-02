@@ -26,7 +26,7 @@
 
 Nếu Android chặn mở desktop qua cáp trên màn hình ngoài, chọn **Laptop** để mở desktop trong trình duyệt qua Wi-Fi.
 
-Trên HONOR Magic8 Pro (HNBKQ) chạy Android 17, Olyvexis chuyển thao tác bấm chính và kéo từ trình duyệt hoặc trackpad điện thoại thành thao tác chạm để tránh lỗi hệ thống. Di chuột qua nút, bấm phải và cuộn bánh xe hiện không khả dụng qua các cách điều khiển này.
+Trên HONOR Magic8 Pro (HNBKQ) chạy Android 17, việc giả lập chuột có thể làm hệ thống bị lỗi, nên Olyvexis gửi thao tác chuột từ trình duyệt hoặc trackpad điện thoại thẳng vào màn hình desktop của mình. Bên trong cửa sổ app trên máy này, bấm và kéo thành thao tác chạm, bấm phải thành nhấn giữ, cuộn bánh xe thành vuốt ngắn, còn di chuột qua nút thì không khả dụng.
 
 Để khôi phục hình nền động mặc định từ điện thoại, mở **Cài đặt** rồi chọn **Khôi phục hình nền desktop mặc định**.
 

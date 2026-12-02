@@ -1,6 +1,5 @@
 package dev.kryvanta.olyvexis.input
 
-import android.os.Build
 import android.os.SystemClock
 import android.util.Log
 import android.view.KeyEvent
@@ -41,10 +40,6 @@ class BrowserInput(
     private var downTime = 0L
     private var pointerX = 0f
     private var pointerY = 0f
-    // On the HONOR Magic8 Pro with Android 17, injecting mouse events can crash system_server.
-    private val useTouchPointer = Build.VERSION.SDK_INT == 37 &&
-        Build.MANUFACTURER.equals("HONOR", ignoreCase = true) &&
-        Build.DEVICE.equals("HNBKQ", ignoreCase = true)
     private val keyDownTimes = HashMap<Int, Long>()
 
     init {
@@ -85,20 +80,13 @@ class BrowserInput(
                 val y = pointerY
                 val dt = downTime
                 buttons = 0
-                if (useTouchPointer) sendTouch(MotionEvent.ACTION_CANCEL, x, y, dt)
-                else send { it.injectMouse(displayId, MotionEvent.ACTION_CANCEL, x, y, 0, 0, dt, 0f, 0f) }
+                pointer(MotionEvent.ACTION_CANCEL, x, y, 0, 0, dt)
             }
             return
         }
         val x = (msg.optDouble("x") * width).toFloat().coerceIn(0f, width - 1f)
         val y = (msg.optDouble("y") * height).toFloat().coerceIn(0f, height - 1f)
         if (!x.isFinite() || !y.isFinite()) return
-        if (useTouchPointer) {
-            touchPointer(msg, x, y)
-            pointerX = x
-            pointerY = y
-            return
-        }
         pointerX = x
         pointerY = y
         val newButtons = msg.optInt("b") and (BUTTON_PRIMARY or BUTTON_SECONDARY or BUTTON_TERTIARY)
@@ -113,7 +101,7 @@ class BrowserInput(
                 val action = if (buttons == 0) MotionEvent.ACTION_HOVER_MOVE else MotionEvent.ACTION_MOVE
                 val b = buttons
                 val dt = downTime
-                send { it.injectMouse(displayId, action, x, y, b, 0, dt, 0f, 0f) }
+                pointer(action, x, y, b, 0, dt)
             }
             "down" -> {
                 val first = buttons == 0
@@ -121,13 +109,11 @@ class BrowserInput(
                 if (first) downTime = SystemClock.uptimeMillis()
                 val b = buttons
                 val dt = downTime
-                send {
-                    if (first) {
-                        it.injectMouse(displayId, MotionEvent.ACTION_HOVER_EXIT, x, y, 0, 0, 0, 0f, 0f)
-                        it.injectMouse(displayId, MotionEvent.ACTION_DOWN, x, y, b, 0, dt, 0f, 0f)
-                    }
-                    it.injectMouse(displayId, MotionEvent.ACTION_BUTTON_PRESS, x, y, b, changed, dt, 0f, 0f)
+                if (first) {
+                    pointer(MotionEvent.ACTION_HOVER_EXIT, x, y, 0, 0, 0)
+                    pointer(MotionEvent.ACTION_DOWN, x, y, b, 0, dt)
                 }
+                pointer(MotionEvent.ACTION_BUTTON_PRESS, x, y, b, changed, dt)
             }
             "up" -> {
                 if (buttons == 0) return
@@ -135,49 +121,32 @@ class BrowserInput(
                 buttons = newButtons and changed.inv()
                 val b = buttons
                 val dt = downTime
-                send {
-                    it.injectMouse(displayId, MotionEvent.ACTION_BUTTON_RELEASE, x, y, b, changed, dt, 0f, 0f)
-                    if (b == 0) {
-                        it.injectMouse(displayId, MotionEvent.ACTION_UP, x, y, 0, 0, dt, 0f, 0f)
-                        it.injectMouse(displayId, MotionEvent.ACTION_HOVER_ENTER, x, y, 0, 0, 0, 0f, 0f)
-                    }
+                pointer(MotionEvent.ACTION_BUTTON_RELEASE, x, y, b, changed, dt)
+                if (b == 0) {
+                    pointer(MotionEvent.ACTION_UP, x, y, 0, 0, dt)
+                    pointer(MotionEvent.ACTION_HOVER_ENTER, x, y, 0, 0, 0)
                 }
             }
         }
     }
 
-    private fun touchPointer(msg: JSONObject, x: Float, y: Float) {
-        when (msg.optString("a")) {
-            "down" -> if (msg.optInt("btn", -1) == 0) {
-                // A disconnected viewer may never deliver its final pointer-up.
-                if (buttons != 0) sendTouch(MotionEvent.ACTION_CANCEL, pointerX, pointerY, downTime)
-                buttons = BUTTON_PRIMARY
-                downTime = SystemClock.uptimeMillis()
-                sendTouch(MotionEvent.ACTION_DOWN, x, y, downTime)
-            }
-            "move" -> if (buttons != 0) sendTouch(MotionEvent.ACTION_MOVE, x, y, downTime)
-            "up" -> if (buttons != 0 &&
-                (msg.optInt("btn", -1) == 0 || msg.optInt("b") and BUTTON_PRIMARY == 0)
-            ) {
-                buttons = 0
-                sendTouch(MotionEvent.ACTION_UP, x, y, downTime)
-            }
-        }
-    }
-
-    private fun sendTouch(action: Int, x: Float, y: Float, downTime: Long) {
-        DesktopActivity.postPointerTouch(displayId, action, x, y, downTime)
+    /**
+     * One mouse event on the desktop display. Where injecting mouse events is unsafe, it goes straight to
+     * our desktop activity instead, which still sees buttons, hover and the wheel.
+     */
+    private fun pointer(action: Int, x: Float, y: Float, buttons: Int, changed: Int, downTime: Long, v: Float = 0f, h: Float = 0f) {
+        if (InputCompat.mouseInjectionUnsafe) DesktopActivity.postPointer(displayId, action, x, y, downTime, buttons, v, h)
+        else send { it.injectMouse(displayId, action, x, y, buttons, changed, downTime, v, h) }
     }
 
     private fun wheel(msg: JSONObject) {
-        if (useTouchPointer) return
         val x = (msg.optDouble("x") * width).toFloat()
         val y = (msg.optDouble("y") * height).toFloat()
         // Browser: dy > 0 scrolls down (~100 px per detent). Android: VSCROLL > 0 scrolls up.
         val v = (-msg.optDouble("dy") / 100.0).toFloat().coerceIn(-10f, 10f)
         val h = (msg.optDouble("dx") / 100.0).toFloat().coerceIn(-10f, 10f)
         if (v == 0f && h == 0f) return
-        send { it.injectMouse(displayId, MotionEvent.ACTION_SCROLL, x, y, 0, 0, 0, v, h) }
+        pointer(MotionEvent.ACTION_SCROLL, x, y, 0, 0, 0, v, h)
     }
 
     private var metaDown = false

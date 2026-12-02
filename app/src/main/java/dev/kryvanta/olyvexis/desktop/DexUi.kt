@@ -272,7 +272,10 @@ internal fun Desktop() {
                         val e = awaitPointerEvent()
                         // Menu rows own the entire click through release. The menu's
                         // separate backdrop handles presses outside it.
-                        if (e.type == PointerEventType.Press && DesktopController.contextMenu.value == null) {
+                        // A press already consumed by a child (an app window, a desktop icon) is not a desktop click.
+                        if (e.type == PointerEventType.Press && DesktopController.contextMenu.value == null &&
+                            e.changes.none { it.isConsumed }
+                        ) {
                             val pos = e.changes.first().position
                             if (e.buttons.isSecondaryPressed) {
                                 val mx = pos.x.toInt()

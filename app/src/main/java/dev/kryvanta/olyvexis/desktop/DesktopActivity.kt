@@ -49,29 +49,42 @@ class DesktopActivity : ComponentActivity() {
         private val pointerHandler = Handler(Looper.getMainLooper())
         private var pointerHost: WeakReference<DesktopActivity>? = null
 
-        /** Deliver compatibility touches to our own desktop without going through InputDispatcher. */
-        internal fun postPointerTouch(displayId: Int, action: Int, x: Float, y: Float, downTime: Long) {
+        /**
+         * Deliver mouse events to our own desktop without going through InputDispatcher, for devices where
+         * injecting them is unsafe ([dev.kryvanta.olyvexis.input.InputCompat]). App windows under the pointer
+         * turn them into touches before injecting (see [DesktopController.forwardMotion]).
+         */
+        internal fun postPointer(
+            displayId: Int, action: Int, x: Float, y: Float, downTime: Long, buttons: Int,
+            vscroll: Float = 0f, hscroll: Float = 0f,
+        ) {
             pointerHandler.post {
                 val host = pointerHost?.get() ?: return@post
                 if (host.homeDisplayId != displayId || host.isFinishing || host.movedAway() ||
                     !host.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
                 ) return@post
-                val finger = MotionEvent.PointerProperties().apply {
+                val mouse = MotionEvent.PointerProperties().apply {
                     id = 0
-                    toolType = MotionEvent.TOOL_TYPE_FINGER
+                    toolType = MotionEvent.TOOL_TYPE_MOUSE
                 }
                 val point = MotionEvent.PointerCoords().apply {
                     this.x = x
                     this.y = y
-                    pressure = if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) 0f else 1f
-                    size = 1f
+                    pressure = if (buttons != 0) 1f else 0f
+                    setAxisValue(MotionEvent.AXIS_VSCROLL, vscroll)
+                    setAxisValue(MotionEvent.AXIS_HSCROLL, hscroll)
                 }
                 val event = MotionEvent.obtain(
-                    downTime, SystemClock.uptimeMillis(), action, 1, arrayOf(finger), arrayOf(point),
-                    0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0,
+                    downTime, SystemClock.uptimeMillis(), action, 1, arrayOf(mouse), arrayOf(point),
+                    0, buttons, 1f, 1f, 0, 0, InputDevice.SOURCE_MOUSE, 0,
                 )
                 try {
-                    host.dispatchTouchEvent(event)
+                    // Same split as View.dispatchPointerEvent: hover, wheel and button changes are generic motion.
+                    when (action) {
+                        MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL ->
+                            host.dispatchTouchEvent(event)
+                        else -> host.dispatchGenericMotionEvent(event)
+                    }
                 } finally {
                     event.recycle()
                 }

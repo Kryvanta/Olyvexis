@@ -559,8 +559,17 @@ object DesktopController {
         quickPanelOpen.value = false
     }
 
+    private val mouseAsTouch = dev.kryvanta.olyvexis.input.MouseAsTouch(scope) { displayId, event ->
+        inputQueue.trySend(displayId to event)
+    }
+
     fun forwardMotion(windowId: Int, event: MotionEvent) {
-        val displayId = find(windowId)?.displayId ?: return
+        val window = find(windowId) ?: return
+        val displayId = window.displayId ?: return
+        if (dev.kryvanta.olyvexis.input.InputCompat.mouseInjectionUnsafe && event.isFromSource(android.view.InputDevice.SOURCE_MOUSE)) {
+            mouseAsTouch.onMouse(displayId, event, window.width, window.height)
+            return
+        }
         inputQueue.trySend(displayId to MotionEvent.obtain(event))
     }
 

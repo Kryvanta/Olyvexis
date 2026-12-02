@@ -26,7 +26,7 @@
 
 If Android blocks the wired desktop on your external display, tap **Laptop** to open the desktop in a browser over Wi-Fi.
 
-On the HONOR Magic8 Pro (HNBKQ) running Android 17, Olyvexis treats browser and phone-trackpad primary clicks and drags as touch input to avoid a system crash. Mouse hover, secondary click, and wheel scrolling are unavailable through those controls on this device.
+On the HONOR Magic8 Pro (HNBKQ) running Android 17, injecting mouse events can crash the system, so Olyvexis delivers browser and phone-trackpad mouse input to its desktop directly. Inside app windows on this device, clicks and drags become touches, a right-click becomes a long press, the wheel becomes a short swipe, and hover is unavailable.
 
 To restore the default dynamic wallpaper from the phone, open **Settings** and tap **Restore default desktop wallpaper**.
 
