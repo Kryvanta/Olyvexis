@@ -24,6 +24,8 @@
 | **Laptop / TV (Wi-Fi)** | Bấm **Laptop** và mở địa chỉ `https://` (hoặc `http://`) trên trình duyệt cùng Wi-Fi |
 | **Qua USB (adb)**       | `adb forward tcp:8765 tcp:8765` rồi mở `http://localhost:8765`                       |
 
+Nếu Android chặn mở desktop qua cáp trên màn hình ngoài, chọn **Laptop** để mở desktop trong trình duyệt qua Wi-Fi.
+
 ## Build từ mã nguồn
 
 Cần JDK 17 hoặc 21 và Android SDK (platform 35, `minSdk 30`).

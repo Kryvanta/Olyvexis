@@ -18,6 +18,7 @@
     <string name="banner_guide">Hướng dẫn</string>
     <string name="banner_vendor_desktop">%1$s vẫn đang chạy trên màn hình ngoài. Tắt %1$s rồi cắm lại cáp để Olyvexis có trọn màn hình.</string>
     <string name="action_retry">Thử lại</string>
+    <string name="cable_launch_blocked">Android không thể mở desktop trên màn hình này. Chọn Laptop để mở desktop trong trình duyệt qua Wi-Fi.</string>
 
     <!-- Nút điều khiển & Trackpad -->
     <string name="btn_apps">Ứng dụng</string>

@@ -1,26 +1,35 @@
 package dev.kryvanta.olyvexis.display
 
-import android.content.ComponentName
+import android.app.ActivityManager
+import android.app.ActivityOptions
 import android.content.Context
+import android.content.Intent
 import android.hardware.display.DisplayManager
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import dev.kryvanta.olyvexis.R
 import dev.kryvanta.olyvexis.desktop.DesktopActivity
 import dev.kryvanta.olyvexis.desktop.DesktopController
+import dev.kryvanta.olyvexis.desktop.ScreenCapture
 import dev.kryvanta.olyvexis.input.ActiveInput
 import dev.kryvanta.olyvexis.input.BrowserInput
 import dev.kryvanta.olyvexis.shizuku.ShellCommands
 import dev.kryvanta.olyvexis.shizuku.ShizukuManager
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 sealed interface CableState {
     data object Idle : CableState
@@ -77,11 +86,18 @@ object CableSession {
             val vendor = mode.vendorDesktop ?: vendorDesktopOn(mode.displayId)
             // Launch fullscreen (windowingMode 1): if DeX/OEM desktop mode is active it wraps apps in
             // a floating window; fullscreen lets Olyvexis cover the entire external display.
-            val component = ComponentName(context, DesktopActivity::class.java).flattenToShortString()
+            val intent = Intent(context, DesktopActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            val component = requireNotNull(intent.component).flattenToShortString()
             val r = ShizukuManager.runCommand(
                 "am start --display ${mode.displayId} --windowingMode $WINDOWING_MODE_FULLSCREEN -n $component",
             )
-            if (!r.isSuccess || r.stdout.contains("Error")) error("Could not open the desktop: ${r.stdout} ${r.stderr}".trim())
+            val output = "${r.stdout} ${r.stderr}".trim()
+            if (output.contains("SecurityException") || output.contains("Permission Denial")) {
+                Log.w(TAG, "Shell launch denied on display #${mode.displayId}: $output")
+                launchFromApp(context, mode.displayId, intent)
+            } else if (!r.isSuccess || output.contains("Error")) {
+                error("Could not open the desktop: $output")
+            }
             fillDisplay(mode)
             input = BrowserInput(mode.displayId, mode.width, mode.height).also {
                 it.drawCursor = true
@@ -91,9 +107,37 @@ object CableSession {
             _state.value = CableState.Running(mode.displayId, mode.name, vendor)
             Log.i(TAG, "Desktop on ${mode.name} (#${mode.displayId}) ${mode.width}x${mode.height}")
         } catch (e: Exception) {
+            withContext(NonCancellable) {
+                if (ScreenCapture.desktopDisplayId == mode.displayId) {
+                    DesktopController.finishRequests.value += 1
+                }
+                runCatching { restoreSettings(context) }
+                    .onFailure { Log.w(TAG, "Could not restore settings after failed launch", it) }
+            }
+            if (e is CancellationException) {
+                _state.value = CableState.Idle
+                throw e
+            }
             Log.e(TAG, "Could not start", e)
             _state.value = CableState.Failed(e.message ?: e.toString())
         }
+    }
+
+    private suspend fun launchFromApp(context: Context, displayId: Int, intent: Intent) {
+        val manager = context.getSystemService(ActivityManager::class.java)
+        val message = context.getString(R.string.cable_launch_blocked)
+        check(manager.isActivityStartAllowedOnDisplay(context, displayId, intent)) { message }
+        try {
+            val options = ActivityOptions.makeBasic().setLaunchDisplayId(displayId)
+            context.startActivity(intent, options.toBundle())
+        } catch (e: SecurityException) {
+            throw IllegalStateException(message, e)
+        }
+        val opened = withTimeoutOrNull(3_000) {
+            while (ScreenCapture.desktopDisplayId != displayId) delay(50)
+            true
+        }
+        check(opened == true) { message }
     }
 
     suspend fun stop(context: Context) = mutex.withLock {
@@ -144,7 +188,7 @@ object CableSession {
      */
     private suspend fun fillDisplay(mode: DisplayMode.External) {
         repeat(6) { attempt ->
-            kotlinx.coroutines.delay(if (attempt == 0) 400 else 300)
+            delay(if (attempt == 0) 400 else 300)
             val list = ShizukuManager.runCommand("am stack list").stdout
             val line = list.lineSequence().firstOrNull { it.contains("dev.kryvanta.olyvexis/dev.kryvanta.olyvexis.desktop.DesktopActivity") }
                 ?: return@repeat
@@ -191,7 +235,8 @@ object CableSession {
         if (!prefs.getBoolean("saved", false)) return
         for ((key, setting) in listOf("desktop" to "force_desktop_mode_on_external_displays", "freeform" to "enable_freeform_support")) {
             val old = prefs.getString(key, "null")
-            ShizukuManager.runCommand(ShellCommands.restoreGlobalSetting(setting, old))
+            val result = ShizukuManager.runCommand(ShellCommands.restoreGlobalSetting(setting, old))
+            check(result.isSuccess) { "Could not restore $setting: ${result.stderr.ifBlank { result.stdout }}" }
         }
         prefs.edit().clear().apply()
     }

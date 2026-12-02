@@ -24,6 +24,8 @@
 | **Laptop / TV (Wi-Fi)** | Tap **Laptop** and open the `https://` (or `http://`) address in a browser on the same Wi-Fi |
 | **USB (adb)**           | `adb forward tcp:8765 tcp:8765` and open `http://localhost:8765`                             |
 
+If Android blocks the wired desktop on your external display, tap **Laptop** to open the desktop in a browser over Wi-Fi.
+
 ## Build
 
 Requires JDK 17 or 21 and Android SDK (platform 35, `minSdk 30`).

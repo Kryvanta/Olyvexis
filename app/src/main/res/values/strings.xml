@@ -18,6 +18,7 @@
     <string name="banner_guide">Guide</string>
     <string name="banner_vendor_desktop">%1$s is still running on the external display. Turn off %1$s and reconnect the cable so Olyvexis can use the full screen.</string>
     <string name="action_retry">Retry</string>
+    <string name="cable_launch_blocked">Android could not open the desktop on this display. Use Laptop to open the desktop in a browser over Wi-Fi.</string>
 
     <!-- Pad buttons & Trackpad -->
     <string name="btn_apps">Apps</string>
