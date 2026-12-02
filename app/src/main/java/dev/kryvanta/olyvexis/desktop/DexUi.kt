@@ -237,7 +237,7 @@ internal fun Desktop() {
             x = mx,
             y = my,
             items = listOf(
-                context.getString(R.string.desk_menu_dynamic_wallpaper) to { DesktopController.setWallpaper(-1) },
+                context.getString(R.string.wallpaper_reset_default) to DesktopController::resetWallpaper,
                 context.getString(R.string.wallpaper_choose_photo) to { DesktopController.wallpaperPicker?.invoke() },
                 (if (DesktopController.nightLight.value) context.getString(R.string.desk_menu_night_off)
                 else context.getString(R.string.desk_menu_night_on)) to { DesktopController.toggleNightLight() },
@@ -449,7 +449,7 @@ internal fun Desktop() {
                 wallpaper = wallpaper,
                 brightness = brightness,
                 onToggleNightLight = { DesktopController.toggleNightLight() },
-                onDynamicWallpaper = { DesktopController.setWallpaper(-1) },
+                onDynamicWallpaper = DesktopController::resetWallpaper,
                 onMinimizeAll = { DesktopController.minimizeAll() },
                 onBrightnessChange = { DesktopController.setBrightness(it) },
                 onFocusWindow = {

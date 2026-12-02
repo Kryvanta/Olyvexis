@@ -97,7 +97,8 @@ object DesktopController {
     val stickyNoteText = MutableStateFlow("")
 
     /** Wallpaper: -1 dynamic time-of-day, [WALLPAPER_PHOTO] the user's photo, 0..N a gradient preset. */
-    val wallpaper = MutableStateFlow(-1)
+    const val DEFAULT_WALLPAPER = -1
+    val wallpaper = MutableStateFlow(DEFAULT_WALLPAPER)
     val nightLight = MutableStateFlow(false)
     val brightness = MutableStateFlow(1f)
     val showWidgets = MutableStateFlow(true)
@@ -139,7 +140,7 @@ object DesktopController {
         if (prefs != null) return
         val p = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         prefs = p
-        wallpaper.value = p.getInt("wallpaper", -1)
+        wallpaper.value = p.getInt("wallpaper", DEFAULT_WALLPAPER)
         loadPhotoWallpaper(context.applicationContext)
         nightLight.value = p.getBoolean("night_light", false)
         brightness.value = p.getFloat("brightness", 1f).coerceIn(0.35f, 1f)
@@ -276,6 +277,8 @@ object DesktopController {
         wallpaper.value = index
         prefs?.edit()?.putInt("wallpaper", index)?.apply()
     }
+
+    fun resetWallpaper() = setWallpaper(DEFAULT_WALLPAPER)
 
     fun toggleNightLight() {
         val next = !nightLight.value

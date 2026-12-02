@@ -809,7 +809,7 @@ internal fun DesktopSettingsOverlay(
 
                         SettingsPane.Wallpaper -> {
                             val tiles = buildList<Pair<Int, List<Color>>> {
-                                add(-1 to listOf(Color(0xFF1E3A8A), Color(0xFF4C1D95), Color(0xFF0E7490)))
+                                add(DesktopController.DEFAULT_WALLPAPER to listOf(Color(0xFF1E3A8A), Color(0xFF4C1D95), Color(0xFF0E7490)))
                                 wallpapers.forEachIndexed { idx, colors -> add(idx to colors) }
                             }
                             Column(

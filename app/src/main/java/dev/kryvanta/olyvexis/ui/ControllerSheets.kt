@@ -57,6 +57,7 @@ import androidx.compose.ui.unit.sp
 import dev.kryvanta.olyvexis.BuildConfig
 import dev.kryvanta.olyvexis.R
 import dev.kryvanta.olyvexis.desktop.AppRepository
+import dev.kryvanta.olyvexis.desktop.DesktopController
 import dev.kryvanta.olyvexis.desktop.desktopShortcutRows
 import dev.kryvanta.olyvexis.desktop.foldAccents
 import dev.kryvanta.olyvexis.desktop.LaunchableApp
@@ -260,6 +261,7 @@ fun SettingsSheet(
     val scroll by InputSettings.scrollSpeed.collectAsState()
     val natural by InputSettings.naturalScrolling.collectAsState()
     val accel by InputSettings.pointerAcceleration.collectAsState()
+    val wallpaper by DesktopController.wallpaper.collectAsState()
     PhoneSheet(stringResource(R.string.sheet_settings_title), onDismiss) {
         Column(
             Modifier.verticalScroll(rememberScrollState()),
@@ -278,6 +280,13 @@ fun SettingsSheet(
                 Switch(checked = accel, onCheckedChange = { InputSettings.setPointerAcceleration(context, it) }, colors = switchColors())
             }
             SettingRow(DeskIcons.Refresh, stringResource(R.string.setting_reset), onClick = { InputSettings.reset(context) })
+            if (wallpaper != DesktopController.DEFAULT_WALLPAPER) {
+                SettingRow(
+                    DeskIcons.Wallpaper,
+                    stringResource(R.string.wallpaper_reset_default),
+                    onClick = DesktopController::resetWallpaper,
+                )
+            }
             Spacer(Modifier.height(8.dp))
             SettingRow(DeskIcons.Usb, stringResource(R.string.setting_shizuku), onClick = onShizuku) {
                 Text(

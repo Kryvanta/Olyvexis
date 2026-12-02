@@ -134,7 +134,6 @@
     <string name="desk_unpin_desktop">Unpin from desktop</string>
     <string name="desk_menu_apps">Open app drawer</string>
     <string name="desk_menu_next_wallpaper">Next wallpaper</string>
-    <string name="desk_menu_dynamic_wallpaper">Dynamic time-of-day wallpaper</string>
     <string name="desk_menu_night_on">Turn on Night Light</string>
     <string name="desk_menu_night_off">Turn off Night Light</string>
     <string name="desk_menu_minimize_all">Minimize all windows</string>
@@ -262,6 +261,7 @@
     <string name="capture_recording_started">Recording the desktop… (no sound)</string>
     <string name="capture_failed">Could not capture the screen: %1$s</string>
     <string name="capture_needs_android14">Screenshots and recording need Android 14 or newer.</string>
+    <string name="wallpaper_reset_default">Restore default desktop wallpaper</string>
     <string name="wallpaper_choose_photo">Choose a photo…</string>
     <string name="wallpaper_use_photo">Use my photo</string>
     <string name="wallpaper_photo_failed">Could not open that photo.</string>

@@ -134,7 +134,6 @@
     <string name="desk_unpin_desktop">Bỏ ghim khỏi Desktop</string>
     <string name="desk_menu_apps">Mở ngăn ứng dụng</string>
     <string name="desk_menu_next_wallpaper">Đổi hình nền tiếp theo</string>
-    <string name="desk_menu_dynamic_wallpaper">Hình nền động theo giờ</string>
     <string name="desk_menu_night_on">Bật Ánh sáng đêm</string>
     <string name="desk_menu_night_off">Tắt Ánh sáng đêm</string>
     <string name="desk_menu_minimize_all">Thu nhỏ tất cả cửa sổ</string>
@@ -262,6 +261,7 @@
     <string name="capture_recording_started">Đang quay desktop… (không có tiếng)</string>
     <string name="capture_failed">Không chụp/quay được màn hình: %1$s</string>
     <string name="capture_needs_android14">Chụp và quay màn hình cần Android 14 trở lên.</string>
+    <string name="wallpaper_reset_default">Khôi phục hình nền desktop mặc định</string>
     <string name="wallpaper_choose_photo">Chọn ảnh…</string>
     <string name="wallpaper_use_photo">Dùng ảnh của tôi</string>
     <string name="wallpaper_photo_failed">Không mở được ảnh này.</string>
