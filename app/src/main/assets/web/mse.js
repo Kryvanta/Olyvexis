@@ -29,6 +29,10 @@ class MsePlayer {
 
   /** data: Uint8Array Annex B; ptsUs: number; key: whether frame is a keyframe (contains SPS/PPS). */
   push(data, ptsUs, key) {
+    if (this.queue.length >= 12) {
+      this.onError('MSE queue is behind the live stream');
+      return;
+    }
     if (!this.ready) {
       if (!key) return;
       const nals = splitNals(data);
@@ -51,13 +55,19 @@ class MsePlayer {
     const size = spsSize(sps);
     this.source = new MS();
     if (window.ManagedMediaSource && MS === window.ManagedMediaSource) this.video.disableRemotePlayback = true;
-    this.video.src = URL.createObjectURL(this.source);
+    this.url = URL.createObjectURL(this.source);
+    this.video.src = this.url;
     this.ready = true;
     this.source.addEventListener('sourceopen', () => {
+      if (!this.ready) return;
       try {
         this.buffer = this.source.addSourceBuffer(`video/mp4; codecs="${codec}"`);
         this.buffer.mode = 'segments';
-        this.buffer.addEventListener('updateend', () => this.flush());
+        this.buffer.addEventListener('updateend', () => {
+          if (!this.ready) return;
+          this.catchUp();
+          this.flush();
+        });
         this.buffer.addEventListener('error', () => this.onError('MSE error'));
         this.queue.unshift(initSegment(sps, pps, size.width, size.height));
         this.flush();
@@ -76,8 +86,6 @@ class MsePlayer {
 
   append(segment) {
     this.queue.push(segment);
-    // Queue growing means decoder is falling behind: drop until next keyframe.
-    if (this.queue.length > 120) this.queue.splice(1);
     this.flush();
   }
 
@@ -91,7 +99,6 @@ class MsePlayer {
       else this.onError('MSE: ' + e.message);
       return;
     }
-    this.catchUp();
   }
 
   /** Keep playback near the live edge for low latency. */
@@ -99,7 +106,8 @@ class MsePlayer {
     const v = this.video;
     if (v.buffered.length === 0) return;
     const end = v.buffered.end(v.buffered.length - 1);
-    if (end - v.currentTime > 0.25) v.currentTime = Math.max(0, end - 0.05);
+    const start = v.buffered.start(v.buffered.length - 1);
+    if (v.currentTime < start || end - v.currentTime > 0.25) v.currentTime = Math.max(start, end - 0.08);
     if (v.paused) v.play().catch(() => {});
     const now = performance.now();
     if (now - this.lastTrim > 10000) { this.lastTrim = now; this.trim(false); }
@@ -117,6 +125,7 @@ class MsePlayer {
   close() {
     try { if (this.source && this.source.readyState === 'open') this.source.endOfStream(); } catch (_) {}
     this.ready = false;
+    if (this.url) URL.revokeObjectURL(this.url);
   }
 }
 

@@ -48,8 +48,8 @@ class VideoEncoder(
             setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
             setInteger(MediaFormat.KEY_BIT_RATE, bitRate)
             setInteger(MediaFormat.KEY_FRAME_RATE, frameRate)
-            // Long periodic keyframe interval; on-demand keyframes use requestKeyFrame().
-            setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 10)
+            // Periodic keyframes let a slow client recover even if it missed a requested frame.
+            setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2)
             // Repeat last frame after 100 ms when idle so the browser decoder does not stall.
             setLong(MediaFormat.KEY_REPEAT_PREVIOUS_FRAME_AFTER, 100_000)
             if (withProfile) {

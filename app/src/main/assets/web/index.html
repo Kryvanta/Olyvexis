@@ -23,7 +23,7 @@
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, system-ui, sans-serif;
       overflow: hidden; user-select: none;
     }
-    canvas, video { display: block; width: 100vw; height: 100vh; object-fit: contain; background: #000; }
+    canvas, video { display: block; width: 100vw; height: 100vh; object-fit: contain; touch-action: none; background: #000; }
     video { display: none; }
     #kbd { position: fixed; left: -1000px; top: 0; width: 10px; height: 10px; opacity: 0; }
 
@@ -218,6 +218,7 @@
     let ws = null;
     let decoder = null;
     let pendingFrame = null;
+    let pictureReady = false;
     let screenInfo = null;
     let frames = 0, fps = 0, bytes = 0, kbps = 0, dropped = 0, rttMs = null;
     let lastError = '';
@@ -285,6 +286,7 @@
         canvas.height = frame.displayHeight;
       }
       ctx.drawImage(frame, 0, 0);
+      pictureReady = true;
       frame.close();
       frames++;
     }
@@ -292,9 +294,13 @@
     function createDecoder(codec) {
       decoder = new VideoDecoder({
         output(frame) {
-          if (pendingFrame) { pendingFrame.close(); dropped++; }
+          if (pendingFrame) {
+            pendingFrame.close();
+            dropped++;
+          } else {
+            requestAnimationFrame(draw);
+          }
           pendingFrame = frame;
-          requestAnimationFrame(draw);
         },
         error(e) {
           lastError = T.decodeError + ': ' + e.message;
@@ -319,24 +325,39 @@
       const key = (flags & FLAG_KEY) !== 0;
 
       if (MODE === 'mse') {
-        if (!mse) mse = new MsePlayer(video, () => { lastError = T.mseError; mse.close(); mse = null; requestKeyFrame(); });
+        if (!mse) {
+          const player = new MsePlayer(video, () => {
+            if (mse !== player) return;
+            lastError = T.mseError;
+            player.close();
+            mse = null;
+            requestKeyFrame();
+          });
+          mse = player;
+        }
         mse.push(data, timestamp, key);
         return;
       }
 
+      if (decoder && decoder.state !== 'closed' && decoder.decodeQueueSize > 8) {
+        decoder.close();
+        decoder = null;
+        if (!key) requestKeyFrame();
+      }
       if (!decoder || decoder.state === 'closed') {
         if (!key) return;
         const codec = codecFromAnnexB(data);
         if (!codec) { lastError = T.noSps; return; }
         createDecoder(codec);
       }
-      if (!key && decoder.decodeQueueSize > 30) { dropped++; requestKeyFrame(); return; }
       decoder.decode(new EncodedVideoChunk({ type: key ? 'key' : 'delta', timestamp, data }));
     }
 
     function handleText(msg) {
       if (msg.type === 'hello') {
         screenInfo = msg;
+        pictureReady = false;
+        if (pendingFrame) { pendingFrame.close(); pendingFrame = null; }
         if (msg.httpsPort && !window.isSecureContext && location.protocol === 'http:' &&
             location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') {
           httpsBtn.style.display = 'inline-block';
@@ -371,6 +392,7 @@
         else handleVideo(e.data);
       };
       ws.onclose = e => {
+        cancelPointer();
         emptyHintEl.style.display = 'none';
         if (decoder && decoder.state !== 'closed') decoder.close();
         decoder = null;
@@ -408,7 +430,8 @@
     function toDesktop(e) {
       const el = MODE === 'mse' ? video : canvas;
       const r = el.getBoundingClientRect();
-      const W = screenInfo ? screenInfo.width : 16, H = screenInfo ? screenInfo.height : 9;
+      const W = (MODE === 'mse' ? video.videoWidth : pictureReady && canvas.width) || screenInfo?.width || 16;
+      const H = (MODE === 'mse' ? video.videoHeight : pictureReady && canvas.height) || screenInfo?.height || 9;
       const scale = Math.min(r.width / W, r.height / H);
       const w = W * scale, h = H * scale;
       const x = (e.clientX - r.left - (r.width - w) / 2) / w;
@@ -416,22 +439,59 @@
       return { x: Math.min(1, Math.max(0, x)), y: Math.min(1, Math.max(0, y)), inside: x >= 0 && x <= 1 && y >= 0 && y <= 1 };
     }
 
-    function onPointer(type) {
-      return e => {
-        if (hudEl.contains(e.target) || pinBox.style.display === 'flex') return;
-        const p = toDesktop(e);
-        if (type === 'down') {
-          if (!p.inside) return;
-          kbd.focus({ preventScroll: true });
-          e.target.setPointerCapture && e.target.setPointerCapture(e.pointerId);
-        }
-        e.preventDefault();
-        send({ t: 'm', a: type, x: p.x, y: p.y, b: e.buttons, btn: e.button });
-      };
+    const picture = MODE === 'mse' ? video : canvas;
+    let activePointer = null;
+    let pendingMove = null;
+    let moveFrame = 0;
+
+    function flushMove() {
+      if (moveFrame) cancelAnimationFrame(moveFrame);
+      moveFrame = 0;
+      if (pendingMove) send(pendingMove);
+      pendingMove = null;
     }
-    document.addEventListener('pointermove', onPointer('move'));
-    document.addEventListener('pointerdown', onPointer('down'));
-    document.addEventListener('pointerup', onPointer('up'));
+
+    function sendPointer(type, e, p) {
+      const message = { t: 'm', a: type, x: p.x, y: p.y, b: e.buttons, btn: e.button };
+      if (type === 'move') {
+        pendingMove = message;
+        if (!moveFrame) moveFrame = requestAnimationFrame(flushMove);
+      } else {
+        flushMove();
+        send(message);
+      }
+    }
+
+    picture.addEventListener('pointerdown', e => {
+      const p = toDesktop(e);
+      if (!p.inside || activePointer !== null || pinBox.style.display === 'flex') return;
+      activePointer = e.pointerId;
+      picture.setPointerCapture(e.pointerId);
+      e.preventDefault();
+      kbd.focus({ preventScroll: true });
+      sendPointer('down', e, p);
+    });
+    picture.addEventListener('pointermove', e => {
+      if (pinBox.style.display === 'flex' || (activePointer !== null && activePointer !== e.pointerId)) return;
+      const p = toDesktop(e);
+      if (p.inside || activePointer !== null) sendPointer('move', e, p);
+    });
+    picture.addEventListener('pointerup', e => {
+      if (activePointer !== e.pointerId) return;
+      activePointer = null;
+      sendPointer('up', e, toDesktop(e));
+    });
+    function cancelPointer() {
+      if (activePointer === null) return;
+      const pointer = activePointer;
+      activePointer = null;
+      flushMove();
+      send({ t: 'm', a: 'cancel' });
+      if (picture.hasPointerCapture(pointer)) picture.releasePointerCapture(pointer);
+    }
+    picture.addEventListener('pointercancel', cancelPointer);
+    picture.addEventListener('lostpointercapture', cancelPointer);
+    window.addEventListener('blur', cancelPointer);
     document.addEventListener('contextmenu', e => e.preventDefault());
     document.addEventListener('wheel', e => {
       e.preventDefault();

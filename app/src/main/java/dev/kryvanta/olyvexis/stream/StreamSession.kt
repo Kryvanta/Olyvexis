@@ -151,8 +151,8 @@ object StreamSession {
             encoder?.stop()
             encoder = newEnc
             input?.updateSize(w, h)
-            newEnc.start(srv::broadcast)
             srv.notifyResized(w, h)
+            newEnc.start(srv::broadcast)
             _state.update { if (it is StreamState.Running) it.copy(width = w, height = h, frameRate = fps) else it }
             Log.i(TAG, "Desktop resized to ${w}x$h @ $fps fps")
         } catch (e: Exception) {

@@ -46,10 +46,7 @@ class StreamServer(
         private const val FLAG_KEY = 2
 
         /** Max queued packets per client; when full, drops until the next keyframe. */
-        private const val CLIENT_QUEUE = 60
-
-        /** Memory cap for the retained GOP sent to newly connected clients. */
-        private const val GOP_CACHE_BYTES = 8 * 1024 * 1024
+        private const val CLIENT_QUEUE = 12
     }
 
     private var serverSocket: ServerSocket? = null
@@ -64,8 +61,6 @@ class StreamServer(
     /** Latest SPS/PPS prepended before every keyframe so new clients can decode immediately. */
     @Volatile private var config: ByteArray? = null
 
-    private val gop = ArrayList<ByteArray>()
-    private var gopBytes = 0
     private val lock = Any()
 
     fun start() {
@@ -118,10 +113,6 @@ class StreamServer(
     }
 
     fun stop() {
-        synchronized(lock) {
-            gop.clear()
-            gopBytes = 0
-        }
         runCatching { serverSocket?.close() }
         serverSocket = null
         runCatching { tlsServerSocket?.close() }
@@ -139,16 +130,16 @@ class StreamServer(
 
     /** Broadcast updated desktop dimensions to existing and future clients. */
     fun notifyResized(newWidth: Int, newHeight: Int) {
-        width = newWidth
-        height = newHeight
         synchronized(lock) {
-            gop.clear()
-            gopBytes = 0
-        }
-        val frame = WebSocket.frame(WebSocket.OP_TEXT, helloJson())
-        for (client in clients) {
-            client.waitingForKey = true
-            client.queue.offer(frame)
+            width = newWidth
+            height = newHeight
+            config = null
+            val frame = WebSocket.frame(WebSocket.OP_TEXT, helloJson())
+            for (client in clients) {
+                client.queue.clear()
+                client.waitingForKey = true
+                client.queue.offer(frame)
+            }
         }
         onKeyFrameNeeded()
     }
@@ -167,20 +158,6 @@ class StreamServer(
 
         var needKey = false
         synchronized(lock) {
-            if (packet.isKeyFrame) {
-                gop.clear()
-                gopBytes = 0
-            }
-            if (packet.isKeyFrame || gop.isNotEmpty()) {
-                if (gopBytes + frame.size <= GOP_CACHE_BYTES) {
-                    gop += frame
-                    gopBytes += frame.size
-                } else {
-                    // Too large: drop; new clients will wait for the next keyframe.
-                    gop.clear()
-                    gopBytes = 0
-                }
-            }
             for (client in clients) {
                 if (client.waitingForKey && !packet.isKeyFrame) continue
                 if (client.queue.offer(frame)) {
@@ -188,6 +165,7 @@ class StreamServer(
                 } else {
                     // Client falling behind: drop queued packets and wait for the next keyframe.
                     client.queue.clear()
+                    client.queue.offer(WebSocket.frame(WebSocket.OP_TEXT, helloJson()))
                     client.waitingForKey = true
                     needKey = true
                 }
@@ -226,18 +204,13 @@ class StreamServer(
             return
         }
 
-        val hello = WebSocket.frame(WebSocket.OP_TEXT, helloJson())
         val client = synchronized(lock) {
-            // Flush retained GOP before enqueueing live packets so nothing is missed or duplicated.
-            Client(socket, output, listOf(hello) + gop).also {
-                it.waitingForKey = gop.isEmpty()
-                clients += it
-            }
+            Client(socket, output, WebSocket.frame(WebSocket.OP_TEXT, helloJson())).also { clients += it }
         }
         onClientsChanged(clients.size)
         Log.i(TAG, "New client: ${socket.inetAddress.hostAddress}")
         client.startWriter()
-        if (client.waitingForKey) onKeyFrameNeeded()
+        onKeyFrameNeeded()
 
         try {
             while (true) {
@@ -333,8 +306,7 @@ class StreamServer(
     private inner class Client(
         private val socket: Socket,
         private val output: OutputStream,
-        /** Initial frames (hello + retained GOP) sent ahead of the live queue. */
-        private val initial: List<ByteArray>,
+        private val hello: ByteArray,
     ) {
         val queue = ArrayBlockingQueue<ByteArray>(CLIENT_QUEUE)
         @Volatile var waitingForKey = true
@@ -343,7 +315,7 @@ class StreamServer(
         fun startWriter() {
             thread(name = "ws-writer") {
                 try {
-                    for (frame in initial) output.write(frame)
+                    output.write(hello)
                     output.flush()
                     while (open) {
                         val frame = queue.poll(500, TimeUnit.MILLISECONDS) ?: continue

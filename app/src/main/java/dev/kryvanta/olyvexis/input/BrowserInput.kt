@@ -37,6 +37,8 @@ class BrowserInput(
     private val queue = Channel<suspend () -> Unit>(Channel.UNLIMITED)
     private var buttons = 0
     private var downTime = 0L
+    private var pointerX = 0f
+    private var pointerY = 0f
     private val keyDownTimes = HashMap<Int, Long>()
 
     init {
@@ -70,8 +72,21 @@ class BrowserInput(
     }
 
     private fun mouse(msg: JSONObject) {
+        if (msg.optString("a") == "cancel") {
+            if (buttons != 0) {
+                val x = pointerX
+                val y = pointerY
+                val dt = downTime
+                buttons = 0
+                send { it.injectMouse(displayId, MotionEvent.ACTION_CANCEL, x, y, 0, 0, dt, 0f, 0f) }
+            }
+            return
+        }
         val x = (msg.optDouble("x") * width).toFloat().coerceIn(0f, width - 1f)
         val y = (msg.optDouble("y") * height).toFloat().coerceIn(0f, height - 1f)
+        if (!x.isFinite() || !y.isFinite()) return
+        pointerX = x
+        pointerY = y
         val newButtons = msg.optInt("b") and (BUTTON_PRIMARY or BUTTON_SECONDARY or BUTTON_TERTIARY)
         val changed = when (msg.optInt("btn")) {
             0 -> BUTTON_PRIMARY
