@@ -14,62 +14,24 @@ import android.view.MotionEvent
 import android.view.Surface
 import android.view.TextureView
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
-import kotlinx.coroutines.delay
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 /**
  * Desktop UI hosted on the secondary display (Wi-Fi virtual display or physical external display).
@@ -105,12 +67,21 @@ class DesktopActivity : ComponentActivity() {
         if (movedAway()) finish()
     }
 
+    override fun dispatchGenericMotionEvent(ev: MotionEvent): Boolean =
+        dev.kryvanta.olyvexis.input.GamepadInput.onMotion(ev) || super.dispatchGenericMotionEvent(ev)
+
     override fun onResume() {
         super.onResume()
         if (movedAway()) finish()
     }
 
     override fun onDestroy() {
+        DesktopController.wallpaperPicker = null
+        WidgetStore.permissionRequester = null
+        if (ScreenCapture.desktopDisplayId == homeDisplayId) {
+            if (ScreenCapture.recording.value) ScreenCapture.toggleRecording()
+            ScreenCapture.desktopDisplayId = -1
+        }
         getSystemService(DisplayManager::class.java).unregisterDisplayListener(displayListener)
         super.onDestroy()
     }
@@ -118,6 +89,24 @@ class DesktopActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         homeDisplayId = display?.displayId ?: Display.INVALID_DISPLAY
+        ScreenCapture.desktopDisplayId = homeDisplayId
+        val picker = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+            if (uri != null) DesktopController.setPhotoWallpaper(this, uri)
+        }
+        val permission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (granted) WidgetStore.refresh(this, force = true)
+        }
+        var asked = emptySet<String>()
+        WidgetStore.permissionRequester = { p ->
+            // Ask once per desktop session; the widget explains what is missing otherwise.
+            if (p !in asked) {
+                asked = asked + p
+                runOnUiThread { permission.launch(p) }
+            }
+        }
+        DesktopController.wallpaperPicker = {
+            picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+        }
         if (homeDisplayId == Display.DEFAULT_DISPLAY) {
             finish() // never show desktop on the phone screen
             return
@@ -159,6 +148,7 @@ class DesktopActivity : ComponentActivity() {
      */
     @SuppressLint("RestrictedApi")
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (dev.kryvanta.olyvexis.input.GamepadInput.onKey(event)) return true
         val code = event.keyCode
         val down = event.action == KeyEvent.ACTION_DOWN
         val isMetaKey = code == KeyEvent.KEYCODE_META_LEFT || code == KeyEvent.KEYCODE_META_RIGHT
@@ -178,33 +168,7 @@ class DesktopActivity : ComponentActivity() {
         val top = DesktopController.topWindow()
         if (event.isMetaPressed && down) {
             metaUsedWithOther = true
-            when (code) {
-                KeyEvent.KEYCODE_SPACE -> {
-                    val next = !DesktopController.spotlightOpen.value
-                    DesktopController.closeOverlays()
-                    DesktopController.spotlightOpen.value = next
-                }
-                KeyEvent.KEYCODE_SLASH -> {
-                    val next = !DesktopController.shortcutsOpen.value
-                    DesktopController.closeOverlays()
-                    DesktopController.shortcutsOpen.value = next
-                }
-                KeyEvent.KEYCODE_V -> if (event.isShiftPressed) {
-                    val next = !DesktopController.clipboardOpen.value
-                    DesktopController.closeOverlays()
-                    DesktopController.clipboardOpen.value = next
-                }
-                KeyEvent.KEYCODE_L -> DesktopController.lockDesktop()
-                KeyEvent.KEYCODE_1 -> DesktopController.switchWorkspace(1)
-                KeyEvent.KEYCODE_2 -> DesktopController.switchWorkspace(2)
-                KeyEvent.KEYCODE_3 -> DesktopController.switchWorkspace(3)
-                KeyEvent.KEYCODE_4 -> DesktopController.switchWorkspace(4)
-                KeyEvent.KEYCODE_D -> DesktopController.minimizeAll()
-                KeyEvent.KEYCODE_DPAD_UP -> top?.let { DesktopController.snap(it.id, DesktopController.Snap.Top) }
-                KeyEvent.KEYCODE_DPAD_DOWN -> top?.let { DesktopController.minimize(it.id) }
-                KeyEvent.KEYCODE_DPAD_LEFT -> top?.let { DesktopController.snap(it.id, DesktopController.Snap.Left) }
-                KeyEvent.KEYCODE_DPAD_RIGHT -> top?.let { DesktopController.snap(it.id, DesktopController.Snap.Right) }
-            }
+            DesktopController.metaShortcut(code, shift = event.isShiftPressed)
             return true
         }
         if (event.isMetaPressed) return true

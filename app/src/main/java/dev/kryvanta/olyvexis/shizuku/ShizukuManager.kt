@@ -59,8 +59,8 @@ object ShizukuManager {
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
             if (binder == null || !binder.pingBinder()) {
-                Log.w(TAG, "ShellService trả binder không hợp lệ")
-                failPending(ShizukuException("ShellService không phản hồi"))
+                Log.w(TAG, "ShellService returned an invalid binder")
+                failPending(ShizukuException("ShellService is not responding"))
                 return
             }
             val shell = IShellService.Stub.asInterface(binder)
@@ -72,16 +72,16 @@ object ShizukuManager {
         }
 
         override fun onServiceDisconnected(name: ComponentName?) {
-            Log.i(TAG, "ShellService ngắt kết nối")
+            Log.i(TAG, "ShellService disconnected")
             synchronized(lock) { service = null }
         }
     }
 
     private val binderReceived = Shizuku.OnBinderReceivedListener { refresh() }
     private val binderDead = Shizuku.OnBinderDeadListener {
-        Log.i(TAG, "Mất binder Shizuku")
+        Log.i(TAG, "Shizuku binder died")
         synchronized(lock) { service = null }
-        failPending(ShizukuException("Shizuku đã dừng"))
+        failPending(ShizukuException("Shizuku stopped"))
         _state.value = ShizukuState.NotRunning
     }
     private val permissionResult =
@@ -117,7 +117,7 @@ object ShizukuManager {
             }
         } catch (e: Exception) {
             // Binder can die between the calls above.
-            Log.w(TAG, "Không kiểm tra được Shizuku", e)
+            Log.w(TAG, "Could not check Shizuku", e)
             ShizukuState.NotRunning
         }
     }
@@ -155,10 +155,10 @@ object ShizukuManager {
             block(shell)
         } catch (e: android.os.RemoteException) {
             synchronized(lock) { if (service === shell) service = null }
-            throw ShizukuException("Mất kết nối ShellService", e)
+            throw ShizukuException("Lost the connection to ShellService", e)
         } catch (e: RuntimeException) {
             // Exceptions thrown by ShellService arrive across Binder as RuntimeException (e.g. IllegalStateException).
-            throw ShizukuException(e.message ?: "ShellService báo lỗi", e)
+            throw ShizukuException(e.message ?: "ShellService reported an error", e)
         }
     }
 
@@ -166,7 +166,7 @@ object ShizukuManager {
     private suspend fun shellService(): IShellService {
         refresh()
         if (_state.value != ShizukuState.Ready) {
-            throw ShizukuException("Shizuku chưa sẵn sàng: ${_state.value}")
+            throw ShizukuException("Shizuku is not ready: ${_state.value}")
         }
         val deferred = synchronized(lock) {
             service?.takeIf { it.asBinder().pingBinder() }?.let { return it }
@@ -177,15 +177,15 @@ object ShizukuManager {
                     Shizuku.bindUserService(userServiceArgs, connection)
                 } catch (e: Exception) {
                     pendingService = null
-                    throw ShizukuException("Không bind được ShellService", e)
+                    throw ShizukuException("Could not bind ShellService", e)
                 }
             }
         }
         return try {
             withTimeout(BIND_TIMEOUT_MS) { deferred.await() }
         } catch (e: TimeoutCancellationException) {
-            failPending(ShizukuException("Hết thời gian chờ ShellService"))
-            throw ShizukuException("Hết thời gian chờ ShellService", e)
+            failPending(ShizukuException("Timed out waiting for ShellService"))
+            throw ShizukuException("Timed out waiting for ShellService", e)
         }
     }
 
@@ -194,11 +194,4 @@ object ShizukuManager {
             pendingService?.completeExceptionally(error)
             pendingService = null
         }
-    }
-
-    /** Stops the ShellService process (e.g. when the user shuts down Olyvexis). */
-    fun unbind() {
-        synchronized(lock) { service = null }
-        runCatching { Shizuku.unbindUserService(userServiceArgs, connection, true) }
-    }
-}
+    }}

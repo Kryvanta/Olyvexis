@@ -16,6 +16,11 @@ sealed interface InputEvent {
     data class Key(val keyCode: Int, val pressed: Boolean, val metaState: Int) : InputEvent
 
     data class Text(val text: String) : InputEvent
+
+    /** Two-finger pinch on the phone trackpad: [scale] is the change since the last event (1 = none). */
+    data class Pinch(val phase: PinchPhase, val scale: Float = 1f) : InputEvent
 }
+
+enum class PinchPhase { Begin, Change, End }
 
 enum class MouseButton { Primary, Secondary, Middle }

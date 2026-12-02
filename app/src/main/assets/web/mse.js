@@ -58,7 +58,7 @@ class MsePlayer {
         this.buffer = this.source.addSourceBuffer(`video/mp4; codecs="${codec}"`);
         this.buffer.mode = 'segments';
         this.buffer.addEventListener('updateend', () => this.flush());
-        this.buffer.addEventListener('error', () => this.onError('Lỗi MSE'));
+        this.buffer.addEventListener('error', () => this.onError('MSE error'));
         this.queue.unshift(initSegment(sps, pps, size.width, size.height));
         this.flush();
       } catch (e) {

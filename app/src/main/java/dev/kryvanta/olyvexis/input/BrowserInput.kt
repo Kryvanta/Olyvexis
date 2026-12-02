@@ -41,7 +41,7 @@ class BrowserInput(
 
     init {
         scope.launch {
-            for (task in queue) runCatching { task() }.onFailure { Log.w(TAG, "Không tiêm được input", it) }
+            for (task in queue) runCatching { task() }.onFailure { Log.w(TAG, "Could not inject input", it) }
         }
     }
 
@@ -159,34 +159,7 @@ class BrowserInput(
         if (metaDown || mods and 8 != 0) {
             if (down) {
                 metaUsed = true
-                when (keyCode) {
-                    KeyEvent.KEYCODE_SPACE -> {
-                        val next = !DesktopController.spotlightOpen.value
-                        DesktopController.closeOverlays()
-                        DesktopController.spotlightOpen.value = next
-                    }
-                    KeyEvent.KEYCODE_SLASH -> {
-                        val next = !DesktopController.shortcutsOpen.value
-                        DesktopController.closeOverlays()
-                        DesktopController.shortcutsOpen.value = next
-                    }
-                    KeyEvent.KEYCODE_V -> if (mods and 1 != 0) {
-                        val next = !DesktopController.clipboardOpen.value
-                        DesktopController.closeOverlays()
-                        DesktopController.clipboardOpen.value = next
-                    }
-                    KeyEvent.KEYCODE_L -> DesktopController.lockDesktop()
-                    KeyEvent.KEYCODE_1 -> DesktopController.switchWorkspace(1)
-                    KeyEvent.KEYCODE_2 -> DesktopController.switchWorkspace(2)
-                    KeyEvent.KEYCODE_3 -> DesktopController.switchWorkspace(3)
-                    KeyEvent.KEYCODE_4 -> DesktopController.switchWorkspace(4)
-                    KeyEvent.KEYCODE_D -> DesktopController.minimizeAll()
-                    KeyEvent.KEYCODE_DPAD_UP -> top?.let { DesktopController.snap(it.id, DesktopController.Snap.Top) }
-                    KeyEvent.KEYCODE_DPAD_DOWN -> top?.let { DesktopController.minimize(it.id) }
-                    KeyEvent.KEYCODE_DPAD_LEFT -> top?.let { DesktopController.snap(it.id, DesktopController.Snap.Left) }
-                    KeyEvent.KEYCODE_DPAD_RIGHT -> top?.let { DesktopController.snap(it.id, DesktopController.Snap.Right) }
-                    KeyEvent.KEYCODE_TAB -> DesktopController.cycle()
-                }
+                DesktopController.metaShortcut(keyCode, shift = mods and 1 != 0)
             }
             return true
         }
@@ -289,6 +262,11 @@ class BrowserInput(
                 .put("dx", dx.toDouble())
                 .put("dy", dy.toDouble()),
         )
+    }
+
+    /** Pinch zoom at the cursor: a two-finger touch on the window under it (iDesk zooms the page the same way). */
+    fun pinch(phase: PinchPhase, scale: Float) {
+        DesktopController.pinch(cursorX, cursorY, phase, scale)
     }
 
     fun close() {

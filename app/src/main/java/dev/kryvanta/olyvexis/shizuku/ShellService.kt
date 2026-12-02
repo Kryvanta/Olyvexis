@@ -62,7 +62,7 @@ class ShellService(context: Context) : IShellService.Stub() {
         val (manager, method) = injector
         method.invoke(manager, event, INJECT_MODE_ASYNC) as Boolean
     } catch (e: Exception) {
-        Log.w(TAG, "Không tiêm được sự kiện vào màn hình $displayId", e)
+        Log.w(TAG, "Could not inject the event into display $displayId", e)
         false
     }
 
@@ -129,7 +129,7 @@ class ShellService(context: Context) : IShellService.Stub() {
                 .getDeclaredConstructor(Context::class.java, Handler::class.java)
                 .apply { isAccessible = true }
                 .newInstance(shellContext, Handler(looper))
-        }.onFailure { Log.w(TAG, "Không tạo được ClipboardManager", it) }.getOrNull()
+        }.onFailure { Log.w(TAG, "Could not create ClipboardManager", it) }.getOrNull()
     }
 
     override fun injectText(displayId: Int, text: String): Boolean {
@@ -150,7 +150,7 @@ class ShellService(context: Context) : IShellService.Stub() {
                 )
             }
         } catch (e: Exception) {
-            Log.w(TAG, "Không dán được chữ", e)
+            Log.w(TAG, "Could not paste the text", e)
             false
         }
     }
@@ -189,12 +189,12 @@ class ShellService(context: Context) : IShellService.Stub() {
                 display = displayManager.createVirtualDisplay(name, width, height, densityDpi, surface, flags)
                 if (display != null) break
             } catch (e: Exception) {
-                Log.w(TAG, "Bị từ chối với flags=0x${flags.toString(16)}", e)
+                Log.w(TAG, "Rejected with flags=0x${flags.toString(16)}", e)
                 lastError = e
             }
         }
         if (display == null) {
-            throw IllegalStateException("Không tạo được màn hình ảo: ${lastError ?: "createVirtualDisplay trả null"}")
+            throw IllegalStateException("Could not create the virtual display: ${lastError ?: "createVirtualDisplay returned null"}")
         }
         val id = display.display.displayId
         displays[id] = display
@@ -207,6 +207,24 @@ class ShellService(context: Context) : IShellService.Stub() {
 
     override fun setVirtualDisplaySurface(displayId: Int, surface: Surface?) {
         displays[displayId]?.surface = surface
+    }
+
+    /**
+     * Hidden static DisplayManager.createVirtualDisplay(name, w, h, displayIdToMirror, surface) (Android 14+), the
+     * same call scrcpy uses: the shell's CAPTURE_VIDEO_OUTPUT lets it mirror any display, virtual ones included.
+     */
+    override fun createMirrorDisplay(name: String, width: Int, height: Int, displayIdToMirror: Int, surface: Surface?): Int {
+        check(Build.VERSION.SDK_INT >= 34) { "Mirroring needs Android 14 or newer" }
+        val method = DisplayManager::class.java.getMethod(
+            "createVirtualDisplay",
+            String::class.java, Int::class.javaPrimitiveType, Int::class.javaPrimitiveType,
+            Int::class.javaPrimitiveType, Surface::class.java,
+        )
+        val display = method.invoke(null, name, width, height, displayIdToMirror, surface) as? VirtualDisplay
+            ?: throw IllegalStateException("createVirtualDisplay (mirror) returned null")
+        val id = display.display.displayId
+        displays[id] = display
+        return id
     }
 
     override fun releaseVirtualDisplay(displayId: Int) {
@@ -253,7 +271,7 @@ class ShellService(context: Context) : IShellService.Stub() {
             }
         }
         for (id in toMove) {
-            Log.i(TAG, "Chuyển task $id của $pkg sang màn hình $displayId")
+            Log.i(TAG, "Moving task $id of $pkg to display $displayId")
             runShell("am display move-stack $id $displayId", 5_000)
         }
     }
@@ -294,10 +312,10 @@ class ShellService(context: Context) : IShellService.Stub() {
             process.destroyForcibly()
             outReader.join(500)
             errReader.join(500)
-            ShellResult(ShellResult.EXIT_TIMEOUT, stdout.trimEnd(), "Quá thời gian ${timeoutMs} ms")
+            ShellResult(ShellResult.EXIT_TIMEOUT, stdout.trimEnd(), "Timed out after ${timeoutMs} ms")
         }
     } catch (e: Exception) {
-        Log.w(TAG, "exec lỗi: $command", e)
+        Log.w(TAG, "exec failed: $command", e)
         ShellResult(ShellResult.EXIT_ERROR, "", e.toString())
     }
 

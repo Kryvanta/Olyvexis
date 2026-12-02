@@ -12,6 +12,11 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- stream: keep device awake while streaming -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- desktop widgets: weather near you, upcoming calendar events -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
+    <!-- updates: hand the downloaded release APK to Android's installer -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- desktop: list launchable apps in the app drawer -->
     <uses-permission
         android:name="android.permission.QUERY_ALL_PACKAGES"
@@ -55,6 +60,17 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Stream virtual desktop display to local network browser" />
         </service>
+
+        <!-- Downloaded update APKs, shared with the package installer -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
 
         <!-- Shizuku binder provider -->
         <provider

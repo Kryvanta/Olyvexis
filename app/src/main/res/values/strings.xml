@@ -59,7 +59,6 @@
     <string name="setting_shizuku">Shizuku</string>
     <string name="setting_shizuku_ready">Connected</string>
     <string name="setting_shizuku_not_ready">Not ready</string>
-    <string name="setting_preview">Preview desktop on phone</string>
     <string name="setting_guide">Welcome guide</string>
 
     <string name="sheet_shizuku_title">Shizuku</string>
@@ -90,7 +89,7 @@
 
     <!-- Welcome -->
     <string name="welcome_p1_title">Connect a display</string>
-    <string name="welcome_p1_l1">Plug your phone into a monitor or TV with a USB-C → HDMI/DisplayPort cable (if supported).</string>
+    <string name="welcome_p1_l1">Plug your phone into a monitor or TV with a USB-C to HDMI/DisplayPort cable (if supported).</string>
     <string name="welcome_p1_l2">Or tap Laptop: the desktop opens in a laptop or TV browser on the same Wi-Fi.</string>
     <string name="welcome_p1_l3">If your device has its own desktop mode (Samsung DeX, Honor PC mode…), turn it off before plugging in.</string>
     <string name="welcome_p1_l4">The desktop appears on the big screen; your phone becomes the trackpad and keyboard.</string>
@@ -102,9 +101,9 @@
     <string name="welcome_p2_l4">After each reboot, open Shizuku and tap Start again.</string>
 
     <string name="welcome_p3_title">Phone as trackpad</string>
-    <string name="welcome_p3_l1">Move one finger to move the pointer, tap to click, two-finger tap or long-press to right-click.</string>
+    <string name="welcome_p3_l1">Move one finger to move the pointer, tap to click, two-finger tap to right-click, hold to drag.</string>
     <string name="welcome_p3_l2">Drag with two fingers to scroll.</string>
-    <string name="welcome_p3_l3">Rotate the phone sideways for a full-screen trackpad.</string>
+    <string name="welcome_p3_l3">Rotate the phone sideways for a full-screen trackpad. In Laptop mode it shows the desktop itself: touch to click.</string>
 
     <string name="welcome_p4_title">Keyboard and mouse</string>
     <string name="welcome_p4_l1">In Laptop mode, your laptop\'s mouse and keyboard control the desktop directly.</string>
@@ -123,16 +122,11 @@
     <string name="notif_running">PIN %1$s · %2$s</string>
     <string name="notif_watching"> · %1$d watching</string>
 
-    <string name="preview_title">Desktop Preview</string>
-    <string name="preview_exit">Exit</string>
-    <string name="preview_touch_hint">Touch the frame above to interact directly</string>
-
     <!-- Desktop UI -->
     <string name="desk_apps">Apps</string>
     <string name="desk_search_apps">Search apps…</string>
     <string name="desk_recent">Recent</string>
     <string name="desk_all_apps">All apps</string>
-    <string name="desk_results">Results (%1$d)</string>
     <string name="desk_open_app">Open %1$s</string>
     <string name="desk_pin_taskbar">Pin to taskbar</string>
     <string name="desk_unpin_taskbar">Unpin from taskbar</string>
@@ -147,7 +141,6 @@
     <string name="desk_quick_night">Night Light</string>
     <string name="desk_quick_dynamic_on">Dynamic (On)</string>
     <string name="desk_quick_dynamic_off">Dynamic wallpaper</string>
-    <string name="desk_quick_change_bg">Change wallpaper</string>
     <string name="desk_quick_show_desktop">Show desktop</string>
     <string name="desk_quick_no_windows">No open windows</string>
     <string name="desk_quick_open_windows">Open windows (%1$d)</string>
@@ -203,8 +196,6 @@
     <string name="desk_note_hint">Write a quick note…</string>
     <string name="desk_lock_action">Lock</string>
     <string name="desk_lock_hint">Click or press Enter to unlock</string>
-    <string name="desk_workspace_label">Workspace %1$d</string>
-    <string name="desk_max_windows">Maximum %1$d windows open</string>
     <string name="desk_shortcut_workspace">Switch workspace</string>
     <string name="desk_shortcut_clipboard">Clipboard history</string>
     <string name="desk_shortcut_lock">Lock desktop</string>
@@ -215,4 +206,89 @@
     <string name="desk_widget_start">Start</string>
     <string name="desk_widget_reset">Reset</string>
     <string name="desk_menu_more">More…</string>
+
+    <!-- iDesk parity: typing, shortcuts, updates, crash reports -->
+    <string name="btn_typing">Typing</string>
+    <string name="btn_sound">Sound</string>
+    <string name="btn_keys">Keys</string>
+    <string name="gesture_3f_title">3 fingers</string>
+    <string name="gesture_3f_action">Switch apps</string>
+    <string name="compose_paste">Paste copied text</string>
+    <string name="device_mouse_on">Mouse: connected</string>
+    <string name="device_mouse_off">Mouse: none</string>
+    <string name="device_keyboard_on">Keyboard: connected</string>
+    <string name="device_keyboard_off">Keyboard: none</string>
+    <string name="setting_reset">Reset to defaults</string>
+    <string name="setting_check_updates">Check for updates</string>
+    <string name="setting_auto_updates">Check for updates automatically</string>
+    <string name="update_checking">Checking…</string>
+    <string name="update_unreachable">Could not reach GitHub. Try again later.</string>
+    <string name="update_available">Olyvexis %1$s is available</string>
+    <string name="update_latest">Olyvexis %1$s is the latest version.</string>
+    <string name="update_banner_detail">You have %1$s. Your settings stay after updating.</string>
+    <string name="update_action">Update</string>
+    <string name="update_install">Install Olyvexis %1$s</string>
+    <string name="update_downloading">Downloading… %1$d%%</string>
+    <string name="update_downloading_toast">Downloading Olyvexis %1$s…</string>
+    <string name="update_installing">Opening the installer…</string>
+    <string name="update_download_failed">Could not download the update: %1$s</string>
+    <string name="update_install_failed">Could not open the installer. Allow Olyvexis to install apps, then try again.</string>
+    <string name="crash_notice">Olyvexis closed unexpectedly last time. Send the report on GitHub so it can be fixed? You can read it before submitting.</string>
+    <string name="crash_send">Send report</string>
+    <string name="crash_copy">Copy error</string>
+    <string name="sheet_keys_title">Shortcuts</string>
+    <string name="keys_section_trackpad">Trackpad</string>
+    <string name="keys_section_keyboard">Keyboard</string>
+    <string name="keys_move">Move the pointer</string>
+    <string name="keys_hold_title">Hold</string>
+    <string name="keys_hold_action">Grab, then drag</string>
+    <string name="keys_tap_drag_title">Tap, then drag</string>
+    <string name="keys_tap_drag_action">Drag a window or selection</string>
+    <string name="keys_3f_action">← → switch windows, ↓ show desktop, ↑ app drawer</string>
+    <string name="keys_3f_tap_title">3-finger tap</string>
+    <string name="keys_3f_tap_action">Back</string>
+    <string name="keys_pinch_title">Pinch</string>
+    <string name="keys_pinch_action">Zoom the window under the pointer</string>
+    <string name="keys_4f_tap_title">4-finger tap</string>
+    <string name="keys_4f_tap_action">App drawer</string>
+    <string name="capture_screenshot">Screenshot</string>
+    <string name="capture_record">Record screen</string>
+    <string name="capture_stop_recording">Stop recording</string>
+    <string name="capture_saved_screenshot">Screenshot saved to Pictures/Olyvexis</string>
+    <string name="capture_saved_recording">Recording saved to Movies/Olyvexis</string>
+    <string name="capture_recording_started">Recording the desktop… (no sound)</string>
+    <string name="capture_failed">Could not capture the screen: %1$s</string>
+    <string name="capture_needs_android14">Screenshots and recording need Android 14 or newer.</string>
+    <string name="wallpaper_choose_photo">Choose a photo…</string>
+    <string name="wallpaper_use_photo">Use my photo</string>
+    <string name="wallpaper_photo_failed">Could not open that photo.</string>
+    <string name="widget_clock">Clock</string>
+    <string name="widget_month">Month</string>
+    <string name="widget_weather">Weather</string>
+    <string name="widget_events">Upcoming events</string>
+    <string name="widget_notes">Notes</string>
+    <string name="widget_weather_permission">Allow Location for Olyvexis to see the weather.</string>
+    <string name="widget_location_unavailable">Location unavailable.</string>
+    <string name="widget_weather_unavailable">Weather unavailable.</string>
+    <string name="widget_events_permission">Allow Calendar for Olyvexis to see your events.</string>
+    <string name="widget_events_none">Nothing in the next 7 days.</string>
+    <string name="mouse_check_title">Mouse check</string>
+    <string name="mouse_check_hint">Move the mouse over this screen, press each button and turn the wheel.</string>
+    <string name="mouse_check_ok">The phone receives the mouse.</string>
+    <string name="mouse_check_waiting">Nothing from a mouse yet.</string>
+    <string name="mouse_check_events">Received</string>
+    <string name="mouse_check_moves">Movements</string>
+    <string name="mouse_check_left">Left button</string>
+    <string name="mouse_check_right">Right button</string>
+    <string name="mouse_check_middle">Middle button</string>
+    <string name="mouse_check_wheel">Wheel</string>
+    <string name="mouse_check_device">Device</string>
+    <string name="mouse_check_devices">Connected devices</string>
+    <string name="mouse_check_kind_mouse">Mouse</string>
+    <string name="mouse_check_kind_gamepad">Controller</string>
+    <string name="mouse_check_kind_keyboard">Keyboard</string>
+    <string name="mouse_check_none">No USB or Bluetooth input devices</string>
+    <string name="desk_home">Home</string>
+    <string name="desk_close">Close</string>
+    <string name="desk_no_app_match">No app named “%1$s”</string>
 </resources>

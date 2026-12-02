@@ -1,6 +1,9 @@
 package dev.kryvanta.olyvexis.ui
 
-import android.content.res.Configuration
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import android.hardware.input.InputManager
+import android.view.InputDevice
 import android.view.KeyEvent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -11,9 +14,13 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -29,15 +36,19 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -47,12 +58,18 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -61,6 +78,7 @@ import dev.kryvanta.olyvexis.desktop.DesktopController
 import dev.kryvanta.olyvexis.input.InputEvent
 import dev.kryvanta.olyvexis.input.InputSettings
 import dev.kryvanta.olyvexis.input.MouseButton
+import dev.kryvanta.olyvexis.input.PinchPhase
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -73,8 +91,8 @@ import kotlin.math.min
 /*
  * Main phone screen: the phone acts as a trackpad and keyboard while everything else runs on
  * the desktop. Dark background, status bar, large trackpad with an action pill row along the top
- * edge, gesture hints in the center, and a text compose bar at the bottom. Landscape expands the
- * trackpad to fill the screen.
+ * edge, gesture hints in the center, and a text compose bar at the bottom. A short window (the phone sideways)
+ * shows only the trackpad, or, in Laptop mode, the desktop itself.
  */
 
 internal object Phone {
@@ -95,6 +113,9 @@ internal object Phone {
     val red = DeskColors.Error
     val accent = DeskColors.Accent
 }
+
+/** Below this window height (dp) the controller drops the header and shows only the trackpad. */
+private const val COMPACT_HEIGHT_DP = 480
 
 /** Top status bar. */
 data class ControllerStatus(
@@ -119,16 +140,34 @@ fun ControllerScreen(
     banners: List<@Composable () -> Unit>,
     buttons: List<PadButton>,
     inputReady: Boolean,
+    liveTyping: Boolean,
+    onLiveTypingChange: (Boolean) -> Unit,
+    onMouseCheck: () -> Unit,
+    phoneScreen: (@Composable () -> Unit)?,
     onInput: (InputEvent) -> Unit,
     onSendText: (text: String, enter: Boolean) -> Unit,
 ) {
-    val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    // Same rule as iDesk (verticalSizeClass == .compact): go full-screen trackpad only when the
+    // window is short, not merely wider than tall. The Z Flip cover screen is wider than tall but
+    // has room for the status, banners and compose bar. screenHeightDp ignores the IME, so opening
+    // the keyboard does not flip the layout.
+    val landscape = LocalConfiguration.current.screenHeightDp < COMPACT_HEIGHT_DP
+    val keyboard = LocalSoftwareKeyboardController.current
+    var composeFocused by remember { mutableStateOf(false) }
+    // Like iDesk: typing in the compose field ends live typing; ending live typing puts the keyboard away.
+    LaunchedEffect(composeFocused) { if (composeFocused) onLiveTypingChange(false) }
+    LaunchedEffect(liveTyping) { if (!liveTyping && !composeFocused) keyboard?.hide() }
+    LaunchedEffect(inputReady) { if (!inputReady) onLiveTypingChange(false) }
     Box(
         Modifier
             .fillMaxSize()
             .background(Phone.background),
     ) {
-        if (landscape) {
+        // Outermost, so switching layouts does not lose the keyboard.
+        LiveTypingCatcher(liveTyping && inputReady, onStop = { onLiveTypingChange(false) }, onInput = onInput)
+        if (landscape && phoneScreen != null) {
+            phoneScreen()
+        } else if (landscape) {
             TrackpadArea(status, buttons, inputReady, landscape = true, onInput = onInput, modifier = Modifier.fillMaxSize().safeDrawingPadding())
         } else {
             Column(
@@ -138,7 +177,7 @@ fun ControllerScreen(
                     .padding(horizontal = 14.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Header(status)
+                Header(status, onMouseCheck)
                 banners.forEach { it() }
                 TrackpadArea(
                     status, buttons, inputReady, landscape = false, onInput = onInput,
@@ -147,14 +186,14 @@ fun ControllerScreen(
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(22.dp)),
                 )
-                ComposeBar(enabled = inputReady, onSend = onSendText)
+                ComposeBar(enabled = inputReady, onSend = onSendText, onFocus = { composeFocused = it })
             }
         }
     }
 }
 
 @Composable
-private fun Header(status: ControllerStatus) {
+private fun Header(status: ControllerStatus, onMouseCheck: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(
@@ -183,7 +222,109 @@ private fun Header(status: ControllerStatus) {
         status.detail?.let {
             Text(it, color = Phone.secondary, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
+        DeviceStatus(onMouseCheck)
     }
+}
+
+/** Like iDesk: whether a real mouse / keyboard is plugged into the phone (USB, Bluetooth). */
+@Composable
+private fun DeviceStatus(onMouseCheck: () -> Unit) {
+    val (mouse, keyboard) = rememberInputDevices().value
+    // Tap: the Mouse check sheet, as in iDesk.
+    Row(Modifier.clip(RoundedCornerShape(6.dp)).clickable(onClick = onMouseCheck), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        DeviceLabel(DeskIcons.Mouse, stringResource(if (mouse) R.string.device_mouse_on else R.string.device_mouse_off), mouse)
+        DeviceLabel(DeskIcons.Keyboard, stringResource(if (keyboard) R.string.device_keyboard_on else R.string.device_keyboard_off), keyboard)
+    }
+}
+
+@Composable
+private fun DeviceLabel(icon: ImageVector, text: String, on: Boolean) {
+    val color = if (on) Phone.green else Phone.secondary
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(14.dp))
+        Spacer(Modifier.width(4.dp))
+        Text(text, color = color, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+private fun rememberInputDevices(): State<Pair<Boolean, Boolean>> {
+    val context = LocalContext.current
+    val state = remember { mutableStateOf(scanInputDevices()) }
+    DisposableEffect(Unit) {
+        val manager = context.getSystemService(InputManager::class.java)
+        val listener = object : InputManager.InputDeviceListener {
+            override fun onInputDeviceAdded(deviceId: Int) { state.value = scanInputDevices() }
+            override fun onInputDeviceRemoved(deviceId: Int) { state.value = scanInputDevices() }
+            override fun onInputDeviceChanged(deviceId: Int) { state.value = scanInputDevices() }
+        }
+        manager?.registerInputDeviceListener(listener, null)
+        onDispose { manager?.unregisterInputDeviceListener(listener) }
+    }
+    return state
+}
+
+private fun scanInputDevices(): Pair<Boolean, Boolean> {
+    var mouse = false
+    var keyboard = false
+    for (id in InputDevice.getDeviceIds()) {
+        val d = InputDevice.getDevice(id) ?: continue
+        if (d.isVirtual || !d.isExternal) continue
+        if (d.supportsSource(InputDevice.SOURCE_MOUSE) || d.supportsSource(InputDevice.SOURCE_TOUCHPAD)) mouse = true
+        if (d.keyboardType == InputDevice.KEYBOARD_TYPE_ALPHABETIC) keyboard = true
+    }
+    return mouse to keyboard
+}
+
+private const val SENTINEL = " "
+
+/**
+ * Live typing (iDesk's "Typing" button): a hidden field holds the keyboard open and each key goes straight to the
+ * desktop. A password-type field keeps the keyboard from composing words; the compose bar is for IME typing.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun LiveTypingCatcher(active: Boolean, onStop: () -> Unit, onInput: (InputEvent) -> Unit) {
+    if (!active) return
+    val focus = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    var value by remember { mutableStateOf(TextFieldValue(SENTINEL, TextRange(SENTINEL.length))) }
+    val imeVisible = WindowInsets.isImeVisible
+    var imeSeen by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        focus.requestFocus()
+        keyboard?.show()
+    }
+    // The keyboard was put away (Back, swipe down): live typing ends, as in iDesk.
+    LaunchedEffect(imeVisible) {
+        if (imeVisible) imeSeen = true else if (imeSeen) onStop()
+    }
+    BasicTextField(
+        value = value,
+        onValueChange = { v ->
+            val t = v.text
+            if (t.length < SENTINEL.length) {
+                tapKey(onInput, KeyEvent.KEYCODE_DEL)
+            } else {
+                val added = if (t.startsWith(SENTINEL)) t.substring(SENTINEL.length) else t
+                added.split('\n').forEachIndexed { i, part ->
+                    if (i > 0) tapKey(onInput, KeyEvent.KEYCODE_ENTER)
+                    if (part.isNotEmpty()) onInput(InputEvent.Text(part))
+                }
+            }
+            value = TextFieldValue(SENTINEL, TextRange(SENTINEL.length))
+        },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Send),
+        keyboardActions = KeyboardActions(onSend = { enterKey(onInput) }),
+        textStyle = TextStyle(color = Color.Transparent),
+        modifier = Modifier.size(1.dp).alpha(0f).focusRequester(focus),
+    )
+}
+
+private fun tapKey(onInput: (InputEvent) -> Unit, code: Int) {
+    onInput(InputEvent.Key(code, true, 0))
+    onInput(InputEvent.Key(code, false, 0))
 }
 
 /** Compact notification banner below the status bar. */
@@ -225,12 +366,15 @@ private fun TrackpadArea(
 ) {
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
-    Box(
+    BoxWithConstraints(
         modifier
             .background(if (landscape) Phone.padLandscape else Phone.pad)
             .pointerInput(Unit) { trackpadGestures(scope, haptics, onInput) },
     ) {
-        if (!landscape) {
+        // Like Trilith's compact pad: drop the hints when they would collide with the button row
+        // (Flex mode, cover screen with the keyboard open).
+        val roomForHint = maxHeight >= if (inputReady) 320.dp else 200.dp
+        if (!landscape && roomForHint) {
             TrackpadHint(inputReady, Modifier.align(Alignment.Center))
         }
         Row(
@@ -297,13 +441,13 @@ private fun RoundButton(button: PadButton, landscape: Boolean) {
 private fun TrackpadHint(inputReady: Boolean, modifier: Modifier) {
     if (inputReady) {
         Column(modifier, verticalArrangement = Arrangement.spacedBy(22.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
+            Row {
                 Gesture(DeskIcons.Touchpad, stringResource(R.string.gesture_1f_title), stringResource(R.string.gesture_1f_action))
                 Gesture(DeskIcons.CheckCircle, stringResource(R.string.gesture_tap_title), stringResource(R.string.gesture_tap_action))
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
-                Gesture(DeskIcons.SwapHoriz, stringResource(R.string.gesture_2f_title), stringResource(R.string.gesture_2f_action))
-                Gesture(DeskIcons.AppsGrid, stringResource(R.string.gesture_2f_tap_title), stringResource(R.string.gesture_2f_tap_action))
+            Row {
+                Gesture(DeskIcons.Scroll, stringResource(R.string.gesture_2f_title), stringResource(R.string.gesture_2f_action))
+                Gesture(DeskIcons.Recents, stringResource(R.string.gesture_3f_title), stringResource(R.string.gesture_3f_action))
             }
         }
     } else {
@@ -316,7 +460,7 @@ private fun TrackpadHint(inputReady: Boolean, modifier: Modifier) {
 
 @Composable
 private fun Gesture(icon: ImageVector, title: String, action: String) {
-    Column(Modifier.width(110.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(Modifier.width(130.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Box(
             Modifier
                 .size(52.dp)
@@ -332,8 +476,9 @@ private fun Gesture(icon: ImageVector, title: String, action: String) {
 
 /** Text compose bar: supports system IME input (e.g. Telex/VNI) and sends text to the desktop. */
 @Composable
-private fun ComposeBar(enabled: Boolean, onSend: (String, Boolean) -> Unit) {
+private fun ComposeBar(enabled: Boolean, onSend: (String, Boolean) -> Unit, onFocus: (Boolean) -> Unit) {
     var text by remember { mutableStateOf("") }
+    val clipboard = LocalClipboardManager.current
     Row(
         Modifier
             .fillMaxWidth()
@@ -358,24 +503,33 @@ private fun ComposeBar(enabled: Boolean, onSend: (String, Boolean) -> Unit) {
                     onSend(text, true)
                     text = ""
                 }),
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().onFocusChanged { onFocus(it.isFocused) },
             )
         }
-        Box(
-            Modifier
-                .size(44.dp)
-                .clickable(enabled = enabled && text.isNotEmpty()) {
-                    onSend(text, false)
-                    text = ""
-                },
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                DeskIcons.Send,
-                contentDescription = stringResource(R.string.compose_send),
-                tint = if (text.isNotEmpty()) Phone.accent else Phone.secondary,
-                modifier = Modifier.size(20.dp),
-            )
+        if (text.isEmpty()) {
+            // Like iDesk's paste button: types what was copied on the phone into the desktop.
+            Box(
+                Modifier
+                    .size(44.dp)
+                    .clickable(enabled = enabled) {
+                        clipboard.getText()?.text?.takeIf { it.isNotEmpty() }?.let { onSend(it, false) }
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(DeskIcons.Paste, contentDescription = stringResource(R.string.compose_paste), tint = Phone.secondary, modifier = Modifier.size(20.dp))
+            }
+        } else {
+            Box(
+                Modifier
+                    .size(44.dp)
+                    .clickable(enabled = enabled) {
+                        onSend(text, false)
+                        text = ""
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(DeskIcons.Send, contentDescription = stringResource(R.string.compose_send), tint = Phone.accent, modifier = Modifier.size(20.dp))
+            }
         }
     }
 }
@@ -383,8 +537,9 @@ private fun ComposeBar(enabled: Boolean, onSend: (String, Boolean) -> Unit) {
 /**
  * Full trackpad gestures:
  * - 1 finger: pointer movement with acceleration; tap: left click; hold 260ms or tap-drag: window drag
- * - 2 fingers: smooth scroll with momentum; 2-finger tap: right click
+ * - 2 fingers: smooth scroll with momentum; pinch: zoom the window under the pointer; 2-finger tap: right click
  * - 3 fingers: swipe left/right to switch windows, down to show desktop, up for app drawer, tap for Back
+ * - 4-finger tap: app drawer
  */
 private suspend fun PointerInputScope.trackpadGestures(
     scope: CoroutineScope,
@@ -413,6 +568,11 @@ private suspend fun PointerInputScope.trackpadGestures(
         var scrollVx = 0f
         var scrollVy = 0f
         var lastScrollTime = start
+        // Two fingers: scroll, or a pinch when they move apart/together more than they travel (as in iDesk).
+        var twoFingerMode = 0 // 0 undecided, 1 scroll, 2 pinch
+        var pinchStartSpan = 0f
+        var pinchLastSpan = 0f
+        var twoFingerTravel = 0f
 
         val holdJob = scope.launch {
             delay(260)
@@ -448,7 +608,26 @@ private suspend fun PointerInputScope.trackpadGestures(
                     holdJob.cancel()
                     val d = pressed.fold(Offset.Zero) { acc, c -> acc + c.positionChange() } / 2f
                     travelled += d.getDistance()
-                    if (d != Offset.Zero) {
+                    val span = (pressed[0].position - pressed[1].position).getDistance()
+                    if (pinchStartSpan == 0f) {
+                        pinchStartSpan = span
+                        pinchLastSpan = span
+                    }
+                    twoFingerTravel += d.getDistance()
+                    if (twoFingerMode == 0) {
+                        val spread = abs(span - pinchStartSpan)
+                        if (spread > 22f * density && spread > twoFingerTravel * 1.4f) {
+                            twoFingerMode = 2
+                            pinchLastSpan = span
+                            onInput(InputEvent.Pinch(PinchPhase.Begin))
+                        } else if (twoFingerTravel > slop * 1.5f) {
+                            twoFingerMode = 1
+                        }
+                    }
+                    if (twoFingerMode == 2) {
+                        if (pinchLastSpan > 1f && span > 1f) onInput(InputEvent.Pinch(PinchPhase.Change, span / pinchLastSpan))
+                        pinchLastSpan = span
+                    } else if (d != Offset.Zero) {
                         val sx = -d.x * 2.4f
                         val sy = -d.y * 2.4f
                         onInput(InputEvent.Scroll(sx, sy))
@@ -478,9 +657,10 @@ private suspend fun PointerInputScope.trackpadGestures(
         } finally {
             holdJob.cancel()
             if (dragging) onInput(InputEvent.Button(MouseButton.Primary, pressed = false))
+            if (twoFingerMode == 2) onInput(InputEvent.Pinch(PinchPhase.End))
         }
 
-        if (!dragging) {
+        if (!dragging && twoFingerMode != 2) {
             if (maxPointers == 2 && travelled >= slop && (end - lastScrollTime) < 80L) {
                 if (hypot(scrollVx, scrollVy) > 2.5f) {
                     var vx = scrollVx
@@ -496,7 +676,10 @@ private suspend fun PointerInputScope.trackpadGestures(
                     }
                 }
             } else if (travelled < slop && !multiTriggered) {
-                if (maxPointers >= 3) {
+                if (maxPointers >= 4) {
+                    // Four-finger tap: the app menu (iDesk), here the app drawer.
+                    DesktopController.drawerOpen.value = !DesktopController.drawerOpen.value
+                } else if (maxPointers == 3) {
                     onInput(InputEvent.Key(KeyEvent.KEYCODE_BACK, true, 0))
                     onInput(InputEvent.Key(KeyEvent.KEYCODE_BACK, false, 0))
                 } else {

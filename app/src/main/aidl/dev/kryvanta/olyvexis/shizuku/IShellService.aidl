@@ -38,4 +38,7 @@ interface IShellService {
     boolean injectKey(int displayId, int action, int keyCode, int metaState, long downTime, int repeat) = 12;
 
     boolean injectText(int displayId, String text) = 13;
+
+    // Android 14+: a virtual display that mirrors displayIdToMirror into surface (screenshots, recording).
+    int createMirrorDisplay(String name, int width, int height, int displayIdToMirror, in Surface surface) = 14;
 }

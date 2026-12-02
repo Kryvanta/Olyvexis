@@ -65,7 +65,7 @@ class VirtualDisplayController {
         surface: Surface,
         systemDecorations: Boolean,
     ): Int {
-        check(displayId == null) { "Màn hình ảo đã được tạo" }
+        check(displayId == null) { "Virtual display already created" }
         val id = ShizukuManager.withShell {
             it.createVirtualDisplay(DISPLAY_NAME, width, height, densityDpi, surface, systemDecorations)
         }
@@ -90,13 +90,13 @@ class VirtualDisplayController {
      * ([DeviceCapabilities.freeform]), as some ROMs reject or misbehave with unsupported modes.
      */
     suspend fun launch(component: ComponentName, freeform: Boolean): ShellResult {
-        val id = checkNotNull(displayId) { "Chưa tạo màn hình ảo" }
+        val id = checkNotNull(displayId) { "Virtual display not created" }
         return ShizukuManager.withShell { it.startActivityOnDisplay(component.flattenToShortString(), id, freeform) }
     }
 
     /** Launch an app into this virtual display as a window (moving any existing phone task if needed). */
     suspend fun launchInWindow(component: ComponentName): ShellResult {
-        val id = checkNotNull(displayId) { "Chưa tạo màn hình ảo" }
+        val id = checkNotNull(displayId) { "Virtual display not created" }
         return ShizukuManager.withShell { it.launchAppInWindow(component.flattenToShortString(), id) }
     }
 

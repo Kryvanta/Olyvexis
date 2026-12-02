@@ -1,5 +1,7 @@
 package dev.kryvanta.olyvexis.desktop
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -16,6 +18,8 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -41,7 +45,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -62,12 +65,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -78,7 +78,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -114,11 +113,8 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.kryvanta.olyvexis.R
-import dev.kryvanta.olyvexis.ui.DeskColors
 import dev.kryvanta.olyvexis.ui.DeskIcons
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -128,7 +124,6 @@ private object DexTheme {
     // Frosted dark glass palette: 10% gray window surface, 20% active / 15% inactive title bar.
     val taskbar = Color(0xD91C1C1E)
     val panelGlass = Color(0xF22C2C2E)
-    val panelElevated = Color(0xFF3A3A3C)
     val titleActive = Color(0xFF333333)
     val titleInactive = Color(0xFF262626)
     val windowBackground = Color(0xFF1A1A1A)
@@ -143,7 +138,7 @@ private object DexTheme {
     val maximize = Color(0xFF28C840)
 }
 
-/** Wallpapers: 5 diagonal gradient presets (-1 selects the dynamic time-of-day wallpaper). */
+/** Gradient wallpaper presets; see [DesktopController.wallpaper] for the other choices. */
 internal val WALLPAPERS = listOf(
     listOf(Color(0.06f, 0.10f, 0.22f), Color(0.18f, 0.10f, 0.30f), Color(0.05f, 0.22f, 0.30f)),
     listOf(Color(0.95f, 0.45f, 0.30f), Color(0.55f, 0.18f, 0.45f), Color(0.15f, 0.10f, 0.35f)),
@@ -218,8 +213,9 @@ internal fun Desktop() {
     SideEffect { DesktopController.density = screenDensity }
 
     var dynamicColors by remember { mutableStateOf(dynamicWallpaperColors()) }
+    val photo by DesktopController.photoWallpaper.collectAsState()
     LaunchedEffect(wallpaper) {
-        if (wallpaper < 0) {
+        if (wallpaper == -1) {
             while (true) {
                 dynamicColors = dynamicWallpaperColors()
                 delay(60_000)
@@ -228,6 +224,7 @@ internal fun Desktop() {
     }
 
     val bgColors = if (wallpaper < 0) dynamicColors else WALLPAPERS[wallpaper % WALLPAPERS.size]
+    val photoBitmap = remember(photo) { photo?.asImageBitmap() }
 
     fun togglePin(pkg: String, label: String) {
         val wasPinned = repository.isPinned(pkg)
@@ -244,6 +241,7 @@ internal fun Desktop() {
             y = my,
             items = listOf(
                 context.getString(R.string.desk_menu_dynamic_wallpaper) to { DesktopController.setWallpaper(-1) },
+                context.getString(R.string.wallpaper_choose_photo) to { DesktopController.wallpaperPicker?.invoke() },
                 (if (DesktopController.nightLight.value) context.getString(R.string.desk_menu_night_off)
                 else context.getString(R.string.desk_menu_night_on)) to { DesktopController.toggleNightLight() },
                 (if (DesktopController.showWidgets.value) context.getString(R.string.desk_widgets_off)
@@ -310,6 +308,9 @@ internal fun Desktop() {
                 }
             },
     ) {
+        if (wallpaper == DesktopController.WALLPAPER_PHOTO && photoBitmap != null) {
+            Image(photoBitmap, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        }
         // Ambient glow and subtle watermark on preset wallpapers (matching iDesk)
         if (wallpaper >= 0) {
             Box(
@@ -860,10 +861,10 @@ private fun Taskbar(
                 Icon(DeskIcons.Search, contentDescription = stringResource(R.string.desk_search_title), tint = Color.White, modifier = Modifier.size(14.dp))
             }
             TaskbarIconButton(active = false, onClick = onCycleWindows) {
-                Icon(DeskIcons.Recents, contentDescription = "Gần đây", tint = Color.White, modifier = Modifier.size(14.dp))
+                Icon(DeskIcons.Recents, contentDescription = stringResource(R.string.desk_recent), tint = Color.White, modifier = Modifier.size(14.dp))
             }
             TaskbarIconButton(active = false, onClick = onShowDesktop) {
-                Icon(DeskIcons.Home, contentDescription = "Màn hình chính", tint = Color.White, modifier = Modifier.size(14.dp))
+                Icon(DeskIcons.Home, contentDescription = stringResource(R.string.desk_home), tint = Color.White, modifier = Modifier.size(14.dp))
             }
             TaskbarIconButton(active = false, onClick = { DesktopController.topWindow()?.let { DesktopController.sendBack(it.id) } }) {
                 Icon(DeskIcons.ArrowBack, contentDescription = "Back", tint = Color.White, modifier = Modifier.size(14.dp))
@@ -1156,7 +1157,7 @@ private fun QuickPanel(
             )
         }
 
-        // Quick toggles grid (Night Light, Dynamic Wallpaper, Widgets, Auto-hide Taskbar, Next Wallpaper, Show Desktop)
+        // Quick toggles, two per row
         val showWidgets by DesktopController.showWidgets.collectAsState()
         val autoHide by DesktopController.autoHideTaskbar.collectAsState()
         val stickyNoteOpen by DesktopController.stickyNoteOpen.collectAsState()
@@ -1171,8 +1172,8 @@ private fun QuickPanel(
                 )
                 QuickTile(
                     icon = DeskIcons.Wallpaper,
-                    label = stringResource(if (wallpaper < 0) R.string.desk_quick_dynamic_on else R.string.desk_quick_dynamic_off),
-                    active = wallpaper < 0,
+                    label = stringResource(if (wallpaper == -1) R.string.desk_quick_dynamic_on else R.string.desk_quick_dynamic_off),
+                    active = wallpaper == -1,
                     onClick = onDynamicWallpaper,
                     modifier = Modifier.weight(1f),
                 )
@@ -1225,6 +1226,30 @@ private fun QuickPanel(
                     label = stringResource(R.string.desk_lock_action),
                     active = false,
                     onClick = { DesktopController.lockDesktop() },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            // Screenshot and screen recording (iDesk's ScreenRecorder).
+            val recording by ScreenCapture.recording.collectAsState()
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                QuickTile(
+                    icon = DeskIcons.Wallpaper,
+                    label = stringResource(R.string.capture_screenshot),
+                    active = false,
+                    onClick = {
+                        DesktopController.quickPanelOpen.value = false
+                        ScreenCapture.screenshot()
+                    },
+                    modifier = Modifier.weight(1f),
+                )
+                QuickTile(
+                    icon = DeskIcons.Stop,
+                    label = stringResource(if (recording) R.string.capture_stop_recording else R.string.capture_record),
+                    active = recording,
+                    onClick = {
+                        DesktopController.quickPanelOpen.value = false
+                        ScreenCapture.toggleRecording()
+                    },
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -1284,7 +1309,7 @@ private fun QuickPanel(
                                     .clickable { onCloseWindow(w.id) },
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Icon(DeskIcons.Close, contentDescription = "Đóng", tint = DexTheme.textDim, modifier = Modifier.size(12.dp))
+                                Icon(DeskIcons.Close, contentDescription = stringResource(R.string.desk_close), tint = DexTheme.textDim, modifier = Modifier.size(12.dp))
                             }
                         }
                     }
@@ -1509,7 +1534,7 @@ private fun AppDrawer(
                 }
                 if (shown.isEmpty()) {
                     item(span = { GridItemSpan(LAUNCHER_COLUMNS) }) {
-                        Text("Không có app nào tên \"$query\"", color = DexTheme.textDim, fontSize = 13.sp, modifier = Modifier.padding(8.dp))
+                        Text(stringResource(R.string.desk_no_app_match, query), color = DexTheme.textDim, fontSize = 13.sp, modifier = Modifier.padding(8.dp))
                     }
                 }
                 items(shown, key = { it.component.flattenToString() }) { app ->
@@ -1871,14 +1896,6 @@ private fun DrawScope.drawResizeGlyph(color: Color) {
     val w = 1.2.dp.toPx()
     drawLine(color, Offset(size.width, size.height * 0.2f), Offset(size.width * 0.2f, size.height), w)
     drawLine(color, Offset(size.width, size.height * 0.6f), Offset(size.width * 0.6f, size.height), w)
-}
-
-private fun DrawScope.drawSearchGlyph(color: Color) {
-    val w = 1.8.dp.toPx()
-    val r = size.minDimension * 0.33f
-    val c = Offset(size.width * 0.42f, size.height * 0.42f)
-    drawCircle(color, r, c, style = Stroke(w))
-    drawLine(color, Offset(c.x + r * 0.7f, c.y + r * 0.7f), Offset(size.width, size.height), w, StrokeCap.Round)
 }
 
 private fun DrawScope.drawWifiGlyph(color: Color) {

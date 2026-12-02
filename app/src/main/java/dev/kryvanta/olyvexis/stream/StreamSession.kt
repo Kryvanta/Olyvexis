@@ -5,7 +5,6 @@ import android.content.Context
 import android.util.Log
 import dev.kryvanta.olyvexis.desktop.DesktopActivity
 import dev.kryvanta.olyvexis.desktop.DesktopController
-import dev.kryvanta.olyvexis.desktop.LaunchableApp
 import dev.kryvanta.olyvexis.display.DeviceCapabilities
 import dev.kryvanta.olyvexis.display.VirtualDisplayController
 import dev.kryvanta.olyvexis.input.ActiveInput
@@ -41,9 +40,7 @@ sealed interface StreamState {
         val httpsPort: Int?,
     ) : StreamState {
         val urls get() = ips.map { ip -> httpsPort?.let { "https://$ip:$it/" } ?: "http://$ip:$port/" }
-        val httpUrls get() = ips.map { "http://$it:$port/" }
         val url get() = urls.firstOrNull()
-        val localUrl get() = "http://localhost:$port/"
     }
     data class Failed(val message: String) : StreamState
 }
@@ -82,12 +79,12 @@ object StreamSession {
             // Prefer Full HD if the encoder can handle at least 30 fps.
             val (width, height, frameRate) = SIZES.firstNotNullOfOrNull { (w, h) ->
                 VideoEncoder.supportedFrameRate(w, h)?.let { Triple(w, h, it) }
-            } ?: error("Máy không có bộ mã hoá H.264 chạy được 1280x720")
+            } ?: error("No H.264 encoder on this device can do 1280x720")
             val bitRate = if (width >= 1920) 12_000_000 else 8_000_000
             val enc = VideoEncoder(width, height, bitRate = bitRate, frameRate = frameRate).also { encoder = it }
             val surface = enc.prepare()
             val ips = NetworkInfo.localIpv4s(context)
-            val tls = runCatching { SelfSignedTls.create(ips) }.onFailure { Log.w(TAG, "Không tạo được TLS tự ký", it) }.getOrNull()
+            val tls = runCatching { SelfSignedTls.create(ips) }.onFailure { Log.w(TAG, "Could not create the self-signed TLS certificate", it) }.getOrNull()
             val srv = StreamServer(
                 assets = context.assets,
                 pin = pin,
@@ -114,7 +111,7 @@ object StreamSession {
             // Launch desktop UI (taskbar, windows) on the newly created display.
             val desktop = vd.launch(ComponentName(context, DesktopActivity::class.java), freeform = false)
             if (!desktop.isSuccess || desktop.stdout.contains("Error")) {
-                error("Không mở được desktop: ${desktop.stdout} ${desktop.stderr}".trim())
+                error("Could not open the desktop: ${desktop.stdout} ${desktop.stderr}".trim())
             }
             _state.value = StreamState.Running(
                 displayId = id,
@@ -128,9 +125,9 @@ object StreamSession {
                 frameRate = frameRate,
                 httpsPort = srv.httpsPort,
             )
-            Log.i(TAG, "Phiên chạy: màn hình #$id, cổng ${srv.port}")
+            Log.i(TAG, "Session running: display #$id, port ${srv.port}")
         } catch (e: Exception) {
-            Log.e(TAG, "Không bắt đầu được phiên", e)
+            Log.e(TAG, "Could not start the session", e)
             stopLocked()
             _state.value = StreamState.Failed(e.message ?: e.toString())
         }
@@ -157,9 +154,9 @@ object StreamSession {
             newEnc.start(srv::broadcast)
             srv.notifyResized(w, h)
             _state.update { if (it is StreamState.Running) it.copy(width = w, height = h, frameRate = fps) else it }
-            Log.i(TAG, "Đã đổi cỡ desktop sang ${w}x$h @ $fps fps")
+            Log.i(TAG, "Desktop resized to ${w}x$h @ $fps fps")
         } catch (e: Exception) {
-            Log.w(TAG, "Không đổi được cỡ sang ${w}x$h", e)
+            Log.w(TAG, "Could not resize to ${w}x$h", e)
         }
     }
 
@@ -185,11 +182,5 @@ object StreamSession {
         encoder = null
         server?.stop()
         server = null
-    }
-
-    /** Open an app in a desktop window. */
-    fun openWindow(app: LaunchableApp) {
-        check(_state.value is StreamState.Running) { "Phiên chưa chạy" }
-        DesktopController.open(app)
     }
 }

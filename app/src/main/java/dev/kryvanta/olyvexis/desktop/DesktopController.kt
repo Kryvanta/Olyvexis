@@ -96,7 +96,7 @@ object DesktopController {
     val stickyNoteOpen = MutableStateFlow(false)
     val stickyNoteText = MutableStateFlow("")
 
-    /** Wallpaper index (-1 = dynamic time-of-day wallpaper, 0..N = gradient presets). */
+    /** Wallpaper: -1 dynamic time-of-day, [WALLPAPER_PHOTO] the user's photo, 0..N a gradient preset. */
     val wallpaper = MutableStateFlow(-1)
     val nightLight = MutableStateFlow(false)
     val brightness = MutableStateFlow(1f)
@@ -129,7 +129,7 @@ object DesktopController {
                             else -> false
                         }
                     }
-                }.onFailure { Log.w(TAG, "Không chuyển được sự kiện", it) }
+                }.onFailure { Log.w(TAG, "Could not forward the event", it) }
                 if (event is MotionEvent) event.recycle()
             }
         }
@@ -140,6 +140,7 @@ object DesktopController {
         val p = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         prefs = p
         wallpaper.value = p.getInt("wallpaper", -1)
+        loadPhotoWallpaper(context.applicationContext)
         nightLight.value = p.getBoolean("night_light", false)
         brightness.value = p.getFloat("brightness", 1f).coerceIn(0.35f, 1f)
         showWidgets.value = p.getBoolean("show_widgets", true)
@@ -168,11 +169,32 @@ object DesktopController {
         closeOverlays()
     }
 
-    fun moveToWorkspace(windowId: Int, ws: Int) {
-        val target = ws.coerceIn(1, WORKSPACE_COUNT)
-        update(windowId) { it.copy(workspace = target, minimized = false) }
-        currentWorkspace.value = target
-        focus(windowId)
+    /** Meta + [keyCode] (hardware keyboard on the desktop, or a laptop's keyboard in the browser). */
+    fun metaShortcut(keyCode: Int, shift: Boolean) {
+        val top = topWindow()
+        fun toggle(flag: MutableStateFlow<Boolean>) {
+            val next = !flag.value
+            closeOverlays()
+            flag.value = next
+        }
+        when (keyCode) {
+            KeyEvent.KEYCODE_SPACE -> toggle(spotlightOpen)
+            KeyEvent.KEYCODE_SLASH -> toggle(shortcutsOpen)
+            KeyEvent.KEYCODE_V -> if (shift) toggle(clipboardOpen)
+            KeyEvent.KEYCODE_L -> lockDesktop()
+            KeyEvent.KEYCODE_S -> if (shift) ScreenCapture.screenshot()
+            KeyEvent.KEYCODE_R -> if (shift) ScreenCapture.toggleRecording()
+            KeyEvent.KEYCODE_1 -> switchWorkspace(1)
+            KeyEvent.KEYCODE_2 -> switchWorkspace(2)
+            KeyEvent.KEYCODE_3 -> switchWorkspace(3)
+            KeyEvent.KEYCODE_4 -> switchWorkspace(4)
+            KeyEvent.KEYCODE_D -> minimizeAll()
+            KeyEvent.KEYCODE_TAB -> cycle()
+            KeyEvent.KEYCODE_DPAD_UP -> top?.let { snap(it.id, Snap.Top) }
+            KeyEvent.KEYCODE_DPAD_DOWN -> top?.let { minimize(it.id) }
+            KeyEvent.KEYCODE_DPAD_LEFT -> top?.let { snap(it.id, Snap.Left) }
+            KeyEvent.KEYCODE_DPAD_RIGHT -> top?.let { snap(it.id, Snap.Right) }
+        }
     }
 
     fun lockDesktop() {
@@ -210,6 +232,43 @@ object DesktopController {
             open(settingsApp)
         } else {
             showToast(context.getString(R.string.desk_win_error, context.getString(R.string.desk_quick_android_settings)))
+        }
+    }
+
+    /** [wallpaper] value for the user's own photo (iDesk: wallpaper from Photos). */
+    const val WALLPAPER_PHOTO = -2
+    private const val PHOTO_FILE = "wallpaper.jpg"
+    val photoWallpaper = MutableStateFlow<android.graphics.Bitmap?>(null)
+    /** Opens the photo picker; set by DesktopActivity, which hosts the picker on the desktop's display. */
+    @Volatile var wallpaperPicker: (() -> Unit)? = null
+
+    private fun loadPhotoWallpaper(context: Context) {
+        val file = java.io.File(context.filesDir, PHOTO_FILE)
+        photoWallpaper.value = if (file.exists()) android.graphics.BitmapFactory.decodeFile(file.path) else null
+        if (photoWallpaper.value == null && wallpaper.value == WALLPAPER_PHOTO) wallpaper.value = -1
+    }
+
+    /** Saves the picked photo, scaled to the desktop, and makes it the wallpaper. */
+    fun setPhotoWallpaper(context: Context, uri: android.net.Uri) {
+        val app = context.applicationContext
+        scope.launch(Dispatchers.IO) {
+            val bitmap = runCatching {
+                val source = android.graphics.ImageDecoder.createSource(app.contentResolver, uri)
+                android.graphics.ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+                    val scale = maxOf(desktopWidth.toFloat() / info.size.width, desktopHeight.toFloat() / info.size.height).coerceAtMost(1f)
+                    decoder.setTargetSize((info.size.width * scale).toInt().coerceAtLeast(1), (info.size.height * scale).toInt().coerceAtLeast(1))
+                    decoder.allocator = android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE
+                }
+            }.getOrNull()
+            if (bitmap == null) {
+                launch(Dispatchers.Main) { showToast(app.getString(R.string.wallpaper_photo_failed)) }
+                return@launch
+            }
+            java.io.File(app.filesDir, PHOTO_FILE).outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 92, it) }
+            launch(Dispatchers.Main) {
+                photoWallpaper.value = bitmap
+                setWallpaper(WALLPAPER_PHOTO)
+            }
         }
     }
 
@@ -316,7 +375,7 @@ object DesktopController {
                     update(windowId) { it.copy(error = (r.stdout + "\n" + r.stderr).trim()) }
                 }
             } catch (e: Exception) {
-                Log.e(TAG, "Không mở được cửa sổ ${window.app.label}", e)
+                Log.e(TAG, "Could not open a window for ${window.app.label}", e)
                 update(windowId) { it.copy(error = e.message ?: e.toString()) }
             }
         }
@@ -386,7 +445,7 @@ object DesktopController {
         saveBounds(window)
         scope.launch {
             runCatching { displays[windowId]?.resize(window.width, window.height, WINDOW_DPI) }
-                .onFailure { Log.w(TAG, "Không đổi được kích thước", it) }
+                .onFailure { Log.w(TAG, "Could not resize", it) }
         }
     }
 
@@ -500,6 +559,74 @@ object DesktopController {
     fun forwardMotion(windowId: Int, event: MotionEvent) {
         val displayId = find(windowId)?.displayId ?: return
         inputQueue.trySend(displayId to MotionEvent.obtain(event))
+    }
+
+    private class PinchState(val displayId: Int, val cx: Float, val cy: Float, var span: Float, val maxSpan: Float, val downTime: Long)
+    private var pinchState: PinchState? = null
+
+    /**
+     * Pinch at desktop point ([x], [y]): two synthetic fingers on the window under it, moving apart or together
+     * around that point, so any app that zooms with a pinch (browser, maps, photos) zooms there.
+     */
+    fun pinch(x: Float, y: Float, phase: dev.kryvanta.olyvexis.input.PinchPhase, scale: Float) {
+        when (phase) {
+            dev.kryvanta.olyvexis.input.PinchPhase.Begin -> {
+                pinchState?.let { pinchEvent(it, MotionEvent.ACTION_UP) }
+                pinchState = null
+                val ws = currentWorkspace.value
+                val window = _windows.value
+                    .filter { !it.minimized && it.workspace == ws && it.displayId != null }
+                    .sortedWith(compareByDescending<AppWindow> { it.keepOnTop }.thenByDescending { it.z })
+                    .firstOrNull { w ->
+                        x >= w.x && x < w.x + w.width && y >= w.y + TITLE_BAR && y < w.y + TITLE_BAR + w.height
+                    } ?: return
+                val short = minOf(window.width, window.height).toFloat()
+                val state = PinchState(
+                    displayId = window.displayId!!,
+                    cx = x - window.x,
+                    cy = y - window.y - TITLE_BAR,
+                    span = short * 0.25f,
+                    maxSpan = short * 0.95f,
+                    downTime = android.os.SystemClock.uptimeMillis(),
+                )
+                pinchState = state
+                pinchEvent(state, MotionEvent.ACTION_DOWN)
+                pinchEvent(state, MotionEvent.ACTION_POINTER_DOWN or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT))
+            }
+            dev.kryvanta.olyvexis.input.PinchPhase.Change -> {
+                val state = pinchState ?: return
+                state.span = (state.span * scale).coerceIn(24f, state.maxSpan)
+                pinchEvent(state, MotionEvent.ACTION_MOVE)
+            }
+            dev.kryvanta.olyvexis.input.PinchPhase.End -> {
+                val state = pinchState ?: return
+                pinchState = null
+                pinchEvent(state, MotionEvent.ACTION_POINTER_UP or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT))
+                pinchEvent(state, MotionEvent.ACTION_UP)
+            }
+        }
+    }
+
+    private fun pinchEvent(state: PinchState, action: Int) {
+        val twoFingers = action != MotionEvent.ACTION_DOWN && action != MotionEvent.ACTION_UP
+        val count = if (twoFingers) 2 else 1
+        val half = state.span / 2f
+        val props = Array(count) { i ->
+            MotionEvent.PointerProperties().apply { id = i; toolType = MotionEvent.TOOL_TYPE_FINGER }
+        }
+        val coords = Array(count) { i ->
+            MotionEvent.PointerCoords().apply {
+                this.x = state.cx + if (i == 0) -half else half
+                this.y = state.cy
+                pressure = 1f
+                size = 1f
+            }
+        }
+        val event = MotionEvent.obtain(
+            state.downTime, android.os.SystemClock.uptimeMillis(), action, count, props, coords,
+            0, 0, 1f, 1f, 0, 0, android.view.InputDevice.SOURCE_TOUCHSCREEN, 0,
+        )
+        inputQueue.trySend(state.displayId to event)
     }
 
     fun forwardToDisplay(displayId: Int, event: MotionEvent) {

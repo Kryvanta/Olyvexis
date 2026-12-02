@@ -58,7 +58,7 @@ object CableSession {
         val listener = object : DisplayManager.DisplayListener {
             override fun onDisplayRemoved(id: Int) {
                 if (id == displayId) {
-                    Log.i(TAG, "Màn hình #$id bị rút, dừng phiên")
+                    Log.i(TAG, "Display #$id unplugged, stopping the session")
                     scope.launch { stop(context) }
                 }
             }
@@ -81,7 +81,7 @@ object CableSession {
             val r = ShizukuManager.runCommand(
                 "am start --display ${mode.displayId} --windowingMode $WINDOWING_MODE_FULLSCREEN -n $component",
             )
-            if (!r.isSuccess || r.stdout.contains("Error")) error("Không mở được desktop: ${r.stdout} ${r.stderr}".trim())
+            if (!r.isSuccess || r.stdout.contains("Error")) error("Could not open the desktop: ${r.stdout} ${r.stderr}".trim())
             fillDisplay(mode)
             input = BrowserInput(mode.displayId, mode.width, mode.height).also {
                 it.drawCursor = true
@@ -89,9 +89,9 @@ object CableSession {
             }
             watchUnplug(context.applicationContext, mode.displayId)
             _state.value = CableState.Running(mode.displayId, mode.name, vendor)
-            Log.i(TAG, "Desktop trên ${mode.name} (#${mode.displayId}) ${mode.width}x${mode.height}")
+            Log.i(TAG, "Desktop on ${mode.name} (#${mode.displayId}) ${mode.width}x${mode.height}")
         } catch (e: Exception) {
-            Log.e(TAG, "Không bắt đầu được", e)
+            Log.e(TAG, "Could not start", e)
             _state.value = CableState.Failed(e.message ?: e.toString())
         }
     }
@@ -152,7 +152,7 @@ object CableSession {
             val b = Regex("""bounds=\[(-?\d+),(-?\d+)]\[(-?\d+),(-?\d+)]""").find(line)?.groupValues?.drop(1)?.map { it.toInt() }
             val full = b != null && b[0] <= 0 && b[1] <= 0 && b[2] >= mode.width && b[3] >= mode.height
             if (full) return
-            Log.i(TAG, "Desktop đang là cửa sổ $b, kéo ra kín ${mode.width}x${mode.height}")
+            Log.i(TAG, "Desktop is a $b window, stretching it to ${mode.width}x${mode.height}")
             ShizukuManager.runCommand("am task resize $task 0 0 ${mode.width} ${mode.height}")
             return
         }
@@ -166,8 +166,8 @@ object CableSession {
         if (_state.value is CableState.Running || _state.value is CableState.Starting) return@withLock
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         if (!prefs.getBoolean("saved", false)) return@withLock
-        Log.i(TAG, "Trả lại cài đặt hệ thống còn sót từ lần chạy trước")
-        runCatching { restoreSettings(context) }.onFailure { Log.w(TAG, "Không trả lại được cài đặt", it) }
+        Log.i(TAG, "Restoring system settings left over from the previous run")
+        runCatching { restoreSettings(context) }.onFailure { Log.w(TAG, "Could not restore settings", it) }
     }
 
     /** Enable Android's hidden desktop mode and save previous values for restoration. */

@@ -82,9 +82,9 @@ class StreamServer(
                 httpsPort = tls.localPort
                 tlsServerSocket = tls
                 acceptLoop("https-accept", tls)
-            }.onFailure { Log.w(TAG, "Không mở được cổng HTTPS", it) }
+            }.onFailure { Log.w(TAG, "Could not open the HTTPS port", it) }
         }
-        Log.i(TAG, "Đang nghe HTTP :$port" + (httpsPort?.let { ", HTTPS :$it" } ?: ""))
+        Log.i(TAG, "Listening on HTTP :$port" + (httpsPort?.let { ", HTTPS :$it" } ?: ""))
     }
 
     private fun acceptLoop(name: String, socket: ServerSocket) {
@@ -114,7 +114,7 @@ class StreamServer(
                 lastError = e
             }
         }
-        throw IllegalStateException("Không mở được cổng $start-${start + attempts - 1}: $lastError")
+        throw IllegalStateException("Could not open a port in $start-${start + attempts - 1}: $lastError")
     }
 
     fun stop() {
@@ -131,8 +131,6 @@ class StreamServer(
         clients.clear()
         onClientsChanged(0)
     }
-
-    val clientCount get() = clients.size
 
     private fun helloJson(): ByteArray {
         val httpsPart = httpsPort?.let { ""","httpsPort":$it""" } ?: ""
@@ -211,7 +209,7 @@ class StreamServer(
                 socket.close()
             }
         } catch (e: Exception) {
-            Log.d(TAG, "Kết nối lỗi: $e")
+            Log.d(TAG, "Connection error: $e")
             runCatching { socket.close() }
         }
     }
@@ -222,7 +220,7 @@ class StreamServer(
         output.flush()
 
         if (request.query["pin"] != pin) {
-            Log.i(TAG, "Sai PIN từ ${socket.inetAddress.hostAddress}")
+            Log.i(TAG, "Wrong PIN from ${socket.inetAddress.hostAddress}")
             output.writeFrame(WebSocket.closeFrame(WebSocket.CLOSE_WRONG_PIN, "wrong pin"))
             socket.close()
             return
@@ -237,7 +235,7 @@ class StreamServer(
             }
         }
         onClientsChanged(clients.size)
-        Log.i(TAG, "Client mới: ${socket.inetAddress.hostAddress}")
+        Log.i(TAG, "New client: ${socket.inetAddress.hostAddress}")
         client.startWriter()
         if (client.waitingForKey) onKeyFrameNeeded()
 
@@ -264,7 +262,7 @@ class StreamServer(
                 }
             }
         } catch (e: Exception) {
-            Log.d(TAG, "Client ngắt: $e")
+            Log.d(TAG, "Client disconnected: $e")
         } finally {
             client.close(null)
             clients -= client
@@ -353,7 +351,7 @@ class StreamServer(
                         output.flush()
                     }
                 } catch (e: Exception) {
-                    Log.d(TAG, "Ghi lỗi: $e")
+                    Log.d(TAG, "Write failed: $e")
                     close(null)
                 }
             }

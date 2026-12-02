@@ -1,5 +1,7 @@
 package dev.kryvanta.olyvexis.desktop
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -42,11 +44,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -106,12 +106,13 @@ internal fun DesktopWidgetsView(modifier: Modifier = Modifier) {
             delay(15_000)
         }
     }
+    val enabled by WidgetStore.enabled.collectAsState()
     Column(
         modifier = modifier.width(232.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         // Clock widget
-        Column(
+        if (WidgetKind.Clock in enabled) Column(
             Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(16.dp))
@@ -133,10 +134,11 @@ internal fun DesktopWidgetsView(modifier: Modifier = Modifier) {
             )
         }
 
-        // Month calendar widget
-        MonthCalendarWidget(now)
-
-        FocusTimerWidget()
+        if (WidgetKind.Month in enabled) MonthCalendarWidget(now)
+        if (WidgetKind.Weather in enabled) WeatherWidget()
+        if (WidgetKind.Events in enabled) EventsWidget()
+        if (WidgetKind.Focus in enabled) FocusTimerWidget()
+        if (WidgetKind.Notes in enabled) NotesWidget()
     }
 }
 
@@ -572,22 +574,28 @@ private fun evalExpression(raw: String): String? {
 
 // ---------------------------------------------------------------- Shortcuts Cheat-Sheet (Meta + /)
 
+/** Every desktop keyboard shortcut: the desktop's cheat sheet and the phone's Shortcuts sheet both list these. */
+@Composable
+internal fun desktopShortcutRows(): List<Pair<String, String>> = listOf(
+    "Meta" to stringResource(R.string.desk_shortcut_drawer),
+    "Meta + Space" to stringResource(R.string.desk_shortcut_search),
+    "Meta + 1-4" to stringResource(R.string.desk_shortcut_workspace),
+    "Meta + Shift + V" to stringResource(R.string.desk_shortcut_clipboard),
+    "Meta + L" to stringResource(R.string.desk_shortcut_lock),
+    "Meta + Shift + S" to stringResource(R.string.capture_screenshot),
+    "Meta + Shift + R" to stringResource(R.string.capture_record),
+    "Meta + ← / →" to stringResource(R.string.desk_shortcut_snap),
+    "Meta + ↑ / ↓" to stringResource(R.string.desk_shortcut_maxmin),
+    "Meta + D" to stringResource(R.string.desk_shortcut_desktop),
+    "Alt + Tab" to stringResource(R.string.desk_shortcut_switch),
+    "Alt + F4" to stringResource(R.string.desk_shortcut_close),
+    "Meta + /" to stringResource(R.string.desk_shortcut_help),
+    "Esc" to stringResource(R.string.desk_shortcut_esc),
+)
+
 @Composable
 internal fun ShortcutsOverlay(onDismiss: () -> Unit) {
-    val rows = listOf(
-        "Meta" to stringResource(R.string.desk_shortcut_drawer),
-        "Meta + Space" to stringResource(R.string.desk_shortcut_search),
-        "Meta + 1-4" to stringResource(R.string.desk_shortcut_workspace),
-        "Meta + Shift + V" to stringResource(R.string.desk_shortcut_clipboard),
-        "Meta + L" to stringResource(R.string.desk_shortcut_lock),
-        "Meta + ← / →" to stringResource(R.string.desk_shortcut_snap),
-        "Meta + ↑ / ↓" to stringResource(R.string.desk_shortcut_maxmin),
-        "Meta + D" to stringResource(R.string.desk_shortcut_desktop),
-        "Alt + Tab" to stringResource(R.string.desk_shortcut_switch),
-        "Alt + F4" to stringResource(R.string.desk_shortcut_close),
-        "Meta + /" to stringResource(R.string.desk_shortcut_help),
-        "Esc" to stringResource(R.string.desk_shortcut_esc),
-    )
+    val rows = desktopShortcutRows()
     Box(
         Modifier
             .fillMaxSize()
@@ -812,6 +820,32 @@ internal fun DesktopSettingsOverlay(
                                     .padding(14.dp),
                                 verticalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
+                                val photoWall by DesktopController.photoWallpaper.collectAsState()
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        stringResource(R.string.wallpaper_choose_photo),
+                                        color = Color.White,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(if (wallpaper == DesktopController.WALLPAPER_PHOTO) accent else Color(0x22FFFFFF))
+                                            .clickable { DesktopController.wallpaperPicker?.invoke() }
+                                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                                    )
+                                    if (photoWall != null && wallpaper != DesktopController.WALLPAPER_PHOTO) {
+                                        Text(
+                                            stringResource(R.string.wallpaper_use_photo),
+                                            color = Color.White,
+                                            fontSize = 13.sp,
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .background(Color(0x22FFFFFF))
+                                                .clickable { DesktopController.setWallpaper(DesktopController.WALLPAPER_PHOTO) }
+                                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                                        )
+                                    }
+                                }
                                 tiles.chunked(3).forEach { rowTiles ->
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                         rowTiles.forEach { (idx, colors) ->
@@ -864,6 +898,7 @@ internal fun DesktopSettingsOverlay(
                                 SettingsToggleRow(stringResource(R.string.desk_quick_autohide), autoHide, accent) {
                                     DesktopController.toggleAutoHideTaskbar()
                                 }
+                                if (showWidgets) WidgetToggles(accent)
                             }
                         }
 

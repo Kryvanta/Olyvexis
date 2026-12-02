@@ -59,7 +59,6 @@
     <string name="setting_shizuku">Shizuku</string>
     <string name="setting_shizuku_ready">Đã kết nối</string>
     <string name="setting_shizuku_not_ready">Chưa sẵn sàng</string>
-    <string name="setting_preview">Xem desktop trên điện thoại</string>
     <string name="setting_guide">Hướng dẫn</string>
 
     <string name="sheet_shizuku_title">Shizuku</string>
@@ -90,7 +89,7 @@
 
     <!-- Màn hướng dẫn lần đầu -->
     <string name="welcome_p1_title">Nối màn hình</string>
-    <string name="welcome_p1_l1">Cắm điện thoại vào màn hình hoặc TV bằng cáp USB-C → HDMI/DisplayPort, nếu máy xuất hình được.</string>
+    <string name="welcome_p1_l1">Cắm điện thoại vào màn hình hoặc TV bằng cáp USB-C sang HDMI/DisplayPort, nếu máy xuất hình được.</string>
     <string name="welcome_p1_l2">Hoặc bấm Laptop: desktop hiện trong trình duyệt của laptop hay TV cùng Wi-Fi.</string>
     <string name="welcome_p1_l3">Máy có chế độ desktop riêng (Samsung DeX, Honor PC mode…) thì tắt nó đi trước khi cắm cáp.</string>
     <string name="welcome_p1_l4">Desktop hiện trên màn hình lớn; điện thoại thành trackpad và bàn phím.</string>
@@ -102,9 +101,9 @@
     <string name="welcome_p2_l4">Sau mỗi lần khởi động lại máy, mở Shizuku và bấm Bắt đầu lại.</string>
 
     <string name="welcome_p3_title">Điện thoại là trackpad</string>
-    <string name="welcome_p3_l1">Di một ngón để di con trỏ, chạm để nhấp, chạm hai ngón hoặc giữ lâu để nhấp phải.</string>
+    <string name="welcome_p3_l1">Di một ngón để di con trỏ, chạm để nhấp, chạm hai ngón để nhấp phải, giữ để kéo.</string>
     <string name="welcome_p3_l2">Kéo hai ngón để cuộn.</string>
-    <string name="welcome_p3_l3">Xoay ngang điện thoại: trackpad chiếm cả màn hình.</string>
+    <string name="welcome_p3_l3">Xoay ngang điện thoại: trackpad chiếm cả màn hình. Ở chế độ Laptop, điện thoại hiện luôn desktop: chạm để nhấp.</string>
 
     <string name="welcome_p4_title">Bàn phím và chuột</string>
     <string name="welcome_p4_l1">Dùng laptop: chuột và bàn phím của laptop điều khiển desktop luôn.</string>
@@ -123,16 +122,11 @@
     <string name="notif_running">PIN %1$s · %2$s</string>
     <string name="notif_watching"> · %1$d đang xem</string>
 
-    <string name="preview_title">Xem trước Desktop</string>
-    <string name="preview_exit">Thoát</string>
-    <string name="preview_touch_hint">Chạm trực tiếp vào khung trên để thao tác</string>
-
     <!-- Giao diện Desktop -->
     <string name="desk_apps">Ứng dụng</string>
     <string name="desk_search_apps">Tìm ứng dụng (không cần dấu)…</string>
     <string name="desk_recent">Mở gần đây</string>
     <string name="desk_all_apps">Tất cả ứng dụng</string>
-    <string name="desk_results">Kết quả (%1$d)</string>
     <string name="desk_open_app">Mở %1$s</string>
     <string name="desk_pin_taskbar">Ghim lên thanh tác vụ</string>
     <string name="desk_unpin_taskbar">Bỏ ghim khỏi thanh tác vụ</string>
@@ -147,7 +141,6 @@
     <string name="desk_quick_night">Ánh sáng đêm</string>
     <string name="desk_quick_dynamic_on">Nền động (đang bật)</string>
     <string name="desk_quick_dynamic_off">Nền động theo giờ</string>
-    <string name="desk_quick_change_bg">Đổi hình nền</string>
     <string name="desk_quick_show_desktop">Hiện Desktop</string>
     <string name="desk_quick_no_windows">Không có cửa sổ nào đang mở</string>
     <string name="desk_quick_open_windows">Cửa sổ đang mở (%1$d)</string>
@@ -203,8 +196,6 @@
     <string name="desk_note_hint">Viết ghi chú nhanh…</string>
     <string name="desk_lock_action">Khoá màn hình</string>
     <string name="desk_lock_hint">Nhấp chuột hoặc nhấn Enter để mở khoá</string>
-    <string name="desk_workspace_label">Không gian %1$d</string>
-    <string name="desk_max_windows">Tối đa %1$d cửa sổ đang mở</string>
     <string name="desk_shortcut_workspace">Đổi không gian làm việc</string>
     <string name="desk_shortcut_clipboard">Lịch sử Clipboard</string>
     <string name="desk_shortcut_lock">Khoá desktop</string>
@@ -215,4 +206,89 @@
     <string name="desk_widget_start">Bắt đầu</string>
     <string name="desk_widget_reset">Đặt lại</string>
     <string name="desk_menu_more">Thêm…</string>
+
+    <!-- iDesk parity: typing, shortcuts, updates, crash reports -->
+    <string name="btn_typing">Gõ phím</string>
+    <string name="btn_sound">Âm thanh</string>
+    <string name="btn_keys">Phím tắt</string>
+    <string name="gesture_3f_title">3 ngón</string>
+    <string name="gesture_3f_action">Chuyển app</string>
+    <string name="compose_paste">Dán chữ đã sao chép</string>
+    <string name="device_mouse_on">Chuột: đã kết nối</string>
+    <string name="device_mouse_off">Chuột: không có</string>
+    <string name="device_keyboard_on">Bàn phím: đã kết nối</string>
+    <string name="device_keyboard_off">Bàn phím: không có</string>
+    <string name="setting_reset">Khôi phục mặc định</string>
+    <string name="setting_check_updates">Kiểm tra cập nhật</string>
+    <string name="setting_auto_updates">Tự kiểm tra cập nhật</string>
+    <string name="update_checking">Đang kiểm tra…</string>
+    <string name="update_unreachable">Không kết nối được GitHub. Thử lại sau.</string>
+    <string name="update_available">Đã có Olyvexis %1$s</string>
+    <string name="update_latest">Olyvexis %1$s là bản mới nhất.</string>
+    <string name="update_banner_detail">Bạn đang dùng %1$s. Cài đặt vẫn được giữ sau khi cập nhật.</string>
+    <string name="update_action">Cập nhật</string>
+    <string name="update_install">Cài Olyvexis %1$s</string>
+    <string name="update_downloading">Đang tải… %1$d%%</string>
+    <string name="update_downloading_toast">Đang tải Olyvexis %1$s…</string>
+    <string name="update_installing">Đang mở trình cài đặt…</string>
+    <string name="update_download_failed">Không tải được bản cập nhật: %1$s</string>
+    <string name="update_install_failed">Không mở được trình cài đặt. Hãy cho phép Olyvexis cài ứng dụng rồi thử lại.</string>
+    <string name="crash_notice">Lần trước Olyvexis bị tắt đột ngột. Gửi báo cáo lỗi lên GitHub để được sửa? Bạn có thể xem nội dung trước khi gửi.</string>
+    <string name="crash_send">Gửi báo cáo</string>
+    <string name="crash_copy">Sao chép lỗi</string>
+    <string name="sheet_keys_title">Phím tắt</string>
+    <string name="keys_section_trackpad">Trackpad</string>
+    <string name="keys_section_keyboard">Bàn phím</string>
+    <string name="keys_move">Di chuyển con trỏ</string>
+    <string name="keys_hold_title">Giữ</string>
+    <string name="keys_hold_action">Nắm rồi kéo</string>
+    <string name="keys_tap_drag_title">Chạm rồi kéo</string>
+    <string name="keys_tap_drag_action">Kéo cửa sổ hoặc vùng chọn</string>
+    <string name="keys_3f_action">← → chuyển cửa sổ, ↓ về desktop, ↑ mở ngăn app</string>
+    <string name="keys_3f_tap_title">Chạm 3 ngón</string>
+    <string name="keys_3f_tap_action">Quay lại</string>
+    <string name="keys_pinch_title">Chụm</string>
+    <string name="keys_pinch_action">Phóng to cửa sổ dưới con trỏ</string>
+    <string name="keys_4f_tap_title">Chạm 4 ngón</string>
+    <string name="keys_4f_tap_action">Ngăn ứng dụng</string>
+    <string name="capture_screenshot">Chụp màn hình</string>
+    <string name="capture_record">Quay màn hình</string>
+    <string name="capture_stop_recording">Dừng quay</string>
+    <string name="capture_saved_screenshot">Đã lưu ảnh vào Pictures/Olyvexis</string>
+    <string name="capture_saved_recording">Đã lưu video vào Movies/Olyvexis</string>
+    <string name="capture_recording_started">Đang quay desktop… (không có tiếng)</string>
+    <string name="capture_failed">Không chụp/quay được màn hình: %1$s</string>
+    <string name="capture_needs_android14">Chụp và quay màn hình cần Android 14 trở lên.</string>
+    <string name="wallpaper_choose_photo">Chọn ảnh…</string>
+    <string name="wallpaper_use_photo">Dùng ảnh của tôi</string>
+    <string name="wallpaper_photo_failed">Không mở được ảnh này.</string>
+    <string name="widget_clock">Đồng hồ</string>
+    <string name="widget_month">Lịch tháng</string>
+    <string name="widget_weather">Thời tiết</string>
+    <string name="widget_events">Sự kiện sắp tới</string>
+    <string name="widget_notes">Ghi chú</string>
+    <string name="widget_weather_permission">Cho Olyvexis quyền Vị trí để xem thời tiết.</string>
+    <string name="widget_location_unavailable">Không lấy được vị trí.</string>
+    <string name="widget_weather_unavailable">Không tải được thời tiết.</string>
+    <string name="widget_events_permission">Cho Olyvexis quyền Lịch để xem sự kiện.</string>
+    <string name="widget_events_none">Không có gì trong 7 ngày tới.</string>
+    <string name="mouse_check_title">Kiểm tra chuột</string>
+    <string name="mouse_check_hint">Di chuột trên màn hình này, bấm từng nút và lăn bánh xe.</string>
+    <string name="mouse_check_ok">Điện thoại đã nhận được chuột.</string>
+    <string name="mouse_check_waiting">Chưa nhận được gì từ chuột.</string>
+    <string name="mouse_check_events">Đã nhận</string>
+    <string name="mouse_check_moves">Di chuyển</string>
+    <string name="mouse_check_left">Nút trái</string>
+    <string name="mouse_check_right">Nút phải</string>
+    <string name="mouse_check_middle">Nút giữa</string>
+    <string name="mouse_check_wheel">Bánh xe</string>
+    <string name="mouse_check_device">Thiết bị</string>
+    <string name="mouse_check_devices">Thiết bị đang nối</string>
+    <string name="mouse_check_kind_mouse">Chuột</string>
+    <string name="mouse_check_kind_gamepad">Tay cầm</string>
+    <string name="mouse_check_kind_keyboard">Bàn phím</string>
+    <string name="mouse_check_none">Không có thiết bị nhập USB hay Bluetooth</string>
+    <string name="desk_home">Màn hình chính</string>
+    <string name="desk_close">Đóng</string>
+    <string name="desk_no_app_match">Không có app nào tên “%1$s”</string>
 </resources>

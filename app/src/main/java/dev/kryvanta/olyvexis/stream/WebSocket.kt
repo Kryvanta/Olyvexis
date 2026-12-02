@@ -83,7 +83,7 @@ object WebSocket {
             len = 0
             repeat(8) { len = (len shl 8) or input.readByteOrThrow().toLong() }
         }
-        require(len <= maxSize) { "Frame quá lớn: $len" }
+        require(len <= maxSize) { "Frame too large: $len" }
         val mask = if (masked) ByteArray(4).also { input.readFully(it) } else null
         val payload = ByteArray(len.toInt())
         input.readFully(payload)

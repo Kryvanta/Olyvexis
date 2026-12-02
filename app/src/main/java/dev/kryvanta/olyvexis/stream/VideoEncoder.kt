@@ -34,7 +34,7 @@ class VideoEncoder(
             codec.configure(format(withProfile = true), null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
         } catch (e: Exception) {
             // Some encoders reject KEY_PROFILE/KEY_LOW_LATENCY: fall back to minimal config.
-            Log.w(TAG, "Cấu hình đầy đủ bị từ chối, thử cấu hình tối thiểu", e)
+            Log.w(TAG, "Full encoder config rejected, trying the minimal one", e)
             codec.reset()
             codec.configure(format(withProfile = false), null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
         }
@@ -62,7 +62,7 @@ class VideoEncoder(
 
     /** Runs the encoding loop on a dedicated thread; [onPacket] is invoked on that thread. */
     fun start(onPacket: (EncodedPacket) -> Unit) {
-        val codec = checkNotNull(codec) { "Chưa gọi prepare()" }
+        val codec = checkNotNull(codec) { "prepare() was not called" }
         codec.start()
         running = true
         worker = thread(name = "h264-encoder") {
@@ -98,13 +98,6 @@ class VideoEncoder(
     fun requestKeyFrame() {
         runCatching {
             codec?.setParameters(Bundle().apply { putInt(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0) })
-        }
-    }
-
-    /** Dynamically adjust bitrate when clients experience congestion or recovery. */
-    fun adjustBitrate(newBitrate: Int) {
-        runCatching {
-            codec?.setParameters(Bundle().apply { putInt(MediaCodec.PARAMETER_KEY_VIDEO_BITRATE, newBitrate) })
         }
     }
 

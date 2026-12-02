@@ -44,7 +44,7 @@ object InputSettings {
     }
 
     fun setScrollSpeed(context: Context, value: Float) {
-        val v = value.coerceIn(0.5f, 4.0f)
+        val v = value.coerceIn(0.8f, 5.0f)
         _scrollSpeed.value = v
         prefs(context).edit().putFloat("scroll_speed", v).apply()
     }
@@ -94,6 +94,7 @@ object ActiveInput {
             is InputEvent.Scroll -> input.scrollBy(event.dx * scrollGain, event.dy * scrollGain)
             is InputEvent.Key -> input.injectKey(event.keyCode, event.pressed, event.metaState)
             is InputEvent.Text -> input.injectText(event.text)
+            is InputEvent.Pinch -> input.pinch(event.phase, event.scale)
         }
     }
 }

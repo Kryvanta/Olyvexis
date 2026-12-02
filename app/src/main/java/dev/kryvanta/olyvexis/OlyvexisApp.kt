@@ -1,5 +1,7 @@
 package dev.kryvanta.olyvexis
 
+import dev.kryvanta.olyvexis.update.CrashReporter
+import dev.kryvanta.olyvexis.update.UpdateChecker
 import android.app.Application
 import dev.kryvanta.olyvexis.desktop.DesktopController
 import dev.kryvanta.olyvexis.display.CableSession
@@ -14,8 +16,12 @@ import kotlinx.coroutines.launch
 class OlyvexisApp : Application() {
     override fun onCreate() {
         super.onCreate()
+        CrashReporter.install(this)
+        UpdateChecker.init(this)
         InputSettings.ensureLoaded(this)
         DesktopController.initPrefs(this)
+        dev.kryvanta.olyvexis.desktop.WidgetStore.load(this)
+        dev.kryvanta.olyvexis.desktop.ScreenCapture.init(this)
         ShizukuManager.init(this)
         // Restore global display settings if a previous cable session exited abnormally.
         CoroutineScope(Dispatchers.Main).launch {

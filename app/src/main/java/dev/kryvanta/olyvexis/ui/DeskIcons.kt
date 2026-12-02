@@ -414,4 +414,51 @@ object DeskIcons {
             }
         }
     }
+
+    private inline fun stroked(name: String, width: Float = 1.8f, crossinline d: androidx.compose.ui.graphics.vector.PathBuilder.() -> Unit) =
+        icon(name) {
+            path(fill = null, stroke = fill, strokeLineWidth = width, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round) { d() }
+        }
+
+    val Speaker: ImageVector by lazy {
+        stroked("Speaker") {
+            moveTo(4f, 9f); horizontalLineTo(8f); lineTo(13f, 5f); verticalLineTo(19f); lineTo(8f, 15f); horizontalLineTo(4f); close()
+            moveTo(16.5f, 9f); quadTo(18.5f, 12f, 16.5f, 15f)
+            moveTo(19f, 6.5f); quadTo(23f, 12f, 19f, 17.5f)
+        }
+    }
+
+    val Mouse: ImageVector by lazy {
+        stroked("Mouse") {
+            moveTo(12f, 3f); arcTo(6f, 6f, 0f, false, true, 18f, 9f); verticalLineTo(15f); arcTo(6f, 6f, 0f, false, true, 6f, 15f)
+            verticalLineTo(9f); arcTo(6f, 6f, 0f, false, true, 12f, 3f); close()
+            moveTo(12f, 6.5f); verticalLineTo(9.5f)
+        }
+    }
+
+    /** Keyboard shortcuts: a keycap with a slash (no macOS command glyph on Android). */
+    val Keys: ImageVector by lazy {
+        stroked("Keys") {
+            moveTo(6f, 3f); horizontalLineTo(18f); arcTo(3f, 3f, 0f, false, true, 21f, 6f); verticalLineTo(18f)
+            arcTo(3f, 3f, 0f, false, true, 18f, 21f); horizontalLineTo(6f); arcTo(3f, 3f, 0f, false, true, 3f, 18f)
+            verticalLineTo(6f); arcTo(3f, 3f, 0f, false, true, 6f, 3f); close()
+            moveTo(14f, 7.5f); lineTo(10f, 16.5f)
+        }
+    }
+
+    val Download: ImageVector by lazy {
+        stroked("Download") {
+            moveTo(12f, 3f); arcTo(9f, 9f, 0f, true, true, 11.99f, 3f); close()
+            moveTo(12f, 7.5f); verticalLineTo(15.5f)
+            moveTo(8.5f, 12.5f); lineTo(12f, 16f); lineTo(15.5f, 12.5f)
+        }
+    }
+
+    val Scroll: ImageVector by lazy {
+        stroked("Scroll") {
+            moveTo(12f, 3f); verticalLineTo(21f)
+            moveTo(8f, 7f); lineTo(12f, 3f); lineTo(16f, 7f)
+            moveTo(8f, 17f); lineTo(12f, 21f); lineTo(16f, 17f)
+        }
+    }
 }

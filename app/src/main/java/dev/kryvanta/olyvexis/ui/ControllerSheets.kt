@@ -1,5 +1,7 @@
 package dev.kryvanta.olyvexis.ui
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -34,11 +36,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -58,14 +57,15 @@ import androidx.compose.ui.unit.sp
 import dev.kryvanta.olyvexis.BuildConfig
 import dev.kryvanta.olyvexis.R
 import dev.kryvanta.olyvexis.desktop.AppRepository
+import dev.kryvanta.olyvexis.desktop.desktopShortcutRows
+import dev.kryvanta.olyvexis.desktop.foldAccents
 import dev.kryvanta.olyvexis.desktop.LaunchableApp
 import dev.kryvanta.olyvexis.desktop.rememberAppIcon
 import dev.kryvanta.olyvexis.input.InputSettings
 import dev.kryvanta.olyvexis.onboarding.ShizukuStepContent
 import dev.kryvanta.olyvexis.shizuku.ShizukuState
 import dev.kryvanta.olyvexis.stream.StreamState
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import dev.kryvanta.olyvexis.update.UpdateChecker
 
 /* Bottom sheets: dark surface, large title, minimal text. */
 
@@ -125,8 +125,8 @@ fun AppsSheet(desktopRunning: Boolean, onOpen: (LaunchableApp) -> Unit, onDismis
     val apps = remember { AppRepository(context).launchableApps() }
     var query by remember { mutableStateOf("") }
     val shown = remember(apps, query) {
-        val q = fold(query.trim())
-        if (q.isEmpty()) apps else apps.filter { fold(it.label).contains(q) }
+        val q = foldAccents(query.trim())
+        if (q.isEmpty()) apps else apps.filter { foldAccents(it.label).contains(q) }
     }
     val gridHeight = (LocalConfiguration.current.screenHeightDp.dp * 0.48f).coerceAtMost(420.dp)
     PhoneSheet(stringResource(R.string.sheet_apps_title), onDismiss) {
@@ -191,11 +191,6 @@ private fun SheetAppIcon(app: LaunchableApp) {
     else Box(Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)).background(RowColor))
 }
 
-private fun fold(text: String): String =
-    java.text.Normalizer.normalize(text.lowercase(), java.text.Normalizer.Form.NFD)
-        .replace(Regex("\\p{Mn}+"), "")
-        .replace('đ', 'd')
-
 // ---------------------------------------------------------------- Laptop (Wi-Fi)
 
 @Composable
@@ -256,8 +251,8 @@ fun LaptopSheet(state: StreamState, onStart: () -> Unit, onStop: () -> Unit, onD
 fun SettingsSheet(
     shizuku: ShizukuState,
     onShizuku: () -> Unit,
-    onPreview: () -> Unit,
     onGuide: () -> Unit,
+    onMouseCheck: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -273,7 +268,7 @@ fun SettingsSheet(
             SliderRow(DeskIcons.Touchpad, stringResource(R.string.setting_pointer), pointer, 0.6f..4f) {
                 InputSettings.setPointerSpeed(context, it)
             }
-            SliderRow(DeskIcons.SwapHoriz, stringResource(R.string.setting_scroll), scroll, 0.5f..4f) {
+            SliderRow(DeskIcons.Scroll, stringResource(R.string.setting_scroll), scroll, 0.8f..5f) {
                 InputSettings.setScrollSpeed(context, it)
             }
             SettingRow(DeskIcons.SwapHoriz, stringResource(R.string.setting_natural_scroll)) {
@@ -282,6 +277,7 @@ fun SettingsSheet(
             SettingRow(DeskIcons.Touchpad, stringResource(R.string.setting_pointer_accel)) {
                 Switch(checked = accel, onCheckedChange = { InputSettings.setPointerAcceleration(context, it) }, colors = switchColors())
             }
+            SettingRow(DeskIcons.Refresh, stringResource(R.string.setting_reset), onClick = { InputSettings.reset(context) })
             Spacer(Modifier.height(8.dp))
             SettingRow(DeskIcons.Usb, stringResource(R.string.setting_shizuku), onClick = onShizuku) {
                 Text(
@@ -291,12 +287,14 @@ fun SettingsSheet(
                     fontSize = 13.sp,
                 )
             }
-            SettingRow(DeskIcons.Monitor, stringResource(R.string.setting_preview), onClick = onPreview) {
+            SettingRow(DeskIcons.Mouse, stringResource(R.string.mouse_check_title), onClick = onMouseCheck) {
                 Icon(DeskIcons.ChevronRight, contentDescription = null, tint = Phone.secondary, modifier = Modifier.size(18.dp))
             }
             SettingRow(DeskIcons.Help, stringResource(R.string.setting_guide), onClick = onGuide) {
                 Icon(DeskIcons.ChevronRight, contentDescription = null, tint = Phone.secondary, modifier = Modifier.size(18.dp))
             }
+            Spacer(Modifier.height(8.dp))
+            UpdateRows()
             Spacer(Modifier.height(4.dp))
             Text(
                 "Olyvexis ${BuildConfig.VERSION_NAME} · Kryvanta",
@@ -340,6 +338,191 @@ fun ShizukuSheet(state: ShizukuState, onDismiss: () -> Unit) {
         Spacer(Modifier.height(16.dp))
         Column(Modifier.verticalScroll(rememberScrollState()).fillMaxHeight(0.7f)) {
             ShizukuStepContent(state)
+        }
+    }
+}
+
+// ---------------------------------------------------------------- Updates
+
+/** Settings > updates, as in iDesk's Help section: check now, check automatically, and the update itself. */
+@Composable
+private fun UpdateRows() {
+    val context = LocalContext.current
+    val checking by UpdateChecker.checking.collectAsState()
+    val result by UpdateChecker.lastResult.collectAsState()
+    val auto by UpdateChecker.automatic.collectAsState()
+    val available by UpdateChecker.available.collectAsState()
+    val step by UpdateChecker.step.collectAsState()
+    available?.let { r ->
+        SettingRow(DeskIcons.Download, stringResource(R.string.update_install, r.version), onClick = { UpdateChecker.download(context) }) {
+            Text(updateStepText(step) ?: "", color = Phone.secondary, fontSize = 13.sp)
+        }
+    }
+    SettingRow(DeskIcons.Refresh, stringResource(R.string.setting_check_updates), onClick = { UpdateChecker.check(context, userAsked = true) }) {
+        Text(
+            if (checking) stringResource(R.string.update_checking) else result ?: "",
+            color = Phone.secondary,
+            fontSize = 12.sp,
+            maxLines = 2,
+            textAlign = TextAlign.End,
+            modifier = Modifier.width(150.dp),
+        )
+    }
+    SettingRow(DeskIcons.Info, stringResource(R.string.setting_auto_updates)) {
+        Switch(checked = auto, onCheckedChange = { UpdateChecker.setAutomatic(context, it) }, colors = switchColors())
+    }
+}
+
+@Composable
+private fun updateStepText(step: UpdateChecker.Step?): String? = when (step) {
+    is UpdateChecker.Step.Downloading -> stringResource(R.string.update_downloading, (step.fraction * 100).toInt())
+    UpdateChecker.Step.Installing -> stringResource(R.string.update_installing)
+    null -> null
+}
+
+/** On the phone: a new version is out (iDesk's UpdateBanner). */
+@Composable
+fun UpdateBanner() {
+    val context = LocalContext.current
+    val available by UpdateChecker.available.collectAsState()
+    val dismissed by UpdateChecker.dismissed.collectAsState()
+    val step by UpdateChecker.step.collectAsState()
+    val r = available ?: return
+    if (dismissed == r.version) return
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(RowColor)
+            .padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(DeskIcons.Download, contentDescription = null, tint = Phone.accent, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(R.string.update_available, r.version), color = Phone.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Text(
+                updateStepText(step) ?: stringResource(R.string.update_banner_detail, UpdateChecker.current),
+                color = Phone.secondary,
+                fontSize = 12.sp,
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        Text(
+            stringResource(R.string.update_action),
+            color = if (step == null) DeskColors.OnAccent else Phone.secondary,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier
+                .clip(RoundedCornerShape(99.dp))
+                .background(if (step == null) Phone.accent else DeskColors.SurfaceInteractive)
+                .clickable(enabled = step == null) { UpdateChecker.download(context) }
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+        )
+        Box(
+            Modifier
+                .size(32.dp)
+                .clip(RoundedCornerShape(99.dp))
+                .clickable { UpdateChecker.dismiss(context, r.version) },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(DeskIcons.Close, contentDescription = null, tint = Phone.secondary, modifier = Modifier.size(16.dp))
+        }
+    }
+}
+
+// ---------------------------------------------------------------- Keys
+
+/** Every gesture and key the desktop answers to, in one place (iDesk's Shortcuts sheet). */
+@Composable
+fun KeysSheet(onDismiss: () -> Unit) {
+    val trackpad = listOf(
+        stringResource(R.string.gesture_1f_title) to stringResource(R.string.keys_move),
+        stringResource(R.string.gesture_tap_title) to stringResource(R.string.gesture_tap_action),
+        stringResource(R.string.keys_hold_title) to stringResource(R.string.keys_hold_action),
+        stringResource(R.string.keys_tap_drag_title) to stringResource(R.string.keys_tap_drag_action),
+        stringResource(R.string.gesture_2f_title) to stringResource(R.string.gesture_2f_action),
+        stringResource(R.string.gesture_2f_tap_title) to stringResource(R.string.gesture_2f_tap_action),
+        stringResource(R.string.keys_pinch_title) to stringResource(R.string.keys_pinch_action),
+        stringResource(R.string.gesture_3f_title) to stringResource(R.string.keys_3f_action),
+        stringResource(R.string.keys_3f_tap_title) to stringResource(R.string.keys_3f_tap_action),
+        stringResource(R.string.keys_4f_tap_title) to stringResource(R.string.keys_4f_tap_action),
+    )
+    val keyboard = desktopShortcutRows()
+    PhoneSheet(stringResource(R.string.sheet_keys_title), onDismiss) {
+        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            KeysSection(stringResource(R.string.keys_section_trackpad), trackpad)
+            Spacer(Modifier.height(10.dp))
+            KeysSection(stringResource(R.string.keys_section_keyboard), keyboard)
+        }
+    }
+}
+
+@Composable
+private fun KeysSection(title: String, rows: List<Pair<String, String>>) {
+    Text(title, color = Phone.secondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(RowColor)
+            .padding(horizontal = 14.dp, vertical = 6.dp),
+    ) {
+        rows.forEach { (keys, action) ->
+            Row(Modifier.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(keys, color = Phone.text, fontSize = 14.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.width(140.dp))
+                Text(action, color = Phone.secondary, fontSize = 14.sp, modifier = Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- Mouse check
+
+/** What the phone receives from a mouse, live, and the input devices Android reports (iDesk's Mouse check). */
+@Composable
+fun MouseCheckSheet(onDismiss: () -> Unit) {
+    val c by dev.kryvanta.olyvexis.input.MouseCheck.counters.collectAsState()
+    val devices = remember {
+        android.view.InputDevice.getDeviceIds().toList().mapNotNull { android.view.InputDevice.getDevice(it) }
+            .filter { !it.isVirtual && it.isExternal }
+    }
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        dev.kryvanta.olyvexis.input.MouseCheck.reset()
+        onDispose { }
+    }
+    PhoneSheet(stringResource(R.string.mouse_check_title), onDismiss) {
+        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(R.string.mouse_check_hint), color = Phone.secondary, fontSize = 14.sp)
+            Text(
+                stringResource(if (c.moves > 0) R.string.mouse_check_ok else R.string.mouse_check_waiting),
+                color = if (c.moves > 0) Phone.green else Phone.text,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+            KeysSection(
+                stringResource(R.string.mouse_check_events),
+                listOf(
+                    stringResource(R.string.mouse_check_moves) to c.moves.toString(),
+                    stringResource(R.string.mouse_check_left) to c.left.toString(),
+                    stringResource(R.string.mouse_check_right) to c.right.toString(),
+                    stringResource(R.string.mouse_check_middle) to c.middle.toString(),
+                    stringResource(R.string.mouse_check_wheel) to c.wheel.toString(),
+                ) + listOfNotNull(c.name.takeIf { it.isNotEmpty() }?.let { stringResource(R.string.mouse_check_device) to it }),
+            )
+            Spacer(Modifier.height(4.dp))
+            KeysSection(
+                stringResource(R.string.mouse_check_devices),
+                devices.map { d ->
+                    val kind = when {
+                        d.supportsSource(android.view.InputDevice.SOURCE_MOUSE) -> stringResource(R.string.mouse_check_kind_mouse)
+                        d.supportsSource(android.view.InputDevice.SOURCE_GAMEPAD) -> stringResource(R.string.mouse_check_kind_gamepad)
+                        d.keyboardType == android.view.InputDevice.KEYBOARD_TYPE_ALPHABETIC -> stringResource(R.string.mouse_check_kind_keyboard)
+                        else -> "·"
+                    }
+                    kind to d.name
+                }.ifEmpty { listOf("—" to stringResource(R.string.mouse_check_none)) },
+            )
         }
     }
 }

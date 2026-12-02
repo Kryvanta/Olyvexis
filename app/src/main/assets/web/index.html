@@ -174,6 +174,9 @@
       emptyHint: 'Đã kết nối. Hãy mở một ứng dụng trên điện thoại hoặc từ thanh tác vụ.',
       pinSub: 'Nhập mã PIN gồm 4 chữ số đang hiển thị trên điện thoại để kết nối.',
       pinSubmit: 'Kết nối Desktop',
+      decodeError: 'Lỗi giải mã',
+      noSps: 'Thiếu SPS',
+      mseError: 'Lỗi MSE',
     } : {
       connecting: 'Connecting…',
       connectedWait: 'Connected, waiting for video…',
@@ -186,6 +189,9 @@
       emptyHint: 'Connected. Open an app on your phone or from the taskbar.',
       pinSub: 'Enter the 4-digit PIN shown on your phone to connect.',
       pinSubmit: 'Connect Desktop',
+      decodeError: 'Decode error',
+      noSps: 'Missing SPS',
+      mseError: 'MSE error',
     };
 
     document.documentElement.lang = IS_VI ? 'vi' : 'en';
@@ -291,7 +297,7 @@
           requestAnimationFrame(draw);
         },
         error(e) {
-          lastError = 'Lỗi giải mã: ' + e.message;
+          lastError = T.decodeError + ': ' + e.message;
           decoder = null;
           requestKeyFrame();
         },
@@ -313,7 +319,7 @@
       const key = (flags & FLAG_KEY) !== 0;
 
       if (MODE === 'mse') {
-        if (!mse) mse = new MsePlayer(video, msg => { lastError = msg; mse.close(); mse = null; requestKeyFrame(); });
+        if (!mse) mse = new MsePlayer(video, () => { lastError = T.mseError; mse.close(); mse = null; requestKeyFrame(); });
         mse.push(data, timestamp, key);
         return;
       }
@@ -321,7 +327,7 @@
       if (!decoder || decoder.state === 'closed') {
         if (!key) return;
         const codec = codecFromAnnexB(data);
-        if (!codec) { lastError = 'Thiếu SPS'; return; }
+        if (!codec) { lastError = T.noSps; return; }
         createDecoder(codec);
       }
       if (!key && decoder.decodeQueueSize > 30) { dropped++; requestKeyFrame(); return; }
