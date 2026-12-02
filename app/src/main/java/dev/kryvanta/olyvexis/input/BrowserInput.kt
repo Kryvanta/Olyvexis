@@ -3,10 +3,10 @@ package dev.kryvanta.olyvexis.input
 import android.os.Build
 import android.os.SystemClock
 import android.util.Log
-import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
 import dev.kryvanta.olyvexis.desktop.DesktopController
+import dev.kryvanta.olyvexis.desktop.DesktopActivity
 import dev.kryvanta.olyvexis.shizuku.ShizukuManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -93,12 +93,14 @@ class BrowserInput(
         val x = (msg.optDouble("x") * width).toFloat().coerceIn(0f, width - 1f)
         val y = (msg.optDouble("y") * height).toFloat().coerceIn(0f, height - 1f)
         if (!x.isFinite() || !y.isFinite()) return
-        pointerX = x
-        pointerY = y
         if (useTouchPointer) {
             touchPointer(msg, x, y)
+            pointerX = x
+            pointerY = y
             return
         }
+        pointerX = x
+        pointerY = y
         val newButtons = msg.optInt("b") and (BUTTON_PRIMARY or BUTTON_SECONDARY or BUTTON_TERTIARY)
         val changed = when (msg.optInt("btn")) {
             0 -> BUTTON_PRIMARY
@@ -146,13 +148,17 @@ class BrowserInput(
 
     private fun touchPointer(msg: JSONObject, x: Float, y: Float) {
         when (msg.optString("a")) {
-            "down" -> if (msg.optInt("btn") == 0 && buttons == 0) {
+            "down" -> if (msg.optInt("btn", -1) == 0) {
+                // A disconnected viewer may never deliver its final pointer-up.
+                if (buttons != 0) sendTouch(MotionEvent.ACTION_CANCEL, pointerX, pointerY, downTime)
                 buttons = BUTTON_PRIMARY
                 downTime = SystemClock.uptimeMillis()
                 sendTouch(MotionEvent.ACTION_DOWN, x, y, downTime)
             }
             "move" -> if (buttons != 0) sendTouch(MotionEvent.ACTION_MOVE, x, y, downTime)
-            "up" -> if (buttons != 0 && msg.optInt("b") and BUTTON_PRIMARY == 0) {
+            "up" -> if (buttons != 0 &&
+                (msg.optInt("btn", -1) == 0 || msg.optInt("b") and BUTTON_PRIMARY == 0)
+            ) {
                 buttons = 0
                 sendTouch(MotionEvent.ACTION_UP, x, y, downTime)
             }
@@ -160,16 +166,7 @@ class BrowserInput(
     }
 
     private fun sendTouch(action: Int, x: Float, y: Float, downTime: Long) {
-        send { shell ->
-            val event = MotionEvent.obtain(downTime, SystemClock.uptimeMillis(), action, x, y, 0).apply {
-                source = InputDevice.SOURCE_TOUCHSCREEN
-            }
-            try {
-                shell.injectMotionEvent(displayId, event)
-            } finally {
-                event.recycle()
-            }
-        }
+        DesktopActivity.postPointerTouch(displayId, action, x, y, downTime)
     }
 
     private fun wheel(msg: JSONObject) {

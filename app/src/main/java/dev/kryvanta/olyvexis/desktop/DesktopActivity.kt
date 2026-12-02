@@ -8,7 +8,9 @@ import android.hardware.display.DisplayManager
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.view.Display
+import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.Surface
@@ -18,6 +20,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.Lifecycle
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
@@ -32,6 +35,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.viewinterop.AndroidView
+import java.lang.ref.WeakReference
 
 /**
  * Desktop UI hosted on the secondary display (Wi-Fi virtual display or physical external display).
@@ -41,6 +45,40 @@ import androidx.compose.ui.viewinterop.AndroidView
  * it must be exported.
  */
 class DesktopActivity : ComponentActivity() {
+    companion object {
+        private val pointerHandler = Handler(Looper.getMainLooper())
+        private var pointerHost: WeakReference<DesktopActivity>? = null
+
+        /** Deliver compatibility touches to our own desktop without going through InputDispatcher. */
+        internal fun postPointerTouch(displayId: Int, action: Int, x: Float, y: Float, downTime: Long) {
+            pointerHandler.post {
+                val host = pointerHost?.get() ?: return@post
+                if (host.homeDisplayId != displayId || host.isFinishing || host.movedAway() ||
+                    !host.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+                ) return@post
+                val finger = MotionEvent.PointerProperties().apply {
+                    id = 0
+                    toolType = MotionEvent.TOOL_TYPE_FINGER
+                }
+                val point = MotionEvent.PointerCoords().apply {
+                    this.x = x
+                    this.y = y
+                    pressure = if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) 0f else 1f
+                    size = 1f
+                }
+                val event = MotionEvent.obtain(
+                    downTime, SystemClock.uptimeMillis(), action, 1, arrayOf(finger), arrayOf(point),
+                    0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0,
+                )
+                try {
+                    host.dispatchTouchEvent(event)
+                } finally {
+                    event.recycle()
+                }
+            }
+        }
+    }
+
     /** Target display ID where this desktop is hosted. */
     private var homeDisplayId = Display.INVALID_DISPLAY
 
@@ -76,6 +114,7 @@ class DesktopActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        if (pointerHost?.get() === this) pointerHost = null
         DesktopController.wallpaperPicker = null
         WidgetStore.permissionRequester = null
         if (ScreenCapture.desktopDisplayId == homeDisplayId) {
@@ -129,6 +168,7 @@ class DesktopActivity : ComponentActivity() {
                 }
             }
         }
+        pointerHost = WeakReference(this)
         // Stopping the wired session closes the desktop on the external display.
         val startCount = DesktopController.finishRequests.value
         lifecycleScope.launch {
