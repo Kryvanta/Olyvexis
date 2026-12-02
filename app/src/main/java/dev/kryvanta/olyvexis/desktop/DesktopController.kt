@@ -96,6 +96,16 @@ object DesktopController {
     val stickyNoteOpen = MutableStateFlow(false)
     val stickyNoteText = MutableStateFlow("")
 
+    /**
+     * The desktop text field (quick note, notes widget) that has focus, if any. While set, typed keys stay on
+     * the desktop instead of going to the top app window. Main thread only.
+     */
+    var textFocusOwner: Any? = null
+
+    fun releaseTextFocus(owner: Any) {
+        if (textFocusOwner === owner) textFocusOwner = null
+    }
+
     /** Wallpaper: -1 dynamic time-of-day, [WALLPAPER_PHOTO] the user's photo, 0..N a gradient preset. */
     const val DEFAULT_WALLPAPER = -1
     val wallpaper = MutableStateFlow(DEFAULT_WALLPAPER)

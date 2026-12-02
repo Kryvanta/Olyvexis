@@ -42,6 +42,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableIntStateOf
@@ -49,10 +50,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -1159,6 +1162,18 @@ internal fun ClipboardHistoryOverlay(onDismiss: () -> Unit) {
 
 // ---------------------------------------------------------------- Sticky Note
 
+/**
+ * For a text field that lives on the desktop itself (not in an overlay): while it has focus, typing goes to it
+ * even when app windows are open (see [DesktopActivity.dispatchKeyEvent]).
+ */
+internal fun Modifier.desktopTextInput(): Modifier = composed {
+    val owner = remember { Any() }
+    DisposableEffect(owner) { onDispose { DesktopController.releaseTextFocus(owner) } }
+    onFocusChanged {
+        if (it.isFocused) DesktopController.textFocusOwner = owner else DesktopController.releaseTextFocus(owner)
+    }
+}
+
 @Composable
 internal fun StickyNoteCard(
     text: String,
@@ -1198,7 +1213,7 @@ internal fun StickyNoteCard(
                 onValueChange = onTextChange,
                 textStyle = TextStyle(color = Color(0xFFFEF3C7), fontSize = 12.sp, lineHeight = 17.sp),
                 cursorBrush = SolidColor(Color(0xFFFBBF24)),
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().desktopTextInput(),
             )
         }
     }

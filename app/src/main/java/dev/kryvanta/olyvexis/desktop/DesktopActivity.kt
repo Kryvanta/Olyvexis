@@ -252,7 +252,7 @@ class DesktopActivity : ComponentActivity() {
             }
             return super.dispatchKeyEvent(event) // typing into app drawer / search field
         }
-        if (top == null) return super.dispatchKeyEvent(event)
+        if (top == null || DesktopController.textFocusOwner != null) return super.dispatchKeyEvent(event)
         DesktopController.forwardKey(top.id, event)
         return true
     }

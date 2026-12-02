@@ -331,7 +331,7 @@ internal fun NotesWidget() {
             onValueChange = { WidgetStore.setNotes(context, it) },
             textStyle = TextStyle(color = Color.White, fontSize = 13.sp),
             cursorBrush = SolidColor(Color(0xFF0A84FF)),
-            modifier = Modifier.fillMaxWidth().height(110.dp),
+            modifier = Modifier.fillMaxWidth().height(110.dp).desktopTextInput(),
         )
     }
 }

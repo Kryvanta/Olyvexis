@@ -93,6 +93,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
@@ -101,6 +102,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
@@ -1586,6 +1588,7 @@ private fun WindowFrame(window: AppWindow) {
     val appear by animateFloatAsState(if (shown) 1f else 0f, tween(160), label = "appear")
     var dragPointer by remember { mutableStateOf<Offset?>(null) }
     val edge = 12
+    val focusManager = LocalFocusManager.current
 
     Column(
         Modifier
@@ -1599,7 +1602,15 @@ private fun WindowFrame(window: AppWindow) {
             .shadow(if (focused) 24.dp else 10.dp, shape)
             .clip(shape)
             .border(1.dp, if (focused) DexTheme.borderAccent else DexTheme.borderLight, shape)
-            .background(DexTheme.windowBackground),
+            .background(DexTheme.windowBackground)
+            // A press on the window takes keyboard focus from desktop text fields, so typing goes to the app.
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        if (awaitPointerEvent(PointerEventPass.Initial).type == PointerEventType.Press) focusManager.clearFocus()
+                    }
+                }
+            },
     ) {
         // Window title bar
         Box(
