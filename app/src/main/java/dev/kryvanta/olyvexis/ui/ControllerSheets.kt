@@ -527,10 +527,10 @@ fun MouseCheckSheet(onDismiss: () -> Unit) {
                         d.supportsSource(android.view.InputDevice.SOURCE_MOUSE) -> stringResource(R.string.mouse_check_kind_mouse)
                         d.supportsSource(android.view.InputDevice.SOURCE_GAMEPAD) -> stringResource(R.string.mouse_check_kind_gamepad)
                         d.keyboardType == android.view.InputDevice.KEYBOARD_TYPE_ALPHABETIC -> stringResource(R.string.mouse_check_kind_keyboard)
-                        else -> "·"
+                        else -> "-"
                     }
                     kind to d.name
-                }.ifEmpty { listOf("—" to stringResource(R.string.mouse_check_none)) },
+                }.ifEmpty { listOf("-" to stringResource(R.string.mouse_check_none)) },
             )
         }
     }
