@@ -50,6 +50,14 @@ class DesktopActivity : ComponentActivity() {
         private var pointerHost: WeakReference<DesktopActivity>? = null
 
         /**
+         * Draw one fresh frame. Some encoders (Qualcomm on HONOR) ignore KEY_REPEAT_PREVIOUS_FRAME_AFTER, so a
+         * viewer that connects while the desktop is idle would otherwise wait for the next change to see anything.
+         */
+        internal fun redraw() {
+            pointerHandler.post { pointerHost?.get()?.window?.decorView?.invalidate() }
+        }
+
+        /**
          * Deliver mouse events to our own desktop without going through InputDispatcher, for devices where
          * injecting them is unsafe ([dev.kryvanta.olyvexis.input.InputCompat]). App windows under the pointer
          * turn them into touches before injecting (see [DesktopController.forwardMotion]).

@@ -91,7 +91,10 @@ object StreamSession {
                 width = width,
                 height = height,
                 sslContext = tls?.sslContext,
-                onKeyFrameNeeded = { encoder?.requestKeyFrame() },
+                onKeyFrameNeeded = {
+                    encoder?.requestKeyFrame()
+                    DesktopActivity.redraw()
+                },
                 onClientsChanged = { n ->
                     _state.update { if (it is StreamState.Running) it.copy(clients = n) else it }
                 },
