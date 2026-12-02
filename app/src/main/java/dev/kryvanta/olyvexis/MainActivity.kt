@@ -77,6 +77,8 @@ class MainActivity : ComponentActivity() {
     }
 
     // Game controller and mouse check: the phone app is usually the focused one.
+    // androidx.core's ComponentActivity marks dispatchKeyEvent @RestrictTo even though Activity.dispatchKeyEvent is public.
+    @android.annotation.SuppressLint("RestrictedApi")
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean =
         dev.kryvanta.olyvexis.input.GamepadInput.onKey(event) || super.dispatchKeyEvent(event)
 
