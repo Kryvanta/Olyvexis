@@ -41,6 +41,7 @@ import dev.kryvanta.olyvexis.shizuku.ShizukuManager
 import dev.kryvanta.olyvexis.shizuku.ShizukuState
 import dev.kryvanta.olyvexis.ui.DeskColors
 import dev.kryvanta.olyvexis.ui.DeskIcons
+import dev.kryvanta.olyvexis.ui.DeskRadius
 import dev.kryvanta.olyvexis.ui.PrimaryActionButton
 import dev.kryvanta.olyvexis.ui.SecondaryActionButton
 import kotlinx.coroutines.launch
@@ -74,9 +75,9 @@ fun ShizukuStepContent(state: ShizukuState) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(RoundedCornerShape(DeskRadius.Control))
                                 .background(DeskColors.SurfaceElevated)
-                                .border(1.dp, DeskColors.BorderSubtle, RoundedCornerShape(12.dp))
+                                .border(1.dp, DeskColors.BorderSubtle, RoundedCornerShape(DeskRadius.Control))
                                 .padding(10.dp),
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalAlignment = Alignment.Top,
@@ -97,7 +98,7 @@ fun ShizukuStepContent(state: ShizukuState) {
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(RoundedCornerShape(DeskRadius.Control))
                         .background(DeskColors.WarningContainer)
                         .padding(10.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -158,7 +159,7 @@ fun ShizukuStepContent(state: ShizukuState) {
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(DeskRadius.Control))
                             .background(DeskColors.WarningContainer)
                             .padding(12.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -214,9 +215,9 @@ private fun ShellTest() {
         Box(
             Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .background(Color(0xFF06080D))
-                .border(1.dp, DeskColors.BorderSubtle, RoundedCornerShape(12.dp))
+                .clip(RoundedCornerShape(DeskRadius.Control))
+                .background(DeskColors.Background)
+                .border(1.dp, DeskColors.BorderSubtle, RoundedCornerShape(DeskRadius.Control))
                 .padding(12.dp),
         ) {
             Text(it, fontFamily = FontFamily.Monospace, fontSize = 12.sp, color = DeskColors.AccentBright)

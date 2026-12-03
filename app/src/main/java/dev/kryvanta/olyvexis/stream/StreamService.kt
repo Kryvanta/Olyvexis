@@ -1,5 +1,6 @@
 package dev.kryvanta.olyvexis.stream
 
+import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -54,6 +55,8 @@ class StreamService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    // The wake lock lasts as long as the stream, which has no fixed length; onDestroy releases it.
+    @SuppressLint("WakelockTimeout")
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_STOP -> {

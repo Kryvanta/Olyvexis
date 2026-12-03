@@ -1,5 +1,6 @@
 package dev.kryvanta.olyvexis.desktop
 
+import android.app.Application
 import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
@@ -41,10 +42,10 @@ object ScreenCapture {
     private const val TAG = "Olyvexis/Capture"
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
-    private lateinit var app: Context
+    private lateinit var app: Application
 
     fun init(context: Context) {
-        app = context.applicationContext
+        app = context.applicationContext as Application
     }
 
     /** The desktop's display (set by DesktopActivity). */
@@ -82,7 +83,7 @@ object ScreenCapture {
         }
         if (!checkReady(app)) return
         scope.launch {
-            runCatching { withContext(Dispatchers.IO) { Recorder(app).also { it.start() } } }
+            runCatching { withContext(Dispatchers.IO) { Recorder().also { it.start() } } }
                 .onSuccess {
                     recorder = it
                     _recording.value = true
@@ -149,7 +150,7 @@ object ScreenCapture {
     private suspend fun mirror(w: Int, h: Int, surface: Surface): Int =
         ShizukuManager.withShell { it.createMirrorDisplay("Olyvexis capture", w, h, desktopDisplayId, surface) }
 
-    private class Recorder(private val context: Context) {
+    private class Recorder {
         private val codec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
         private lateinit var muxer: MediaMuxer
         private lateinit var uri: Uri
@@ -169,8 +170,8 @@ object ScreenCapture {
             }
             codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
             val input = codec.createInputSurface()
-            uri = insert(context, MediaStore.Video.Media.EXTERNAL_CONTENT_URI, "Olyvexis ${stamp()}.mp4", "video/mp4", Environment.DIRECTORY_MOVIES)
-            val fd = context.contentResolver.openFileDescriptor(uri, "rw")!!
+            uri = insert(app, MediaStore.Video.Media.EXTERNAL_CONTENT_URI, "Olyvexis ${stamp()}.mp4", "video/mp4", Environment.DIRECTORY_MOVIES)
+            val fd = app.contentResolver.openFileDescriptor(uri, "rw")!!
             muxer = MediaMuxer(fd.fileDescriptor, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
             codec.start()
             mirrorId = mirror(w, h, input)
@@ -211,7 +212,7 @@ object ScreenCapture {
             drain?.join(5000)
             runCatching { codec.stop() }
             codec.release()
-            publish(context, uri)
+            publish(app, uri)
         }
     }
 

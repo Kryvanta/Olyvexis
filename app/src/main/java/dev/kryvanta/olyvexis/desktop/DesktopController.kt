@@ -570,7 +570,7 @@ object DesktopController {
     }
 
     private val mouseAsTouch = dev.kryvanta.olyvexis.input.MouseAsTouch(scope) { displayId, event ->
-        inputQueue.trySend(displayId to event)
+        enqueue(displayId, event)
     }
 
     fun forwardMotion(windowId: Int, event: MotionEvent) {
@@ -580,7 +580,7 @@ object DesktopController {
             mouseAsTouch.onMouse(displayId, event, window.width, window.height)
             return
         }
-        inputQueue.trySend(displayId to MotionEvent.obtain(event))
+        enqueue(displayId, MotionEvent.obtain(event))
     }
 
     private class PinchState(val displayId: Int, val cx: Float, val cy: Float, var span: Float, val maxSpan: Float, val downTime: Long)
@@ -648,11 +648,16 @@ object DesktopController {
             state.downTime, android.os.SystemClock.uptimeMillis(), action, count, props, coords,
             0, 0, 1f, 1f, 0, 0, android.view.InputDevice.SOURCE_TOUCHSCREEN, 0,
         )
-        inputQueue.trySend(state.displayId to event)
+        enqueue(state.displayId, event)
     }
 
     fun forwardToDisplay(displayId: Int, event: MotionEvent) {
-        inputQueue.trySend(displayId to MotionEvent.obtain(event))
+        enqueue(displayId, MotionEvent.obtain(event))
+    }
+
+    /** The input loop in init owns [event] from here on and recycles it after injecting. */
+    private fun enqueue(displayId: Int, event: android.view.InputEvent) {
+        inputQueue.trySend(displayId to event)
     }
 
     /** Taskbar Back button: inject a Back key event into the focused window. */
@@ -664,7 +669,7 @@ object DesktopController {
 
     fun forwardKey(windowId: Int, event: KeyEvent) {
         val displayId = find(windowId)?.displayId ?: return
-        inputQueue.trySend(displayId to KeyEvent(event))
+        enqueue(displayId, KeyEvent(event))
     }
 
     fun topWindow(): AppWindow? {
