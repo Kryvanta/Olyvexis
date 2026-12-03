@@ -184,7 +184,7 @@ fun ControllerScreen(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(22.dp)),
+                        .clip(RoundedCornerShape(DeskRadius.Card)),
                 )
                 ComposeBar(enabled = inputReady, onSend = onSendText, onFocus = { composeFocused = it })
             }
@@ -231,7 +231,7 @@ private fun Header(status: ControllerStatus, onMouseCheck: () -> Unit) {
 private fun DeviceStatus(onMouseCheck: () -> Unit) {
     val (mouse, keyboard) = rememberInputDevices().value
     // Tap: the Mouse check sheet, as in iDesk.
-    Row(Modifier.clip(RoundedCornerShape(6.dp)).clickable(onClick = onMouseCheck), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.clip(RoundedCornerShape(DeskRadius.Small)).clickable(onClick = onMouseCheck), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
         DeviceLabel(DeskIcons.Mouse, stringResource(if (mouse) R.string.device_mouse_on else R.string.device_mouse_off), mouse)
         DeviceLabel(DeskIcons.Keyboard, stringResource(if (keyboard) R.string.device_keyboard_on else R.string.device_keyboard_off), keyboard)
     }
@@ -333,7 +333,7 @@ fun ControllerBanner(text: String, color: Color = Phone.orange, action: String? 
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(DeskRadius.Control))
             .background(color.copy(alpha = 0.14f))
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -347,7 +347,7 @@ fun ControllerBanner(text: String, color: Color = Phone.orange, action: String? 
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(RoundedCornerShape(DeskRadius.Small))
                     .clickable(onClick = onAction)
                     .padding(horizontal = 6.dp, vertical = 4.dp),
             )
@@ -483,7 +483,7 @@ private fun ComposeBar(enabled: Boolean, onSend: (String, Boolean) -> Unit, onFo
         Modifier
             .fillMaxWidth()
             .height(44.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(DeskRadius.Control))
             .background(Phone.field)
             .alpha(if (enabled) 1f else 0.4f)
             .padding(start = 12.dp),

@@ -70,8 +70,8 @@ import dev.kryvanta.olyvexis.update.UpdateChecker
 
 /* Bottom sheets: dark surface, large title, minimal text. */
 
-private val SheetColor = Color(0xFF1C1C1E)
-private val RowColor = Color(0xFF2C2C2E)
+private val SheetColor = DeskColors.Surface
+private val RowColor = DeskColors.SurfaceElevated
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -95,7 +95,7 @@ private fun PrimaryButton(text: String, color: Color = Phone.accent, onClick: ()
     Button(
         onClick = onClick,
         colors = ButtonDefaults.buttonColors(containerColor = color, contentColor = Color.White),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(DeskRadius.Control),
         modifier = Modifier.fillMaxWidth().height(50.dp),
     ) { Text(text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
 }
@@ -105,7 +105,7 @@ private fun SettingRow(icon: ImageVector, title: String, onClick: (() -> Unit)? 
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(DeskRadius.Control))
             .background(RowColor)
             .let { if (onClick != null) it.clickable(onClick = onClick) else it }
             .padding(horizontal = 14.dp, vertical = 12.dp),
@@ -138,7 +138,7 @@ fun AppsSheet(desktopRunning: Boolean, onOpen: (LaunchableApp) -> Unit, onDismis
         Row(
             Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
+                .clip(RoundedCornerShape(DeskRadius.Control))
                 .background(RowColor)
                 .padding(horizontal = 12.dp, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -163,7 +163,7 @@ fun AppsSheet(desktopRunning: Boolean, onOpen: (LaunchableApp) -> Unit, onDismis
                 Column(
                     Modifier
                         .padding(4.dp)
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(DeskRadius.Control))
                         .clickable(enabled = desktopRunning) { onOpen(app) }
                         .padding(vertical = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -189,7 +189,7 @@ fun AppsSheet(desktopRunning: Boolean, onOpen: (LaunchableApp) -> Unit, onDismis
 private fun SheetAppIcon(app: LaunchableApp) {
     val bmp = rememberAppIcon(app)
     if (bmp != null) Image(bmp, contentDescription = null, modifier = Modifier.size(48.dp))
-    else Box(Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)).background(RowColor))
+    else Box(Modifier.size(48.dp).clip(RoundedCornerShape(DeskRadius.Control)).background(RowColor))
 }
 
 // ---------------------------------------------------------------- Laptop (Wi-Fi)
@@ -225,7 +225,7 @@ fun LaptopSheet(state: StreamState, onStart: () -> Unit, onStop: () -> Unit, onD
                 }
                 Spacer(Modifier.height(18.dp))
                 Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(RowColor).padding(16.dp),
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(DeskRadius.Control)).background(RowColor).padding(16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(Modifier.weight(1f)) {
@@ -240,7 +240,7 @@ fun LaptopSheet(state: StreamState, onStart: () -> Unit, onStop: () -> Unit, onD
                     )
                 }
                 Spacer(Modifier.height(20.dp))
-                PrimaryButton(stringResource(R.string.sheet_laptop_stop), color = Color(0xFF3A3A3C), onClick = onStop)
+                PrimaryButton(stringResource(R.string.sheet_laptop_stop), color = DeskColors.SurfaceInteractive, onClick = onStop)
             }
         }
     }
@@ -318,7 +318,7 @@ fun SettingsSheet(
 
 @Composable
 private fun SliderRow(icon: ImageVector, title: String, value: Float, range: ClosedFloatingPointRange<Float>, onChange: (Float) -> Unit) {
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(RowColor).padding(horizontal = 14.dp, vertical = 8.dp)) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(DeskRadius.Control)).background(RowColor).padding(horizontal = 14.dp, vertical = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, contentDescription = null, tint = Phone.icon, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(12.dp))
@@ -329,7 +329,7 @@ private fun SliderRow(icon: ImageVector, title: String, value: Float, range: Clo
 }
 
 @Composable
-private fun sliderColors() = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = Phone.accent, inactiveTrackColor = Color(0xFF48484A))
+private fun sliderColors() = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = Phone.accent, inactiveTrackColor = DeskColors.BorderMedium)
 
 @Composable
 private fun switchColors() = SwitchDefaults.colors(checkedTrackColor = Phone.green, checkedThumbColor = Color.White)
@@ -401,7 +401,7 @@ fun UpdateBanner() {
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(DeskRadius.Control))
             .background(RowColor)
             .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -473,7 +473,7 @@ private fun KeysSection(title: String, rows: List<Pair<String, String>>) {
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(DeskRadius.Control))
             .background(RowColor)
             .padding(horizontal = 14.dp, vertical = 6.dp),
     ) {

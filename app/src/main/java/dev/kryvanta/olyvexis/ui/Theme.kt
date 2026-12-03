@@ -61,6 +61,13 @@ object DeskColors {
     val TextMuted = Color(0xFF8E8E8E)
 }
 
+/** Shared radius scale, same values as Trilith Desk.R_* and iDesk DeskStyle. */
+object DeskRadius {
+    val Small = 8.dp
+    val Control = 12.dp
+    val Card = 22.dp
+}
+
 private val OlyvexisColorScheme = darkColorScheme(
     primary = DeskColors.Accent,
     onPrimary = DeskColors.OnAccent,
@@ -142,7 +149,7 @@ fun PrimaryActionButton(
     Box(
         modifier = modifier
             .height(48.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(DeskRadius.Control))
             .background(bg)
             .clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
@@ -186,7 +193,7 @@ fun SecondaryActionButton(
         onClick = onClick,
         enabled = enabled,
         modifier = modifier.height(46.dp),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(DeskRadius.Control),
         border = BorderStroke(1.dp, if (enabled) DeskColors.BorderMedium else DeskColors.BorderSubtle),
         colors = ButtonDefaults.outlinedButtonColors(
             containerColor = DeskColors.SurfaceElevated,
