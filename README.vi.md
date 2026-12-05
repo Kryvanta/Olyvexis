@@ -9,16 +9,7 @@ Olyvexis tạo desktop với các cửa sổ có thể di chuyển trên màn h�
 - Cần Android 11+ và [Shizuku](https://shizuku.rikka.app/).
 - Xuất hình qua cáp cần cổng USB-C hỗ trợ DisplayPort Alt Mode và cáp hoặc bộ chuyển phù hợp. Nên dùng USB 3.0 trở lên, nhưng hỗ trợ dữ liệu USB 3.0 không đảm bảo xuất hình. Nếu thiếu DisplayPort Alt Mode, máy có thể không xuất hình qua cáp. Hãy tắt chế độ desktop của hãng trước khi kết nối.
 - Chế độ trình duyệt qua Wi-Fi cần trình duyệt cùng mạng. Không cần USB-C DisplayPort Alt Mode hoặc USB 3.0.
-- Một số máy Xiaomi và máy chạy HyperOS có thể thiếu tính năng. Kết quả phụ thuộc vào mẫu máy, phiên bản Android, HyperOS và hạn chế của hãng. Hãy kiểm tra trước khi mua phụ kiện hoặc nối cáp. Cấu hình có kết quả thử nghiệm đạt là **đã kiểm chứng**; cấu hình chưa thử là **chưa thử nghiệm**, không mặc nhiên là không hỗ trợ. Chỉ ghi **không hỗ trợ** khi có giới hạn đã xác nhận trên cấu hình cụ thể.
-
-### Phiên thử đã ghi nhận
-
-| Ngày | Điện thoại và bản build | Trình duyệt và kết nối | Kết quả quan sát | Chưa thử |
-| --- | --- | --- | --- | --- |
-| 2026-12-05 | Galaxy Z Flip5 (SM-F731B), Android 15 (`F731BXXS5EYI1-onigiri-3e74309`), bản Olyvexis 0.2.4 vào thẳng LAN kiểm thử độc lập | Máy khách macOS qua Wi-Fi LAN (`192.168.1.242`), HTTP/WS (`:8765`) và HTTPS/WSS (`:8766`) | WS và WSS kết nối thẳng không cần mã ghép nối, nhận `hello` `1920x1080` và khung video H.264, nhận thao tác nhập; giao diện điện thoại hiện cảnh báo truy cập LAN và số người đang xem; hai máy xem đồng thời hoạt động độc lập; handshake thứ 9 và socket thứ 17 đồng thời bị từ chối; 8 handshake treo hết hạn và đóng sau ~4,5 giây, sau đó máy khách hợp lệ kết nối bình thường. | Ghi bị treo, chu kỳ dừng/phát lại trên UI, màn hình có dây, trình duyệt điện thoại/TV và ROM khác. |
-| 2026-12-05 | Galaxy Z Flip5 (SM-F731B), Android 15, bản Olyvexis 0.2.4 kiểm thử độc lập (trước thay đổi vào thẳng LAN) | Chrome 138 trên macOS 15.8.1, Wi-Fi LAN, HTTPS/WSS | Trình duyệt hiển thị desktop 1920x1080 trực tiếp bằng WebCodecs; HTTP và HTTPS trả trang; bốn mã sai bị từ chối, lần thứ năm bị giới hạn; handshake thứ chín đồng thời bị ngắt. | Đã được thay thế bởi bản vào thẳng LAN ở trên. |
-
-Nội dung app cá nhân xuất hiện trong phiên trình duyệt nên không lưu hoặc công bố ảnh chụp của lần thử này.
+- Một số máy Xiaomi và máy chạy HyperOS có thể thiếu tính năng. Kết quả phụ thuộc vào mẫu máy, phiên bản Android, HyperOS và hạn chế của hãng. Hãy kiểm tra trước khi mua phụ kiện hoặc nối cáp.
 
 ## Kết nối
 
