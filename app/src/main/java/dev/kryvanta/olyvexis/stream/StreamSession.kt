@@ -19,7 +19,6 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlin.random.Random
 
 sealed interface StreamState {
     data object Idle : StreamState
@@ -29,7 +28,6 @@ sealed interface StreamState {
         val width: Int,
         val height: Int,
         val port: Int,
-        val pin: String,
         /** Local IPv4 addresses (Wi-Fi, hotspot, USB tethering). Empty if none. */
         val ips: List<String>,
         val clients: Int,
@@ -74,7 +72,6 @@ object StreamSession {
         if (_state.value is StreamState.Running) return@withLock
         _state.value = StreamState.Starting
         try {
-            val pin = Random.nextInt(0, 10_000).toString().padStart(4, '0')
             val caps = DeviceCapabilities.detect(context).also { capabilities = it }
             // Prefer Full HD if the encoder can handle at least 30 fps.
             val (width, height, frameRate) = SIZES.firstNotNullOfOrNull { (w, h) ->
@@ -87,7 +84,6 @@ object StreamSession {
             val tls = runCatching { SelfSignedTls.create(ips) }.onFailure { Log.w(TAG, "Could not create the self-signed TLS certificate", it) }.getOrNull()
             val srv = StreamServer(
                 assets = context.assets,
-                pin = pin,
                 width = width,
                 height = height,
                 sslContext = tls?.sslContext,
@@ -121,7 +117,6 @@ object StreamSession {
                 width = width,
                 height = height,
                 port = srv.port,
-                pin = pin,
                 ips = ips,
                 clients = 0,
                 freeform = caps.freeform,

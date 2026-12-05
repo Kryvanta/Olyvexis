@@ -1,59 +1,42 @@
 # Olyvexis
 
-**Chế độ desktop cho điện thoại Android chưa có desktop riêng.** Cắm màn hình ngoài qua USB-C, hoặc mở trình duyệt trên laptop / TV cùng Wi-Fi: màn hình lớn có desktop hoàn chỉnh với cửa sổ di chuyển/đổi cỡ tự do, thanh tác vụ và ngăn ứng dụng. Điện thoại trở thành trackpad và bàn phím.
+Olyvexis tạo desktop với các cửa sổ có thể di chuyển trên màn hình ngoài hoặc trong trình duyệt qua Wi-Fi. Điện thoại dùng làm trackpad và bàn phím.
 
-[English](README.md) · Phát triển bởi **Kryvanta** · Dùng iPhone / iPad? Xem [iDesk](https://github.com/Kryvanta/iDesk), dự án chị em có cùng giao diện và phím tắt
+[English](README.md)
 
-> **Lưu ý:** Olyvexis cần Android 11+ và [Shizuku](https://shizuku.rikka.app/) (bật bằng Gỡ lỗi không dây ngay trên máy - không cần root, không cần máy tính). Ứng dụng không thay thế Samsung DeX, Motorola Ready For hay Honor PC mode; hãy tắt chế độ của hãng trước khi dùng qua cáp.
+## Yêu cầu và tương thích
 
-## Tính năng
+- Cần Android 11+ và [Shizuku](https://shizuku.rikka.app/).
+- Xuất hình qua cáp cần cổng USB-C hỗ trợ DisplayPort Alt Mode và cáp hoặc bộ chuyển phù hợp. Nên dùng USB 3.0 trở lên, nhưng hỗ trợ dữ liệu USB 3.0 không đảm bảo xuất hình. Nếu thiếu DisplayPort Alt Mode, máy có thể không xuất hình qua cáp. Hãy tắt chế độ desktop của hãng trước khi kết nối.
+- Chế độ trình duyệt qua Wi-Fi cần trình duyệt cùng mạng. Không cần USB-C DisplayPort Alt Mode hoặc USB 3.0.
+- Một số máy Xiaomi và máy chạy HyperOS có thể thiếu tính năng. Kết quả phụ thuộc vào mẫu máy, phiên bản Android, HyperOS và hạn chế của hãng. Hãy kiểm tra trước khi mua phụ kiện hoặc nối cáp. Cấu hình có kết quả thử nghiệm đạt là **đã kiểm chứng**; cấu hình chưa thử là **chưa thử nghiệm**, không mặc nhiên là không hỗ trợ. Chỉ ghi **không hỗ trợ** khi có giới hạn đã xác nhận trên cấu hình cụ thể.
 
-- **Mỗi cửa sổ một màn hình ảo**: Chạy trên mọi ROM Android 11+, kể cả máy không bật freeform hệ thống (HyperOS, ColorOS, MagicOS, OriginOS, Pixel...).
-- **Cửa sổ**: Di chuyển, đổi cỡ từ cạnh/góc, nhấp đúp tiêu đề để phóng to, bám nửa hoặc góc một phần tư, ghim trên cùng, tự nhớ vị trí & kích thước từng app, không gian làm việc (`1-4`), chuyển cửa sổ `Alt + Tab`.
-- **Desktop & Thanh tác vụ**: Hình nền động theo giờ và bộ hình nền gradient, widget đồng hồ, lịch tháng & hẹn giờ tập trung, ghi chú nhanh, lịch sử clipboard (`Meta + Shift + V`), khoá màn hình (`Meta + L`), Tìm kiếm nhanh (`Meta + Space`), Cài đặt Desktop & Cài đặt hệ thống Android, Quick Panel.
-- **Hai cách xuất hình**:
-  - **Qua Wi-Fi**: Mã hoá phần cứng H.264 (`MediaCodec`) qua WebSocket/WSS. Hỗ trợ **HTTPS tự ký** (`https://<ip>:8766`) để dùng **WebCodecs** độ trễ cực thấp, kèm **MSE** dự phòng (`http://<ip>:8765`) cho trình duyệt TV.
-  - **Qua cáp USB-C / HDMI**: Mở desktop thẳng lên màn hình ngoài (`DisplayMode.External`), điện thoại làm trackpad kèm con trỏ trên desktop.
-- **Điều khiển**: Chuột, cuộn, bàn phím đầy đủ (hỗ trợ gõ tiếng Việt Telex/VNI), trackpad cảm ứng và ô nhập văn bản trên điện thoại.
+### Phiên thử đã ghi nhận
 
-## Kết nối màn hình
+| Ngày | Điện thoại và bản build | Trình duyệt và kết nối | Kết quả quan sát | Chưa thử |
+| --- | --- | --- | --- | --- |
+| 2026-12-05 | Galaxy Z Flip5 (SM-F731B), Android 15 (`F731BXXS5EYI1-onigiri-3e74309`), bản Olyvexis 0.2.4 vào thẳng LAN kiểm thử độc lập | Máy khách macOS qua Wi-Fi LAN (`192.168.1.242`), HTTP/WS (`:8765`) và HTTPS/WSS (`:8766`) | WS và WSS kết nối thẳng không cần mã ghép nối, nhận `hello` `1920x1080` và khung video H.264, nhận thao tác nhập; giao diện điện thoại hiện cảnh báo truy cập LAN và số người đang xem; hai máy xem đồng thời hoạt động độc lập; handshake thứ 9 và socket thứ 17 đồng thời bị từ chối; 8 handshake treo hết hạn và đóng sau ~4,5 giây, sau đó máy khách hợp lệ kết nối bình thường. | Ghi bị treo, chu kỳ dừng/phát lại trên UI, màn hình có dây, trình duyệt điện thoại/TV và ROM khác. |
+| 2026-12-05 | Galaxy Z Flip5 (SM-F731B), Android 15, bản Olyvexis 0.2.4 kiểm thử độc lập (trước thay đổi vào thẳng LAN) | Chrome 138 trên macOS 15.8.1, Wi-Fi LAN, HTTPS/WSS | Trình duyệt hiển thị desktop 1920x1080 trực tiếp bằng WebCodecs; HTTP và HTTPS trả trang; bốn mã sai bị từ chối, lần thứ năm bị giới hạn; handshake thứ chín đồng thời bị ngắt. | Đã được thay thế bởi bản vào thẳng LAN ở trên. |
 
-| Cách dùng               | Cần có                                                                               |
-| ----------------------- | ------------------------------------------------------------------------------------ |
-| **Qua cáp**             | Cáp USB-C sang HDMI / DisplayPort (máy hỗ trợ xuất hình)                             |
-| **Laptop / TV (Wi-Fi)** | Bấm **Laptop** và mở địa chỉ `https://` (hoặc `http://`) trên trình duyệt cùng Wi-Fi |
-| **Qua USB (adb)**       | `adb forward tcp:8765 tcp:8765` rồi mở `http://localhost:8765`                       |
+Nội dung app cá nhân xuất hiện trong phiên trình duyệt nên không lưu hoặc công bố ảnh chụp của lần thử này.
 
-Nếu Android chặn mở desktop qua cáp trên màn hình ngoài, chọn **Laptop** để mở desktop trong trình duyệt qua Wi-Fi.
+## Kết nối
 
-Trên HONOR Magic8 Pro (HNBKQ) chạy Android 17, việc giả lập chuột có thể làm hệ thống bị lỗi, nên Olyvexis gửi thao tác chuột từ trình duyệt hoặc trackpad điện thoại thẳng vào màn hình desktop của mình. Bên trong cửa sổ app trên máy này, bấm và kéo thành thao tác chạm, bấm phải thành nhấn giữ, cuộn bánh xe thành vuốt ngắn, còn di chuột qua nút thì không khả dụng.
+1. Bật Shizuku và cấp quyền cho Olyvexis.
+2. Cắm màn hình ngoài tương thích, hoặc bấm **Laptop** để dùng trình duyệt.
+3. Với chế độ trình duyệt, mở địa chỉ đang hiển thị. Không cần mã ghép nối.
 
-Để khôi phục hình nền động mặc định từ điện thoại, mở **Cài đặt** rồi chọn **Khôi phục hình nền desktop mặc định**.
+Bất kỳ ai truy cập được địa chỉ trong LAN cũng có thể xem và điều khiển desktop khi đang phát. Hãy dừng phát khi dùng xong. Chế độ HTTP dự phòng cho trình duyệt TV không mã hóa hình ảnh desktop hoặc thao tác điều khiển; chỉ dùng trên mạng đáng tin cậy.
+
+Nếu trình duyệt không kết nối, kiểm tra Shizuku đang chạy, điện thoại và trình duyệt cùng mạng, và địa chỉ đang hiển thị là địa chỉ mới nhất. Khởi động lại phiên phát và tải lại trang nếu kết nối đã dừng. Nếu cắm cáp không có hình, kiểm tra DisplayPort Alt Mode rồi thử chế độ trình duyệt Wi-Fi để phân biệt lỗi cáp với lỗi thiết lập app.
 
 ## Build từ mã nguồn
 
-Cần JDK 17 hoặc 21 và Android SDK (platform 35, `minSdk 30`).
+Cần JDK 17 hoặc 21 và Android SDK platform 35.
 
 ```bash
-git clone https://github.com/Kryvanta/Olyvexis.git && cd Olyvexis
 ./gradlew assembleDebug
-```
-
-APK nằm tại `app/build/outputs/apk/debug/app-debug.apk`. Cài vào máy qua ADB:
-
-```bash
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-## Phím tắt
-
-| Phím tắt                   | Tác dụng                                 |
-| -------------------------- | ---------------------------------------- |
-| `Meta`                     | Mở / đóng Ngăn ứng dụng                  |
-| `Meta + D`                 | Thu nhỏ tất cả (Hiện Desktop)            |
-| `Meta + ← / → / ↑ / ↓`     | Bám nửa trái / phải / phóng to / thu nhỏ |
-| `Alt + Tab` / `Meta + Tab` | Chuyển cửa sổ                            |
-| `Alt + F4`                 | Đóng cửa sổ đang chọn                    |
-| `Esc`                      | Đóng Ngăn ứng dụng / Quick Panel / menu  |
-
-[AGPL-3.0](LICENSE) · © Kryvanta · Olyvexis không liên quan tới Google, Shizuku hay nhà phát triển app nào.
+[AGPL-3.0](LICENSE) - Kryvanta

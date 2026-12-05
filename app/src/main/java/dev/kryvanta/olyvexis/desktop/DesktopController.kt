@@ -34,7 +34,6 @@ data class AppWindow(
     val z: Int,
     val minimized: Boolean = false,
     val keepOnTop: Boolean = false,
-    val workspace: Int = 1,
     /** Bounds before maximizing (x, y, w, h); null when not maximized. */
     val restoreBounds: List<Int>? = null,
     /** Virtual display backing this window; null until created. */
@@ -56,7 +55,6 @@ object DesktopController {
     private const val TAG = "Olyvexis/Desktop"
     private const val PREFS = "desktop_prefs"
     const val MAX_WINDOWS = 6
-    const val WORKSPACE_COUNT = 4
 
     @Volatile var density = 1f
 
@@ -92,7 +90,6 @@ object DesktopController {
     val contextMenu = MutableStateFlow<DesktopContextMenu?>(null)
     val snapPreview = MutableStateFlow<Snap?>(null)
 
-    val currentWorkspace = MutableStateFlow(1)
     val stickyNoteOpen = MutableStateFlow(false)
     val stickyNoteText = MutableStateFlow("")
 
@@ -173,13 +170,6 @@ object DesktopController {
         prefs?.edit()?.putString("sticky_note_text", text)?.apply()
     }
 
-    fun switchWorkspace(ws: Int) {
-        val target = ws.coerceIn(1, WORKSPACE_COUNT)
-        if (currentWorkspace.value == target) return
-        currentWorkspace.value = target
-        closeOverlays()
-    }
-
     /** Meta + [keyCode] (hardware keyboard on the desktop, or a laptop's keyboard in the browser). */
     fun metaShortcut(keyCode: Int, shift: Boolean) {
         val top = topWindow()
@@ -195,10 +185,6 @@ object DesktopController {
             KeyEvent.KEYCODE_L -> lockDesktop()
             KeyEvent.KEYCODE_S -> if (shift) ScreenCapture.screenshot()
             KeyEvent.KEYCODE_R -> if (shift) ScreenCapture.toggleRecording()
-            KeyEvent.KEYCODE_1 -> switchWorkspace(1)
-            KeyEvent.KEYCODE_2 -> switchWorkspace(2)
-            KeyEvent.KEYCODE_3 -> switchWorkspace(3)
-            KeyEvent.KEYCODE_4 -> switchWorkspace(4)
             KeyEvent.KEYCODE_D -> minimizeAll()
             KeyEvent.KEYCODE_TAB -> cycle()
             KeyEvent.KEYCODE_DPAD_UP -> top?.let { snap(it.id, Snap.Top) }
@@ -323,9 +309,6 @@ object DesktopController {
 
         val existing = _windows.value.firstOrNull { it.app.component.packageName == pkg }
         if (existing != null) {
-            if (existing.workspace != currentWorkspace.value) {
-                currentWorkspace.value = existing.workspace
-            }
             focus(existing.id)
             return
         }
@@ -346,7 +329,7 @@ object DesktopController {
             val h = (saved?.getOrNull(3) ?: defaultH).coerceIn(MIN_HEIGHT, maxH)
             val x = (saved?.getOrNull(0) ?: (44 + 34 * n)).coerceIn(0, (desktopWidth - w).coerceAtLeast(0))
             val y = (saved?.getOrNull(1) ?: (28 + 30 * n)).coerceIn(0, (desktopHeight - TASKBAR - h - TITLE_BAR).coerceAtLeast(0))
-            list + AppWindow(ids.getAndIncrement(), app, x, y, w, h, z = topZ(list) + 1, workspace = currentWorkspace.value)
+            list + AppWindow(ids.getAndIncrement(), app, x, y, w, h, z = topZ(list) + 1)
         }
     }
 
@@ -529,15 +512,13 @@ object DesktopController {
     }
 
     fun minimizeAll() {
-        val ws = currentWorkspace.value
-        _windows.update { list -> list.map { if (it.workspace == ws) it.copy(minimized = true) else it } }
+        _windows.update { list -> list.map { it.copy(minimized = true) } }
         quickPanelOpen.value = false
     }
 
     /** Alt+Tab: focus the next window and briefly show the window switcher overlay. */
     fun cycle() {
-        val ws = currentWorkspace.value
-        val list = _windows.value.filter { it.workspace == ws }
+        val list = _windows.value
         if (list.isEmpty()) return
         val bottom = list.minByOrNull { if (it.minimized) Int.MIN_VALUE else it.z } ?: return
         focus(bottom.id)
@@ -595,9 +576,8 @@ object DesktopController {
             dev.kryvanta.olyvexis.input.PinchPhase.Begin -> {
                 pinchState?.let { pinchEvent(it, MotionEvent.ACTION_UP) }
                 pinchState = null
-                val ws = currentWorkspace.value
                 val window = _windows.value
-                    .filter { !it.minimized && it.workspace == ws && it.displayId != null }
+                    .filter { !it.minimized && it.displayId != null }
                     .sortedWith(compareByDescending<AppWindow> { it.keepOnTop }.thenByDescending { it.z })
                     .firstOrNull { w ->
                         x >= w.x && x < w.x + w.width && y >= w.y + TITLE_BAR && y < w.y + TITLE_BAR + w.height
@@ -673,9 +653,8 @@ object DesktopController {
     }
 
     fun topWindow(): AppWindow? {
-        val ws = currentWorkspace.value
         return _windows.value
-            .filter { !it.minimized && it.workspace == ws }
+            .filter { !it.minimized }
             .maxWithOrNull(compareBy<AppWindow> { it.keepOnTop }.thenBy { it.z })
     }
 

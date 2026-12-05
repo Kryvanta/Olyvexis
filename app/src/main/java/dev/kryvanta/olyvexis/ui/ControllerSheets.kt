@@ -204,6 +204,7 @@ fun LaptopSheet(state: StreamState, onStart: () -> Unit, onStop: () -> Unit, onD
                     color = Phone.secondary,
                     fontSize = 14.sp,
                 )
+                Text(stringResource(R.string.sheet_laptop_open_access_warning), color = Phone.orange, fontSize = 12.sp)
                 if (state is StreamState.Failed) {
                     Spacer(Modifier.height(10.dp))
                     Text(state.message, color = Phone.red, fontSize = 13.sp)
@@ -228,10 +229,6 @@ fun LaptopSheet(state: StreamState, onStart: () -> Unit, onStop: () -> Unit, onD
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(DeskRadius.Control)).background(RowColor).padding(16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(stringResource(R.string.sheet_laptop_pin), color = Phone.secondary, fontSize = 12.sp)
-                        Text(state.pin, color = Phone.text, fontSize = 34.sp, fontWeight = FontWeight.Bold, letterSpacing = 6.sp)
-                    }
                     Text(
                         if (state.clients == 0) stringResource(R.string.status_no_viewers)
                         else stringResource(R.string.status_viewers_count, state.clients),
@@ -239,6 +236,8 @@ fun LaptopSheet(state: StreamState, onStart: () -> Unit, onStop: () -> Unit, onD
                         fontSize = 13.sp,
                     )
                 }
+                Text(stringResource(R.string.sheet_laptop_open_access_warning), color = Phone.orange, fontSize = 12.sp)
+                Text(stringResource(R.string.sheet_laptop_http_warning), color = Phone.orange, fontSize = 12.sp)
                 Spacer(Modifier.height(20.dp))
                 PrimaryButton(stringResource(R.string.sheet_laptop_stop), color = DeskColors.SurfaceInteractive, onClick = onStop)
             }

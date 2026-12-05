@@ -181,7 +181,6 @@ internal fun Desktop() {
     }
 
     val windows by DesktopController.windows.collectAsState()
-    val currentWorkspace by DesktopController.currentWorkspace.collectAsState()
     val drawerOpen by DesktopController.drawerOpen.collectAsState()
     val spotlightOpen by DesktopController.spotlightOpen.collectAsState()
     val shortcutsOpen by DesktopController.shortcutsOpen.collectAsState()
@@ -368,9 +367,9 @@ internal fun Desktop() {
         // Edge-snap preview overlay while dragging a window
         snapPreview?.let { SnapPreviewOverlay(it) }
 
-        // Windows in the active workspace, sorted by always-on-top flag then Z-order
+        // Windows sorted by always-on-top flag then Z-order
         windows
-            .filter { !it.minimized && it.workspace == currentWorkspace }
+            .filter { !it.minimized }
             .sortedWith(compareBy<AppWindow> { it.keepOnTop }.thenBy { it.z })
             .forEach { window ->
                 key(window.id) { WindowFrame(window) }
@@ -474,7 +473,7 @@ internal fun Desktop() {
         }
 
         // Bottom taskbar (supports auto-hide when windows are open)
-        val hasOpenWindow = windows.any { !it.minimized && it.workspace == currentWorkspace }
+        val hasOpenWindow = windows.any { !it.minimized }
         val bottomEdgeSource = remember { MutableInteractionSource() }
         val bottomEdgeHovered by bottomEdgeSource.collectIsHoveredAsState()
         val taskbarShown = !autoHideTaskbar || !hasOpenWindow || drawerOpen || quickPanelOpen || spotlightOpen || settingsOpen || clipboardOpen || bottomEdgeHovered
@@ -865,51 +864,6 @@ private fun Taskbar(
             }
             TaskbarIconButton(active = false, onClick = { DesktopController.topWindow()?.let { DesktopController.sendBack(it.id) } }) {
                 Icon(DeskIcons.ArrowBack, contentDescription = "Back", tint = Color.White, modifier = Modifier.size(14.dp))
-            }
-
-            // Compact workspace switcher slots (1..4)
-            val currentWs by DesktopController.currentWorkspace.collectAsState()
-            for (ws in 1..DesktopController.WORKSPACE_COUNT) {
-                val activeWs = ws == currentWs
-                val hasWin = windows.any { it.workspace == ws }
-                val wsSource = remember { MutableInteractionSource() }
-                val wsHovered by wsSource.collectIsHoveredAsState()
-                Box(
-                    Modifier
-                        .size(width = 28.dp, height = 40.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(
-                            when {
-                                activeWs -> Color(0x2EFFFFFF)
-                                wsHovered -> Color(0x1AFFFFFF)
-                                else -> Color.Transparent
-                            },
-                        )
-                        .hoverable(wsSource)
-                        .clickable(interactionSource = wsSource, indication = null) { DesktopController.switchWorkspace(ws) },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            "$ws",
-                            color = if (activeWs) Color.White else DexTheme.textDim,
-                            fontSize = 12.sp,
-                            fontWeight = if (activeWs) FontWeight.Bold else FontWeight.Medium,
-                        )
-                        Box(
-                            Modifier
-                                .size(4.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    when {
-                                        activeWs && hasWin -> Color.White.copy(alpha = 0.9f)
-                                        hasWin -> Color.White.copy(alpha = 0.5f)
-                                        else -> Color.Transparent
-                                    },
-                                ),
-                        )
-                    }
-                }
             }
 
             // Vertical hairline divider between system controls and apps

@@ -154,12 +154,8 @@ private fun Phone() {
         streamRunning != null -> ControllerStatus(
             true,
             stringResource(R.string.status_laptop_url, streamRunning.url ?: stringResource(R.string.status_no_wifi)),
-            stringResource(
-                R.string.status_pin_clients,
-                streamRunning.pin,
-                if (streamRunning.clients == 0) stringResource(R.string.status_no_viewers)
-                else stringResource(R.string.status_viewers_count, streamRunning.clients),
-            ),
+            if (streamRunning.clients == 0) stringResource(R.string.status_no_viewers)
+            else stringResource(R.string.status_viewers_count, streamRunning.clients),
             windows.size,
         )
         external != null -> ControllerStatus(false, stringResource(R.string.status_external_seen, external.name), windows = windows.size)

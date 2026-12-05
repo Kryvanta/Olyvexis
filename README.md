@@ -1,77 +1,42 @@
 # Olyvexis
 
-**Desktop mode for Android phones without built-in desktop support.** Connect an external monitor over USB-C, or open a browser on your laptop or TV over Wi-Fi: the big screen gets a full desktop with movable, resizable windows, a taskbar, and an app drawer. Your phone becomes the trackpad and keyboard.
+Olyvexis gives Android phones a desktop with movable windows on an external display or in a browser over Wi-Fi. The phone works as a trackpad and keyboard.
 
-[Tiếng Việt](README.vi.md) · Developed by **Kryvanta** · Looking for iOS/iPadOS? See [iDesk](https://github.com/Kryvanta/iDesk), the sister project with the same desktop look and shortcuts
+[Tiếng Việt](README.vi.md)
 
-> **Note:** Olyvexis requires Android 11+ and [Shizuku](https://shizuku.rikka.app/) (activated via Wireless Debugging - no root, no PC required). It does not replace Samsung DeX, Motorola Ready For, or Honor PC mode; disable vendor desktop mode first if your device has one.
+## Requirements and compatibility
 
-## Features
+- Android 11+ and [Shizuku](https://shizuku.rikka.app/) are required.
+- Wired display requires USB-C DisplayPort Alt Mode and a suitable cable or adapter. USB 3.0 or newer is recommended, but USB 3.0 data support alone does not guarantee video output. Without DisplayPort Alt Mode, wired output may not work. Turn off any vendor desktop mode before connecting.
+- Wi-Fi browser mode needs a browser on the same network. It does not require USB-C DisplayPort Alt Mode or USB 3.0.
+- Some Xiaomi and HyperOS devices may lack features. Results vary by model, Android and HyperOS versions, and vendor restrictions. Check compatibility before buying accessories or setting up a cable. A recorded pass is **verified**; an untested combination is **untested**, not unsupported. Mark **unsupported** only when a specific combination has a confirmed limitation.
 
-- **Per-window virtual displays**: Works on every Android 11+ ROM, even without system freeform support (HyperOS, ColorOS, MagicOS, OriginOS, Pixel, etc.).
-- **Windows**: Move, resize from edges/corners, double-click title bar to maximize, snap to halves, thirds or quarters, keep on top, remember window bounds per app, workspaces (`1-4`), `Alt + Tab` window switcher.
-- **Desktop & Taskbar**: Dynamic time-of-day wallpaper & curated gradients, widgets (clock, month calendar, focus timer), sticky notes, clipboard history (`Meta + Shift + V`), lock screen (`Meta + L`), Quick Search (`Meta + Space`), Desktop Settings & Android System Settings, Quick Panel (Night Light, brightness dimmer, active windows).
-- **Two display modes**:
-  - **Over Wi-Fi**: Hardware-accelerated H.264 stream (`MediaCodec`) over WebSocket/WSS. Uses **WebCodecs** over self-signed **HTTPS** (`https://<ip>:8766`) for ultra-low latency, with automatic **MSE** fallback (`http://<ip>:8765`) for TV browsers.
-  - **Over USB-C / HDMI**: Launches the desktop directly on external displays (`DisplayMode.External`) and turns the phone into a trackpad with an on-screen cursor.
-- **Input**: Full browser mouse/wheel/keyboard forwarding (including Vietnamese Telex/VNI IME), phone trackpad with gesture controls, and compose bar.
+### Observed test run
 
-## Connect a display
+| Date | Phone and build | Client and connection | Observed result | Not tested |
+| --- | --- | --- | --- | --- |
+| 2026-12-05 | Galaxy Z Flip5 (SM-F731B), Android 15 (`F731BXXS5EYI1-onigiri-3e74309`), Olyvexis 0.2.4 direct-access isolated audit build | macOS client over Wi-Fi LAN (`192.168.1.242`), HTTP/WS (`:8765`) and HTTPS/WSS (`:8766`) | Direct WS and WSS connected without a pairing code, received `1920x1080` `hello` and H.264 video frames, and accepted input; phone UI showed the LAN-access warning and live viewer count; two concurrent viewers remained independent; 9th simultaneous handshake and 17th simultaneous socket were rejected; 8 stalled incomplete handshakes timed out and closed in ~4.5s and a valid client connected afterward. | Stalled writes, stop/restart UI cycle, wired display, phone/TV browsers, and other ROMs. |
+| 2026-12-05 | Galaxy Z Flip5 (SM-F731B), Android 15, Olyvexis 0.2.4 isolated audit build (before direct LAN access change) | Chrome 138 on macOS 15.8.1, Wi-Fi LAN, HTTPS/WSS | Browser displayed the live 1920x1080 desktop with WebCodecs; HTTP and HTTPS served the page; four wrong codes were rejected and the fifth was rate limited; the ninth simultaneous handshake was reset. | Superseded by direct-access build above. |
 
-| Mode                    | What you need                                                                                |
-| ----------------------- | -------------------------------------------------------------------------------------------- |
-| **Cable**               | USB-C to HDMI / DisplayPort cable (for phones with DP Alt Mode)                              |
-| **Laptop / TV (Wi-Fi)** | Tap **Laptop** and open the `https://` (or `http://`) address in a browser on the same Wi-Fi |
-| **USB (adb)**           | `adb forward tcp:8765 tcp:8765` and open `http://localhost:8765`                             |
+The live browser view contained personal app content, so no screenshot was saved or published from this run.
 
-If Android blocks the wired desktop on your external display, tap **Laptop** to open the desktop in a browser over Wi-Fi.
+## Connect
 
-On the HONOR Magic8 Pro (HNBKQ) running Android 17, injecting mouse events can crash the system, so Olyvexis delivers browser and phone-trackpad mouse input to its desktop directly. Inside app windows on this device, clicks and drags become touches, a right-click becomes a long press, the wheel becomes a short swipe, and hover is unavailable.
+1. Start Shizuku and grant Olyvexis permission.
+2. Connect a compatible external display, or tap **Laptop** for browser mode.
+3. For browser mode, open the shown address. No pairing code is required.
 
-To restore the default dynamic wallpaper from the phone, open **Settings** and tap **Restore default desktop wallpaper**.
+Anyone who can reach the address on the LAN can view and control the desktop while streaming is on. Stop streaming when finished. The HTTP fallback for TV browsers does not encrypt the desktop video or controls; use it only on a trusted network.
+
+If the browser cannot connect, check that Shizuku is running, the phone and browser share a network, and the shown address is current. Restart browser streaming and reload the page if the connection ended. If a cable shows no picture, verify DisplayPort Alt Mode and try Wi-Fi browser mode to separate cable support from app setup.
 
 ## Build
 
-Requires JDK 17 or 21 and Android SDK (platform 35, `minSdk 30`).
+Requires JDK 17 or 21 and Android SDK platform 35.
 
 ```bash
-git clone https://github.com/Kryvanta/Olyvexis.git && cd Olyvexis
 ./gradlew assembleDebug
-```
-
-The debug APK is generated at `app/build/outputs/apk/debug/app-debug.apk`.
-
-Install onto a connected device:
-
-```bash
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-## Shortcuts
-
-| Shortcut                   | Action                                        |
-| -------------------------- | --------------------------------------------- |
-| `Meta`                     | Toggle App Drawer                             |
-| `Meta + D`                 | Minimize all windows (Show Desktop)           |
-| `Meta + ← / → / ↑ / ↓`     | Snap left / right / maximize / minimize       |
-| `Alt + Tab` / `Meta + Tab` | Switch windows                                |
-| `Alt + F4`                 | Close focused window                          |
-| `Esc`                      | Close App Drawer / Quick Panel / context menu |
-
-## Project Structure
-
-Package: `dev.kryvanta.olyvexis`
-
-| Package      | Role                                                                                         |
-| ------------ | -------------------------------------------------------------------------------------------- |
-| `shizuku`    | Shizuku binder management, permissions, `ShellService` (`IShellService.aidl`)                |
-| `display`    | External display detection, `VirtualDisplayController`, `CableSession`                       |
-| `desktop`    | `DesktopActivity`, `DesktopController`, `DexUi`, `AppRepository`                             |
-| `stream`     | `VideoEncoder` (H.264), `StreamServer` (HTTP/HTTPS/WS/WSS), `SelfSignedTls`, `StreamService` |
-| `input`      | `BrowserInput`, `ActiveInput`, `InputSettings`                                               |
-| `ui`         | Phone controller UI (`Controller`, `ControllerSheets`, `Welcome`, `Theme`, `DeskIcons`)      |
-| `onboarding` | Shizuku wireless setup guide                                                                 |
-
-Browser client assets live in `app/src/main/assets/web/`.
-
-[AGPL-3.0](LICENSE) · © Kryvanta · Olyvexis is not affiliated with Google, Shizuku or any app developer.
+[AGPL-3.0](LICENSE) - Kryvanta

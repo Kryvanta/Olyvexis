@@ -6,7 +6,6 @@
     <string name="status_external_connected">Màn hình ngoài: %1$s</string>
     <string name="status_laptop_url">Laptop: %1$s</string>
     <string name="status_no_wifi">chưa có Wi-Fi</string>
-    <string name="status_pin_clients">PIN %1$s · %2$s</string>
     <string name="status_no_viewers">chưa ai xem</string>
     <string name="status_viewers_count">%1$d đang xem</string>
     <string name="status_external_seen">Đã thấy %1$s</string>
@@ -49,7 +48,8 @@
     <string name="sheet_laptop_starting">Đang tạo desktop…</string>
     <string name="sheet_laptop_open_url">Mở địa chỉ này trong trình duyệt của laptop:</string>
     <string name="sheet_laptop_no_ip">Điện thoại chưa nối Wi-Fi hoặc chưa bật điểm phát Wi-Fi.</string>
-    <string name="sheet_laptop_pin">Mã PIN</string>
+    <string name="sheet_laptop_open_access_warning">Bất kỳ ai trong mạng này cũng có thể xem và điều khiển desktop khi đang phát.</string>
+    <string name="sheet_laptop_http_warning">HTTP không mã hóa hình ảnh desktop hoặc thao tác điều khiển. Chỉ dùng trên mạng đáng tin cậy.</string>
     <string name="sheet_laptop_stop">Dừng phát</string>
 
     <string name="sheet_settings_title">Cài đặt</string>
@@ -120,7 +120,7 @@
     <string name="notif_starting">Đang khởi động…</string>
     <string name="notif_title">Olyvexis đang phát</string>
     <string name="notif_stop">Dừng</string>
-    <string name="notif_running">PIN %1$s · %2$s</string>
+    <string name="notif_running">Đang phát · %1$s</string>
     <string name="notif_watching"> · %1$d đang xem</string>
 
     <!-- Giao diện Desktop -->
@@ -198,7 +198,6 @@
     <string name="desk_note_hint">Viết ghi chú nhanh…</string>
     <string name="desk_lock_action">Khoá màn hình</string>
     <string name="desk_lock_hint">Nhấp chuột hoặc nhấn Enter để mở khoá</string>
-    <string name="desk_shortcut_workspace">Đổi không gian làm việc</string>
     <string name="desk_shortcut_clipboard">Lịch sử Clipboard</string>
     <string name="desk_shortcut_lock">Khoá desktop</string>
     <string name="desk_win_snap_third_left">Bám 1/3 trái</string>

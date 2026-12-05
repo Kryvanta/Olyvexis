@@ -6,7 +6,6 @@
     <string name="status_external_connected">External display: %1$s</string>
     <string name="status_laptop_url">Laptop: %1$s</string>
     <string name="status_no_wifi">no Wi-Fi</string>
-    <string name="status_pin_clients">PIN %1$s · %2$s</string>
     <string name="status_no_viewers">no viewers yet</string>
     <string name="status_viewers_count">%1$d watching</string>
     <string name="status_external_seen">Detected %1$s</string>
@@ -49,7 +48,8 @@
     <string name="sheet_laptop_starting">Creating desktop…</string>
     <string name="sheet_laptop_open_url">Open this address in your laptop browser:</string>
     <string name="sheet_laptop_no_ip">Phone is not connected to Wi-Fi or Hotspot.</string>
-    <string name="sheet_laptop_pin">PIN code</string>
+    <string name="sheet_laptop_open_access_warning">Anyone on this network can view and control your desktop while streaming is on.</string>
+    <string name="sheet_laptop_http_warning">HTTP does not encrypt the desktop video or controls. Use a trusted network only.</string>
     <string name="sheet_laptop_stop">Stop streaming</string>
 
     <string name="sheet_settings_title">Settings</string>
@@ -120,7 +120,7 @@
     <string name="notif_starting">Starting…</string>
     <string name="notif_title">Olyvexis is streaming</string>
     <string name="notif_stop">Stop</string>
-    <string name="notif_running">PIN %1$s · %2$s</string>
+    <string name="notif_running">Streaming · %1$s</string>
     <string name="notif_watching"> · %1$d watching</string>
 
     <!-- Desktop UI -->
@@ -198,7 +198,6 @@
     <string name="desk_note_hint">Write a quick note…</string>
     <string name="desk_lock_action">Lock</string>
     <string name="desk_lock_hint">Click or press Enter to unlock</string>
-    <string name="desk_shortcut_workspace">Switch workspace</string>
     <string name="desk_shortcut_clipboard">Clipboard history</string>
     <string name="desk_shortcut_lock">Lock desktop</string>
     <string name="desk_win_snap_third_left">Snap to left third</string>

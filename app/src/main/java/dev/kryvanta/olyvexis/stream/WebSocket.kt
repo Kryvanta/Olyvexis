@@ -16,10 +16,6 @@ object WebSocket {
     const val OP_PING = 0x9
     const val OP_PONG = 0xA
 
-    /** Olyvexis private close code (4000-4999 reserved for applications). */
-    const val CLOSE_WRONG_PIN = 4001
-    const val CLOSE_SERVER_STOPPED = 4002
-
     fun acceptKey(clientKey: String): String {
         val sha1 = MessageDigest.getInstance("SHA-1").digest((clientKey.trim() + GUID).toByteArray())
         return Base64.encodeToString(sha1, Base64.NO_WRAP)
@@ -55,15 +51,6 @@ object WebSocket {
         }
         System.arraycopy(payload, 0, out, headerSize, len)
         return out
-    }
-
-    fun closeFrame(code: Int, reason: String = ""): ByteArray {
-        val r = reason.toByteArray()
-        val payload = ByteArray(2 + r.size)
-        payload[0] = (code shr 8).toByte()
-        payload[1] = code.toByte()
-        System.arraycopy(r, 0, payload, 2, r.size)
-        return frame(OP_CLOSE, payload)
     }
 
     class Message(val opcode: Int, val payload: ByteArray) {

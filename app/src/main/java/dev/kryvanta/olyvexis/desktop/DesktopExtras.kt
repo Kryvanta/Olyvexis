@@ -582,7 +582,6 @@ private fun evalExpression(raw: String): String? {
 internal fun desktopShortcutRows(): List<Pair<String, String>> = listOf(
     "Meta" to stringResource(R.string.desk_shortcut_drawer),
     "Meta + Space" to stringResource(R.string.desk_shortcut_search),
-    "Meta + 1-4" to stringResource(R.string.desk_shortcut_workspace),
     "Meta + Shift + V" to stringResource(R.string.desk_shortcut_clipboard),
     "Meta + L" to stringResource(R.string.desk_shortcut_lock),
     "Meta + Shift + S" to stringResource(R.string.capture_screenshot),

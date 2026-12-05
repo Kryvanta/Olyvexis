@@ -11,10 +11,13 @@ import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.net.SocketException
-import java.net.URLDecoder
 import java.nio.ByteBuffer
 import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.ScheduledFuture
+import java.util.concurrent.ScheduledThreadPoolExecutor
+import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
 import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLServerSocket
@@ -29,7 +32,6 @@ import kotlin.concurrent.thread
  */
 class StreamServer(
     private val assets: AssetManager,
-    val pin: String,
     private var width: Int,
     private var height: Int,
     /** Preferred port; tries subsequent ports if busy. Actual bound port is in [port] after [start]. */
@@ -47,6 +49,11 @@ class StreamServer(
 
         /** Max queued packets per client; when full, drops until the next keyframe. */
         private const val CLIENT_QUEUE = 12
+        private const val MAX_CONNECTIONS = 16
+        private const val MAX_HANDSHAKES = 8
+        private const val HANDSHAKE_TIMEOUT_MS = 5_000
+        private const val CLIENT_TIMEOUT_MS = 30_000
+        private const val WRITE_TIMEOUT_MS = 10_000L
     }
 
     private var serverSocket: ServerSocket? = null
@@ -57,6 +64,13 @@ class StreamServer(
     var httpsPort: Int? = null
         private set
     private val clients = CopyOnWriteArrayList<Client>()
+    private val connections = ConcurrentHashMap.newKeySet<Socket>()
+    private val connectionSlots = Semaphore(MAX_CONNECTIONS)
+    private val handshakeSlots = Semaphore(MAX_HANDSHAKES)
+    private val watchdog = ScheduledThreadPoolExecutor(1) { task ->
+        Thread(task, "stream-watchdog").apply { isDaemon = true }
+    }.apply { removeOnCancelPolicy = true }
+    @Volatile private var stopped = false
 
     /** Latest SPS/PPS prepended before every keyframe so new clients can decode immediately. */
     @Volatile private var config: ByteArray? = null
@@ -64,6 +78,11 @@ class StreamServer(
     private val lock = Any()
 
     fun start() {
+        stopped = false
+        watchdog.scheduleWithFixedDelay({
+            val now = System.nanoTime()
+            clients.forEach { if (it.writeStalled(now)) it.close() }
+        }, 5, 5, TimeUnit.SECONDS)
         val socket = bindFirstFree(preferredPort, attempts = 10) { ServerSocket() }
         port = socket.localPort
         serverSocket = socket
@@ -90,7 +109,18 @@ class StreamServer(
                 } catch (_: SocketException) {
                     break
                 }
-                thread(name = "$name-conn") { handle(conn) }
+                if (!connectionSlots.tryAcquire()) {
+                    conn.close()
+                    continue
+                }
+                connections += conn
+                thread(name = "$name-conn") {
+                    try { handle(conn) } finally {
+                        connections -= conn
+                        runCatching { conn.close() }
+                        connectionSlots.release()
+                    }
+                }
             }
         }
     }
@@ -113,13 +143,16 @@ class StreamServer(
     }
 
     fun stop() {
+        stopped = true
         runCatching { serverSocket?.close() }
         serverSocket = null
         runCatching { tlsServerSocket?.close() }
         tlsServerSocket = null
         httpsPort = null
-        clients.forEach { it.close(WebSocket.CLOSE_SERVER_STOPPED) }
+        clients.forEach { it.close() }
         clients.clear()
+        connections.forEach { runCatching { it.close() } }
+        watchdog.shutdownNow()
         onClientsChanged(0)
     }
 
@@ -175,13 +208,22 @@ class StreamServer(
     }
 
     private fun handle(socket: Socket) {
+        if (!handshakeSlots.tryAcquire()) return
+        var handshakeHeld = true
+        var deadline: ScheduledFuture<*>? = null
         try {
+            deadline = watchdog.schedule({ runCatching { socket.close() } }, WRITE_TIMEOUT_MS, TimeUnit.MILLISECONDS)
             socket.tcpNoDelay = true
+            socket.soTimeout = HANDSHAKE_TIMEOUT_MS
             val input = BufferedInputStream(socket.getInputStream())
             val output = socket.getOutputStream()
             val request = readRequest(input) ?: return socket.close()
             if (request.headers["upgrade"]?.equals("websocket", ignoreCase = true) == true && request.path == "/ws") {
-                handleWebSocket(socket, input, output, request)
+                handleWebSocket(socket, input, output, request) {
+                    deadline?.cancel(false)
+                    handshakeSlots.release()
+                    handshakeHeld = false
+                }
             } else {
                 serveFile(output, request)
                 socket.close()
@@ -189,26 +231,27 @@ class StreamServer(
         } catch (e: Exception) {
             Log.d(TAG, "Connection error: $e")
             runCatching { socket.close() }
+        } finally {
+            deadline?.cancel(false)
+            if (handshakeHeld) handshakeSlots.release()
         }
     }
 
-    private fun handleWebSocket(socket: Socket, input: InputStream, output: OutputStream, request: Request) {
+    private fun handleWebSocket(socket: Socket, input: InputStream, output: OutputStream, request: Request, handshakeComplete: () -> Unit) {
         val key = request.headers["sec-websocket-key"] ?: return socket.close()
         output.write(WebSocket.handshakeResponse(key).toByteArray())
         output.flush()
 
-        if (request.query["pin"] != pin) {
-            Log.i(TAG, "Wrong PIN from ${socket.inetAddress.hostAddress}")
-            output.writeFrame(WebSocket.closeFrame(WebSocket.CLOSE_WRONG_PIN, "wrong pin"))
-            socket.close()
-            return
-        }
+        if (stopped) return socket.close()
+        socket.soTimeout = CLIENT_TIMEOUT_MS
+        handshakeComplete()
 
         val client = synchronized(lock) {
+            if (stopped) return socket.close()
             Client(socket, output, WebSocket.frame(WebSocket.OP_TEXT, helloJson())).also { clients += it }
         }
         onClientsChanged(clients.size)
-        Log.i(TAG, "New client: ${socket.inetAddress.hostAddress}")
+        Log.i(TAG, "New client: ${socket.inetAddress.hostAddress ?: "unknown"}")
         client.startWriter()
         onKeyFrameNeeded()
 
@@ -237,7 +280,7 @@ class StreamServer(
         } catch (e: Exception) {
             Log.d(TAG, "Client disconnected: $e")
         } finally {
-            client.close(null)
+            client.close()
             clients -= client
             onClientsChanged(clients.size)
         }
@@ -270,7 +313,6 @@ class StreamServer(
     private class Request(
         val method: String,
         val path: String,
-        val query: Map<String, String>,
         val headers: Map<String, String>,
     )
 
@@ -296,11 +338,8 @@ class StreamServer(
         if (parts.size < 2) return null
         val target = parts[1]
         val path = target.substringBefore('?')
-        val query = target.substringAfter('?', "").split('&').filter { it.isNotEmpty() }.associate {
-            URLDecoder.decode(it.substringBefore('='), "UTF-8") to URLDecoder.decode(it.substringAfter('=', ""), "UTF-8")
-        }
         val headers = lines.drop(1).associate { it.substringBefore(':').trim().lowercase() to it.substringAfter(':').trim() }
-        return Request(parts[0], path, query, headers)
+        return Request(parts[0], path, headers)
     }
 
     private inner class Client(
@@ -311,28 +350,40 @@ class StreamServer(
         val queue = ArrayBlockingQueue<ByteArray>(CLIENT_QUEUE)
         @Volatile var waitingForKey = true
         @Volatile private var open = true
+        @Volatile private var writeStartedNanos = 0L
+
+        fun writeStalled(now: Long) = writeStartedNanos.let {
+            it != 0L && now - it > TimeUnit.MILLISECONDS.toNanos(WRITE_TIMEOUT_MS)
+        }
+
+        private fun write(bytes: ByteArray) {
+            writeStartedNanos = System.nanoTime()
+            try {
+                output.write(bytes)
+                output.flush()
+            } finally {
+                writeStartedNanos = 0L
+            }
+        }
 
         fun startWriter() {
             thread(name = "ws-writer") {
                 try {
-                    output.write(hello)
-                    output.flush()
+                    write(hello)
                     while (open) {
                         val frame = queue.poll(500, TimeUnit.MILLISECONDS) ?: continue
-                        output.write(frame)
-                        output.flush()
+                        write(frame)
                     }
                 } catch (e: Exception) {
                     Log.d(TAG, "Write failed: $e")
-                    close(null)
+                    close()
                 }
             }
         }
 
-        fun close(code: Int?) {
+        fun close() {
             if (!open) return
             open = false
-            if (code != null) runCatching { output.writeFrame(WebSocket.closeFrame(code)) }
             runCatching { socket.close() }
         }
     }

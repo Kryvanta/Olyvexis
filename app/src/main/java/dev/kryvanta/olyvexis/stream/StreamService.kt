@@ -77,7 +77,7 @@ class StreamService : Service() {
                     StreamSession.state.collectLatest { state ->
                         when (state) {
                             is StreamState.Running -> notify(
-                                getString(R.string.notif_running, state.pin, state.url ?: getString(R.string.status_no_wifi)) +
+                                getString(R.string.notif_running, state.url ?: getString(R.string.status_no_wifi)) +
                                     if (state.clients > 0) getString(R.string.notif_watching, state.clients) else "",
                             )
                             is StreamState.Failed, StreamState.Idle -> stopCleanly()
