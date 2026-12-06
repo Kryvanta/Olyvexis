@@ -220,9 +220,16 @@ object CableSession {
         if (!prefs.contains("saved")) {
             val desktop = ShizukuManager.runCommand("settings get global force_desktop_mode_on_external_displays").stdout
             val freeform = ShizukuManager.runCommand("settings get global enable_freeform_support").stdout
-            prefs.edit().putString("desktop", desktop).putString("freeform", freeform).putBoolean("saved", true).apply()
+            val resizable = ShizukuManager.runCommand("settings get global force_resizable_activities").stdout
+            prefs.edit()
+                .putString("desktop", desktop)
+                .putString("freeform", freeform)
+                .putString("resizable", resizable)
+                .putBoolean("saved", true)
+                .apply()
         }
         ShizukuManager.runCommand(ShellCommands.FORCE_DESKTOP_MODE_ON)
+        ShizukuManager.runCommand(ShellCommands.FORCE_RESIZABLE_ON)
         // Do not enable enable_freeform_support: it causes external displays to open everything as
         // floating windows (e.g. Honor places the desktop in a corner). Olyvexis manages windows
         // itself. If a previous run left it enabled, restore the original value.
@@ -233,11 +240,37 @@ object CableSession {
     private suspend fun restoreSettings(context: Context) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         if (!prefs.getBoolean("saved", false)) return
-        for ((key, setting) in listOf("desktop" to "force_desktop_mode_on_external_displays", "freeform" to "enable_freeform_support")) {
+        for (
+            (key, setting) in listOf(
+                "desktop" to "force_desktop_mode_on_external_displays",
+                "freeform" to "enable_freeform_support",
+                "resizable" to "force_resizable_activities",
+            )
+        ) {
             val old = prefs.getString(key, "null")
             val result = ShizukuManager.runCommand(ShellCommands.restoreGlobalSetting(setting, old))
             check(result.isSuccess) { "Could not restore $setting: ${result.stderr.ifBlank { result.stdout }}" }
         }
         prefs.edit().clear().apply()
+        refreshGestureNavigation()
+    }
+
+    /**
+     * Re-arm Android gestural navigation (and MagicOS secure gesture nav on HONOR) after
+     * external display mode / resizable activity changes so swipe-home/back keeps working without rebooting.
+     */
+    internal suspend fun refreshGestureNavigation() {
+        runCatching {
+            val mode = ShizukuManager.runCommand("settings get secure navigation_mode").stdout.trim()
+            if (mode == "2") {
+                ShizukuManager.runCommand("cmd overlay enable com.android.internal.systemui.navbar.gestural")
+            }
+            if (android.os.Build.MANUFACTURER.equals("HONOR", ignoreCase = true)) {
+                val sec = ShizukuManager.runCommand("settings get secure secure_gesture_navigation").stdout.trim()
+                if (sec == "1") {
+                    ShizukuManager.runCommand("settings put secure secure_gesture_navigation 1")
+                }
+            }
+        }
     }
 }

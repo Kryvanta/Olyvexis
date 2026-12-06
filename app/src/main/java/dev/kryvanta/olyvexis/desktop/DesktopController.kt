@@ -39,6 +39,9 @@ data class AppWindow(
     /** Virtual display backing this window; null until created. */
     val displayId: Int? = null,
     val error: String? = null,
+    /** Virtual display buffer dimensions matching the active display/surface. */
+    val bufferWidth: Int = width,
+    val bufferHeight: Int = height,
 )
 
 /** Unified desktop context menu (wallpaper, taskbar, icons, windows). */
@@ -63,7 +66,9 @@ object DesktopController {
     val MIN_WIDTH get() = (340 * density).toInt()
     val MIN_HEIGHT get() = (220 * density).toInt()
 
-    private val WINDOW_DPI get() = (160 * density).toInt()
+    private val WINDOW_DPI get() = (160 * density).toInt().coerceIn(120, 320)
+
+    private fun even(v: Int): Int = (v and 1.inv()).coerceAtLeast(2)
 
     val cursor = MutableStateFlow<Pair<Float, Float>?>(null)
     val finishRequests = MutableStateFlow(0)
@@ -107,9 +112,18 @@ object DesktopController {
     const val DEFAULT_WALLPAPER = -1
     val wallpaper = MutableStateFlow(DEFAULT_WALLPAPER)
     val nightLight = MutableStateFlow(false)
+    /** 0 = Off, 1 = Schedule (21:00-7:00), 2 = Always. */
+    val nightLightMode = MutableStateFlow(0)
     val brightness = MutableStateFlow(1f)
     val showWidgets = MutableStateFlow(true)
     val autoHideTaskbar = MutableStateFlow(false)
+    /** 0 = Small, 1 = Medium, 2 = Large. */
+    val iconSize = MutableStateFlow(1)
+    val doNotDisturb = MutableStateFlow(false)
+    /** Auto-lock minutes (0 = Never). */
+    val lockIdleMinutes = MutableStateFlow(0)
+    /** User desktop UI scale multiplier (0.75..1.75). */
+    val displayScale = MutableStateFlow(1f)
 
     /** Recently launched package names (most recent first). */
     val recentPackages = MutableStateFlow<List<String>>(emptyList())
@@ -149,10 +163,16 @@ object DesktopController {
         prefs = p
         wallpaper.value = p.getInt("wallpaper", DEFAULT_WALLPAPER)
         loadPhotoWallpaper(context.applicationContext)
-        nightLight.value = p.getBoolean("night_light", false)
+        val legacyNight = p.getBoolean("night_light", false)
+        nightLightMode.value = p.getInt("night_light_mode", if (legacyNight) 2 else 0).coerceIn(0, 2)
+        refreshNightLightSchedule()
         brightness.value = p.getFloat("brightness", 1f).coerceIn(0.35f, 1f)
         showWidgets.value = p.getBoolean("show_widgets", true)
         autoHideTaskbar.value = p.getBoolean("auto_hide_taskbar", false)
+        iconSize.value = p.getInt("icon_size", 1).coerceIn(0, 2)
+        doNotDisturb.value = p.getBoolean("do_not_disturb", false)
+        lockIdleMinutes.value = p.getInt("lock_idle_minutes", 0)
+        displayScale.value = p.getFloat("display_scale", 1f).coerceIn(0.75f, 1.75f)
         stickyNoteOpen.value = p.getBoolean("sticky_note_open", false)
         stickyNoteText.value = p.getString("sticky_note_text", "") ?: ""
         val recentsRaw = p.getString("recent_packages", "") ?: ""
@@ -277,9 +297,53 @@ object DesktopController {
     fun resetWallpaper() = setWallpaper(DEFAULT_WALLPAPER)
 
     fun toggleNightLight() {
-        val next = !nightLight.value
-        nightLight.value = next
-        prefs?.edit()?.putBoolean("night_light", next)?.apply()
+        setNightLightMode(if (nightLight.value) 0 else 2)
+    }
+
+    fun setNightLightMode(mode: Int) {
+        val m = mode.coerceIn(0, 2)
+        nightLightMode.value = m
+        prefs?.edit()?.putInt("night_light_mode", m)?.apply()
+        refreshNightLightSchedule()
+    }
+
+    fun refreshNightLightSchedule() {
+        val active = when (nightLightMode.value) {
+            1 -> {
+                val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+                hour >= 21 || hour < 7
+            }
+            2 -> true
+            else -> false
+        }
+        nightLight.value = active
+        prefs?.edit()?.putBoolean("night_light", active)?.apply()
+    }
+
+    fun setIconSize(size: Int) {
+        val s = size.coerceIn(0, 2)
+        iconSize.value = s
+        prefs?.edit()?.putInt("icon_size", s)?.apply()
+    }
+
+    fun toggleDoNotDisturb() {
+        val next = !doNotDisturb.value
+        doNotDisturb.value = next
+        prefs?.edit()?.putBoolean("do_not_disturb", next)?.apply()
+        if (next) toastMessage.value = null
+    }
+
+    fun setLockIdleMinutes(minutes: Int) {
+        val m = minutes.coerceAtLeast(0)
+        lockIdleMinutes.value = m
+        prefs?.edit()?.putInt("lock_idle_minutes", m)?.apply()
+    }
+
+    fun setDisplayScale(value: Float) {
+        val s = value.coerceIn(0.75f, 1.75f)
+        displayScale.value = s
+        prefs?.edit()?.putFloat("display_scale", s)?.apply()
+        resyncAllWindowDisplays()
     }
 
     fun setBrightness(value: Float) {
@@ -289,6 +353,7 @@ object DesktopController {
     }
 
     fun showToast(message: String) {
+        if (doNotDisturb.value) return
         toastMessage.value = message
         toastJob?.cancel()
         toastJob = scope.launch {
@@ -325,8 +390,8 @@ object DesktopController {
             val maxH = (desktopHeight - TASKBAR - TITLE_BAR).coerceAtLeast(MIN_HEIGHT)
             val defaultW = (desktopWidth * 0.56).toInt().coerceIn(MIN_WIDTH, maxW)
             val defaultH = ((desktopHeight - TASKBAR) * 0.68).toInt().coerceIn(MIN_HEIGHT, maxH)
-            val w = (saved?.getOrNull(2) ?: defaultW).coerceIn(MIN_WIDTH, maxW)
-            val h = (saved?.getOrNull(3) ?: defaultH).coerceIn(MIN_HEIGHT, maxH)
+            val w = even((saved?.getOrNull(2) ?: defaultW).coerceIn(MIN_WIDTH, maxW))
+            val h = even((saved?.getOrNull(3) ?: defaultH).coerceIn(MIN_HEIGHT, maxH))
             val x = (saved?.getOrNull(0) ?: (44 + 34 * n)).coerceIn(0, (desktopWidth - w).coerceAtLeast(0))
             val y = (saved?.getOrNull(1) ?: (28 + 30 * n)).coerceIn(0, (desktopHeight - TASKBAR - h - TITLE_BAR).coerceAtLeast(0))
             list + AppWindow(ids.getAndIncrement(), app, x, y, w, h, z = topZ(list) + 1)
@@ -364,8 +429,10 @@ object DesktopController {
                 }
                 val vd = VirtualDisplayController()
                 displays[windowId] = vd
-                val (displayId, _) = vd.attach(window.width, window.height, WINDOW_DPI, surface)
-                update(windowId) { it.copy(displayId = displayId, error = null) }
+                val bw = even(window.width)
+                val bh = even(window.height)
+                val (displayId, _) = vd.attach(bw, bh, WINDOW_DPI, surface)
+                update(windowId) { it.copy(displayId = displayId, bufferWidth = bw, bufferHeight = bh, error = null) }
                 val r = vd.launchInWindow(window.app.component)
                 if (!r.isSuccess || r.stdout.contains("Error")) {
                     update(windowId) { it.copy(error = (r.stdout + "\n" + r.stderr).trim()) }
@@ -383,6 +450,30 @@ object DesktopController {
         update(windowId) { it.copy(error = null) }
         scope.launch {
             try {
+                val r = vd.launchInWindow(window.app.component)
+                if (!r.isSuccess || r.stdout.contains("Error")) {
+                    update(windowId) { it.copy(error = (r.stdout + "\n" + r.stderr).trim()) }
+                }
+            } catch (e: Exception) {
+                update(windowId) { it.copy(error = e.message ?: e.toString()) }
+            }
+        }
+    }
+
+    /**
+     * Force-stop an app that was cached at phone DPI, sync its virtual display to the exact
+     * window buffer dimensions and desktop DPI, and relaunch it cleanly.
+     */
+    fun restartInWindow(windowId: Int) {
+        val window = find(windowId) ?: return
+        val vd = displays[windowId] ?: return
+        val bw = even(window.width)
+        val bh = even(window.height)
+        update(windowId) { it.copy(bufferWidth = bw, bufferHeight = bh, error = null) }
+        scope.launch {
+            try {
+                ShizukuManager.runCommand("am force-stop ${window.app.component.packageName}")
+                vd.resize(bw, bh, WINDOW_DPI)
                 val r = vd.launchInWindow(window.app.component)
                 if (!r.isSuccess || r.stdout.contains("Error")) {
                     update(windowId) { it.copy(error = (r.stdout + "\n" + r.stderr).trim()) }
@@ -439,10 +530,67 @@ object DesktopController {
     fun commitResize(windowId: Int) {
         val window = find(windowId) ?: return
         saveBounds(window)
+        val bw = even(window.width)
+        val bh = even(window.height)
+        update(windowId) { it.copy(bufferWidth = bw, bufferHeight = bh) }
         scope.launch {
-            runCatching { displays[windowId]?.resize(window.width, window.height, WINDOW_DPI) }
+            runCatching { displays[windowId]?.resize(bw, bh, WINDOW_DPI) }
                 .onFailure { Log.w(TAG, "Could not resize", it) }
         }
+    }
+
+    fun resyncAllWindowDisplays() {
+        _windows.value.forEach { if (it.displayId != null) commitResize(it.id) }
+    }
+
+    fun onDesktopResized(width: Int, height: Int) {
+        if (width <= 0 || height <= 0) return
+        if (width == desktopWidth && height == desktopHeight) return
+        desktopWidth = width
+        desktopHeight = height
+        val maxH = (height - TASKBAR - TITLE_BAR).coerceAtLeast(MIN_HEIGHT)
+        val changed = mutableListOf<Int>()
+        _windows.update { list ->
+            list.map { w ->
+                val updated = if (w.restoreBounds != null) {
+                    w.copy(x = 0, y = 0, width = even(width), height = even(maxH))
+                } else {
+                    val nw = even(w.width.coerceIn(MIN_WIDTH, width.coerceAtLeast(MIN_WIDTH)))
+                    val nh = even(w.height.coerceIn(MIN_HEIGHT, maxH))
+                    val nx = w.x.coerceIn(0, (width - nw).coerceAtLeast(0))
+                    val ny = w.y.coerceIn(0, (maxH - nh).coerceAtLeast(0))
+                    w.copy(x = nx, y = ny, width = nw, height = nh)
+                }
+                if ((updated.width != w.width || updated.height != w.height) && updated.displayId != null) {
+                    changed += updated.id
+                }
+                updated
+            }
+        }
+        changed.forEach { commitResize(it) }
+    }
+
+    /** Toggle between a 9:16 portrait phone ratio and desktop landscape ratio for portrait-locked apps. */
+    fun togglePhoneAspect(windowId: Int) {
+        val window = find(windowId) ?: return
+        val maxW = desktopWidth.coerceAtLeast(MIN_WIDTH)
+        val maxH = (desktopHeight - TASKBAR - TITLE_BAR).coerceAtLeast(MIN_HEIGHT)
+        val (targetW, targetH) = if (window.width >= window.height) {
+            val h = even((maxH * 0.90f).toInt().coerceIn(MIN_HEIGHT, maxH))
+            val w = even((h * 9 / 16).coerceIn(MIN_WIDTH, maxW))
+            w to h
+        } else {
+            val w = even((desktopWidth * 0.56f).toInt().coerceIn(MIN_WIDTH, maxW))
+            val h = even(((desktopHeight - TASKBAR) * 0.68f).toInt().coerceIn(MIN_HEIGHT, maxH))
+            w to h
+        }
+        val nx = (window.x + (window.width - targetW) / 2).coerceIn(0, (desktopWidth - targetW).coerceAtLeast(0))
+        val ny = window.y.coerceIn(0, (maxH - targetH).coerceAtLeast(0))
+        update(windowId) {
+            it.copy(x = nx, y = ny, width = targetW, height = targetH, restoreBounds = null)
+        }
+        focus(windowId)
+        commitResize(windowId)
     }
 
     fun minimize(windowId: Int) = update(windowId) { it.copy(minimized = true) }
@@ -546,6 +694,7 @@ object DesktopController {
     }
 
     fun closeAll() {
+        mouseAsTouch.reset()
         _windows.value.forEach { close(it.id) }
         quickPanelOpen.value = false
     }

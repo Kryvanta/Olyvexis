@@ -195,9 +195,11 @@ internal fun Desktop() {
     val snapPreview by DesktopController.snapPreview.collectAsState()
     val wallpaper by DesktopController.wallpaper.collectAsState()
     val nightLight by DesktopController.nightLight.collectAsState()
+    val nightLightMode by DesktopController.nightLightMode.collectAsState()
     val brightness by DesktopController.brightness.collectAsState()
     val showWidgets by DesktopController.showWidgets.collectAsState()
     val autoHideTaskbar by DesktopController.autoHideTaskbar.collectAsState()
+    val iconSize by DesktopController.iconSize.collectAsState()
     val recentPkgs by DesktopController.recentPackages.collectAsState()
     val pinsVersion by DesktopController.pinsVersion.collectAsState()
     val toast by DesktopController.toastMessage.collectAsState()
@@ -217,6 +219,16 @@ internal fun Desktop() {
             while (true) {
                 dynamicColors = dynamicWallpaperColors()
                 delay(60_000)
+            }
+        }
+    }
+
+    LaunchedEffect(nightLightMode) {
+        DesktopController.refreshNightLightSchedule()
+        if (nightLightMode == 1) {
+            while (true) {
+                delay(60_000)
+                DesktopController.refreshNightLightSchedule()
             }
         }
     }
@@ -264,8 +276,7 @@ internal fun Desktop() {
             .fillMaxSize()
             .background(Brush.linearGradient(bgColors, start = Offset.Zero, end = Offset(2200f, 1200f)))
             .onSizeChanged {
-                DesktopController.desktopWidth = it.width
-                DesktopController.desktopHeight = it.height
+                DesktopController.onDesktopResized(it.width, it.height)
             }
             .pointerInput(context) {
                 awaitPointerEventScope {
@@ -331,6 +342,7 @@ internal fun Desktop() {
         // Desktop shortcut icons (auto-wrapped columns)
         DesktopShortcuts(
             apps = pinned,
+            iconSizeIndex = iconSize,
             onOpen = { DesktopController.open(it) },
             onContextMenu = { app, gx, gy ->
                 DesktopController.contextMenu.value = DesktopContextMenu(
@@ -748,12 +760,33 @@ private fun AppIcon(app: LaunchableApp, size: Dp, modifier: Modifier = Modifier)
 @Composable
 private fun DesktopShortcuts(
     apps: List<LaunchableApp>,
+    iconSizeIndex: Int,
     onOpen: (LaunchableApp) -> Unit,
     onContextMenu: (LaunchableApp, Int, Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val iconDp = when (iconSizeIndex) {
+        0 -> 38.dp
+        2 -> 56.dp
+        else -> 46.dp
+    }
+    val cellWidth = when (iconSizeIndex) {
+        0 -> 78.dp
+        2 -> 98.dp
+        else -> 86.dp
+    }
+    val cellStep = when (iconSizeIndex) {
+        0 -> 86
+        2 -> 106
+        else -> 94
+    }
+    val rowStep = when (iconSizeIndex) {
+        0 -> 88
+        2 -> 108
+        else -> 96
+    }
     BoxWithConstraints(modifier) {
-        val rows = (maxHeight.value / 96f).toInt().coerceAtLeast(1)
+        val rows = (maxHeight.value / rowStep.toFloat()).toInt().coerceAtLeast(1)
         val columns = remember(apps, rows) { apps.chunked(rows) }
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             columns.forEachIndexed { colIndex, colApps ->
@@ -763,7 +796,7 @@ private fun DesktopShortcuts(
                         val hovered by source.collectIsHoveredAsState()
                         Column(
                             Modifier
-                                .width(86.dp)
+                                .width(cellWidth)
                                 .clip(RoundedCornerShape(12.dp))
                                 .background(if (hovered) Color(0x29FFFFFF) else Color.Transparent)
                                 .border(
@@ -772,14 +805,14 @@ private fun DesktopShortcuts(
                                     RoundedCornerShape(12.dp),
                                 )
                                 .hoverable(source)
-                                .pointerInput(app.component) {
+                                .pointerInput(app.component, iconSizeIndex) {
                                     awaitPointerEventScope {
                                         while (true) {
                                             val e = awaitPointerEvent()
                                             if (e.type == PointerEventType.Press) {
                                                 if (e.buttons.isSecondaryPressed) {
                                                     val p = e.changes.first().position
-                                                    onContextMenu(app, 20 + colIndex * 94 + p.x.toInt(), 20 + rowIndex * 96 + p.y.toInt())
+                                                    onContextMenu(app, 20 + colIndex * cellStep + p.x.toInt(), 20 + rowIndex * rowStep + p.y.toInt())
                                                 } else {
                                                     onOpen(app)
                                                 }
@@ -790,7 +823,7 @@ private fun DesktopShortcuts(
                                 .padding(vertical = 8.dp, horizontal = 4.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
-                            AppIcon(app, 46.dp, Modifier.shadow(6.dp, RoundedCornerShape(11.dp)))
+                            AppIcon(app, iconDp, Modifier.shadow(6.dp, RoundedCornerShape(11.dp)))
                             Spacer(Modifier.height(6.dp))
                             Text(
                                 app.label,
@@ -800,7 +833,11 @@ private fun DesktopShortcuts(
                                 maxLines = 2,
                                 textAlign = TextAlign.Center,
                                 overflow = TextOverflow.Ellipsis,
-                                style = TextStyle(shadow = Shadow(Color.Black, Offset(0f, 1.5f), 4f)),
+                                style = TextStyle(shadow = Shadow(Color(0xE6000000), Offset(0f, 1.5f), 6f)),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(Color(0x52000000))
+                                    .padding(horizontal = 5.dp, vertical = 1.dp),
                             )
                         }
                     }
@@ -1644,6 +1681,12 @@ private fun WindowFrame(window: AppWindow) {
                         modifier = Modifier.size(11.dp),
                     )
                 }
+                WindowControl(stringResource(R.string.desk_win_aspect), { DesktopController.togglePhoneAspect(window.id) }) {
+                    drawAspectGlyph(it, portrait = window.width < window.height)
+                }
+                WindowControl(stringResource(R.string.desk_win_refit), { DesktopController.restartInWindow(window.id) }) {
+                    drawRefreshGlyph(it)
+                }
                 WindowControl(stringResource(R.string.desk_win_minimize), { DesktopController.minimize(window.id) }) {
                     drawMinimizeGlyph(it)
                 }
@@ -1791,6 +1834,7 @@ private fun ResizeHandle(window: AppWindow, modifier: Modifier, onDrag: (Offset)
             detectDragGestures(
                 onDragStart = { DesktopController.focus(window.id) },
                 onDragEnd = { DesktopController.commitResize(window.id) },
+                onDragCancel = { DesktopController.commitResize(window.id) },
             ) { change, drag ->
                 change.consume()
                 onDrag(drag)
@@ -1814,6 +1858,32 @@ private fun DrawScope.drawMinimizeGlyph(color: Color) {
 
 private fun DrawScope.drawMaximizeGlyph(color: Color) {
     drawRect(color, style = Stroke(1.4.dp.toPx()))
+}
+
+private fun DrawScope.drawAspectGlyph(color: Color, portrait: Boolean) {
+    val stroke = Stroke(1.3.dp.toPx())
+    if (portrait) {
+        val h = size.height * 0.72f
+        val top = (size.height - h) / 2f
+        drawRoundRect(color, Offset(0f, top), Size(size.width, h), CornerRadius(1.5.dp.toPx()), style = stroke)
+    } else {
+        val w = size.width * 0.60f
+        val left = (size.width - w) / 2f
+        drawRoundRect(color, Offset(left, 0f), Size(w, size.height), CornerRadius(1.5.dp.toPx()), style = stroke)
+    }
+}
+
+private fun DrawScope.drawRefreshGlyph(color: Color) {
+    val w = 1.4.dp.toPx()
+    drawArc(
+        color = color,
+        startAngle = -35f,
+        sweepAngle = 290f,
+        useCenter = false,
+        style = Stroke(w, cap = StrokeCap.Round),
+    )
+    drawLine(color, Offset(size.width * 0.68f, size.height * 0.08f), Offset(size.width * 0.96f, size.height * 0.34f), w, StrokeCap.Round)
+    drawLine(color, Offset(size.width * 0.96f, size.height * 0.34f), Offset(size.width * 0.66f, size.height * 0.42f), w, StrokeCap.Round)
 }
 
 private fun DrawScope.drawRestoreGlyph(color: Color) {

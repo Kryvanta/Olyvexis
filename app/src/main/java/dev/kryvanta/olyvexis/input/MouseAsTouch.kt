@@ -29,6 +29,10 @@ internal class MouseAsTouch(
 
     private enum class Finger { None, Drag, LongPress, Wheel }
 
+    fun reset() {
+        liftNow()
+    }
+
     /** [width]/[height]: size of the target display, to keep a wheel drag inside it. */
     fun onMouse(displayId: Int, event: MotionEvent, width: Int, height: Int) {
         when (event.actionMasked) {

@@ -23,10 +23,11 @@ class OlyvexisApp : Application() {
         dev.kryvanta.olyvexis.desktop.WidgetStore.load(this)
         dev.kryvanta.olyvexis.desktop.ScreenCapture.init(this)
         ShizukuManager.init(this)
-        // Restore global display settings if a previous cable session exited abnormally.
+        // Restore global display settings if a previous session exited abnormally.
         CoroutineScope(Dispatchers.Main).launch {
             ShizukuManager.state.first { it == ShizukuState.Ready }
             CableSession.recoverLeftoverSettings(this@OlyvexisApp)
+            dev.kryvanta.olyvexis.stream.StreamSession.recoverLeftoverSettings(this@OlyvexisApp)
         }
     }
 }

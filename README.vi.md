@@ -4,18 +4,31 @@ Olyvexis tạo desktop với các cửa sổ có thể di chuyển trên màn h�
 
 [English](README.md)
 
+| Chế độ desktop | Trackpad trên điện thoại |
+| --- | --- |
+| ![Olyvexis desktop với cửa sổ và widget](docs/screenshots/desktop.jpg) | ![Màn hình điều khiển trackpad của Olyvexis](docs/screenshots/phone-trackpad.jpg) |
+
 ## Yêu cầu và tương thích
 
 - Cần Android 11+ và [Shizuku](https://shizuku.rikka.app/).
-- Xuất hình qua cáp cần cổng USB-C hỗ trợ DisplayPort Alt Mode và cáp hoặc bộ chuyển phù hợp. Nên dùng USB 3.0 trở lên, nhưng hỗ trợ dữ liệu USB 3.0 không đảm bảo xuất hình. Nếu thiếu DisplayPort Alt Mode, máy có thể không xuất hình qua cáp. Hãy tắt chế độ desktop của hãng trước khi kết nối.
-- Chế độ trình duyệt qua Wi-Fi cần trình duyệt cùng mạng. Không cần USB-C DisplayPort Alt Mode hoặc USB 3.0.
-- Một số máy Xiaomi và máy chạy HyperOS có thể thiếu tính năng. Kết quả phụ thuộc vào mẫu máy, phiên bản Android, HyperOS và hạn chế của hãng. Hãy kiểm tra trước khi mua phụ kiện hoặc nối cáp.
+- **Xuất hình qua cáp**: cần cổng USB-C hỗ trợ DisplayPort Alt Mode và cáp hoặc bộ chuyển phù hợp. Hỗ trợ dữ liệu USB 3.0 không đảm bảo xuất hình. Hãy tắt chế độ desktop của hãng (Samsung DeX, Honor PC mode) trước khi cắm cáp.
+- **Trình duyệt qua Wi-Fi (chế độ Laptop)**: chỉ cần trình duyệt cùng mạng Wi-Fi; không cần DisplayPort Alt Mode hay USB 3.0.
+- **Lưu ý theo máy**: một số máy Xiaomi và máy chạy HyperOS có thể hạn chế màn hình ảo hoặc quyền nền. Kết quả phụ thuộc vào mẫu máy, phiên bản Android và firmware của hãng.
 
-## Kết nối
+## Thiết lập lần đầu
 
-1. Bật Shizuku và cấp quyền cho Olyvexis.
-2. Cắm màn hình ngoài tương thích, hoặc bấm **Laptop** để dùng trình duyệt.
-3. Với chế độ trình duyệt, mở địa chỉ đang hiển thị. Không cần mã ghép nối.
+### 1. Bật Shizuku (không root, không cần máy tính)
+
+1. Cài [Shizuku](https://shizuku.rikka.app/) và bật Tùy chọn nhà phát triển (`Cài đặt > Giới thiệu về điện thoại`, chạm 7 lần vào Số hiệu bản dựng).
+2. Kết nối Wi-Fi, bật **Gỡ lỗi không dây** trong Tùy chọn nhà phát triển, rồi mở Shizuku.
+3. Chọn **Ghép nối** trong Shizuku, chọn **Ghép nối thiết bị bằng mã ghép nối** trong Gỡ lỗi không dây và nhập mã 6 số vào thông báo của Shizuku.
+4. Bấm **Bắt đầu** trong Shizuku, sau đó mở Olyvexis và cấp quyền. Lưu ý: sau mỗi lần khởi động lại máy, cần mở Shizuku và bấm **Bắt đầu** lại.
+
+### 2. Kết nối màn hình hoặc trình duyệt
+
+1. Cắm màn hình ngoài tương thích qua USB-C/HDMI, hoặc bấm **Laptop** để dùng trình duyệt.
+2. Với chế độ trình duyệt, mở địa chỉ `https://` đang hiển thị trên cùng Wi-Fi (không cần mã ghép nối).
+3. Lần đầu truy cập qua HTTPS, trình duyệt sẽ hiện cảnh báo chứng chỉ tự ký: chọn **Nâng cao** rồi tiếp tục để vào desktop. Chỉ dùng HTTP dự phòng cho trình duyệt TV trên mạng đáng tin cậy.
 
 Bất kỳ ai truy cập được địa chỉ trong LAN cũng có thể xem và điều khiển desktop khi đang phát. Hãy dừng phát khi dùng xong. Chế độ HTTP dự phòng cho trình duyệt TV không mã hóa hình ảnh desktop hoặc thao tác điều khiển; chỉ dùng trên mạng đáng tin cậy.
 

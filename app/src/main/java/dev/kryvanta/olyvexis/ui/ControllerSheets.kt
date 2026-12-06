@@ -1,8 +1,9 @@
 package dev.kryvanta.olyvexis.ui
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -16,12 +17,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -35,6 +32,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,12 +40,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -56,15 +51,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.kryvanta.olyvexis.BuildConfig
 import dev.kryvanta.olyvexis.R
-import dev.kryvanta.olyvexis.desktop.AppRepository
 import dev.kryvanta.olyvexis.desktop.DesktopController
 import dev.kryvanta.olyvexis.desktop.desktopShortcutRows
-import dev.kryvanta.olyvexis.desktop.foldAccents
-import dev.kryvanta.olyvexis.desktop.LaunchableApp
-import dev.kryvanta.olyvexis.desktop.rememberAppIcon
 import dev.kryvanta.olyvexis.input.InputSettings
 import dev.kryvanta.olyvexis.onboarding.ShizukuStepContent
 import dev.kryvanta.olyvexis.shizuku.ShizukuState
+import dev.kryvanta.olyvexis.stream.StreamQuality
+import dev.kryvanta.olyvexis.stream.StreamSession
 import dev.kryvanta.olyvexis.stream.StreamState
 import dev.kryvanta.olyvexis.update.UpdateChecker
 
@@ -118,84 +111,13 @@ private fun SettingRow(icon: ImageVector, title: String, onClick: (() -> Unit)? 
     }
 }
 
-// ---------------------------------------------------------------- Apps
-
-@Composable
-fun AppsSheet(desktopRunning: Boolean, onOpen: (LaunchableApp) -> Unit, onDismiss: () -> Unit) {
-    val context = LocalContext.current
-    val apps = remember { AppRepository(context).launchableApps() }
-    var query by remember { mutableStateOf("") }
-    val shown = remember(apps, query) {
-        val q = foldAccents(query.trim())
-        if (q.isEmpty()) apps else apps.filter { foldAccents(it.label).contains(q) }
-    }
-    val gridHeight = (LocalConfiguration.current.screenHeightDp.dp * 0.48f).coerceAtMost(420.dp)
-    PhoneSheet(stringResource(R.string.sheet_apps_title), onDismiss) {
-        if (!desktopRunning) {
-            Text(stringResource(R.string.sheet_apps_empty_hint), color = Phone.secondary, fontSize = 14.sp)
-            Spacer(Modifier.height(12.dp))
-        }
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(DeskRadius.Control))
-                .background(RowColor)
-                .padding(horizontal = 12.dp, vertical = 11.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(DeskIcons.Search, contentDescription = null, tint = Phone.secondary, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(8.dp))
-            Box(Modifier.weight(1f)) {
-                if (query.isEmpty()) Text(stringResource(R.string.sheet_apps_search), color = Phone.secondary, fontSize = 15.sp)
-                BasicTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    singleLine = true,
-                    textStyle = TextStyle(color = Phone.text, fontSize = 15.sp),
-                    cursorBrush = SolidColor(Phone.accent),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        }
-        Spacer(Modifier.height(12.dp))
-        LazyVerticalGrid(columns = GridCells.Adaptive(78.dp), modifier = Modifier.fillMaxWidth().height(gridHeight)) {
-            items(shown, key = { it.component.flattenToString() }) { app ->
-                Column(
-                    Modifier
-                        .padding(4.dp)
-                        .clip(RoundedCornerShape(DeskRadius.Control))
-                        .clickable(enabled = desktopRunning) { onOpen(app) }
-                        .padding(vertical = 8.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    SheetAppIcon(app)
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        app.label,
-                        color = if (desktopRunning) Phone.text else Phone.secondary,
-                        fontSize = 11.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 3.dp),
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SheetAppIcon(app: LaunchableApp) {
-    val bmp = rememberAppIcon(app)
-    if (bmp != null) Image(bmp, contentDescription = null, modifier = Modifier.size(48.dp))
-    else Box(Modifier.size(48.dp).clip(RoundedCornerShape(DeskRadius.Control)).background(RowColor))
-}
-
 // ---------------------------------------------------------------- Laptop (Wi-Fi)
 
 @Composable
 fun LaptopSheet(state: StreamState, onStart: () -> Unit, onStop: () -> Unit, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val quality by StreamSession.quality.collectAsState()
+    LaunchedEffect(Unit) { StreamSession.initPrefs(context) }
     PhoneSheet(stringResource(R.string.sheet_laptop_title), onDismiss) {
         when (state) {
             StreamState.Idle, is StreamState.Failed -> {
@@ -204,27 +126,94 @@ fun LaptopSheet(state: StreamState, onStart: () -> Unit, onStop: () -> Unit, onD
                     color = Phone.secondary,
                     fontSize = 14.sp,
                 )
+                Spacer(Modifier.height(10.dp))
+                Text(stringResource(R.string.stream_quality_label), color = Phone.secondary, fontSize = 12.sp)
+                Spacer(Modifier.height(6.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(
+                        StreamQuality.Auto to R.string.stream_quality_auto,
+                        StreamQuality.Balanced to R.string.stream_quality_balanced,
+                        StreamQuality.Smooth to R.string.stream_quality_smooth,
+                    ).forEach { (q, labelRes) ->
+                        val active = quality == q
+                        Box(
+                            Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(DeskRadius.Control))
+                                .background(if (active) Phone.accent else RowColor)
+                                .clickable { StreamSession.setQuality(context, q) }
+                                .padding(vertical = 8.dp, horizontal = 4.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                stringResource(labelRes),
+                                color = if (active) Color.White else Phone.secondary,
+                                fontSize = 12.sp,
+                                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
                 Text(stringResource(R.string.sheet_laptop_open_access_warning), color = Phone.orange, fontSize = 12.sp)
                 if (state is StreamState.Failed) {
                     Spacer(Modifier.height(10.dp))
                     Text(state.message, color = Phone.red, fontSize = 13.sp)
                 }
-                Spacer(Modifier.height(20.dp))
+                Spacer(Modifier.height(18.dp))
                 PrimaryButton(stringResource(R.string.sheet_laptop_start), onClick = onStart)
             }
             StreamState.Starting -> {
                 Text(stringResource(R.string.sheet_laptop_starting), color = Phone.secondary, fontSize = 14.sp)
             }
             is StreamState.Running -> {
+                var copiedUrl by remember(state.urls) { mutableStateOf<String?>(null) }
                 Text(stringResource(R.string.sheet_laptop_open_url), color = Phone.secondary, fontSize = 14.sp)
                 Spacer(Modifier.height(10.dp))
                 if (state.urls.isEmpty()) {
                     Text(stringResource(R.string.sheet_laptop_no_ip), color = Phone.orange, fontSize = 14.sp)
                 }
-                state.urls.forEach {
-                    Text(it, color = Phone.text, fontSize = 18.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Medium)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    state.urls.forEach { url ->
+                        val isCopied = copiedUrl == url
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(DeskRadius.Control))
+                                .background(RowColor)
+                                .clickable {
+                                    val clipboard = context.getSystemService(ClipboardManager::class.java)
+                                    clipboard?.setPrimaryClip(ClipData.newPlainText("Olyvexis URL", url))
+                                    copiedUrl = url
+                                }
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                url,
+                                color = Phone.text,
+                                fontSize = 15.sp,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                stringResource(if (isCopied) R.string.sheet_laptop_copied else R.string.sheet_laptop_copy),
+                                color = if (isCopied) Phone.green else Phone.accent,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
                 }
-                Spacer(Modifier.height(18.dp))
+                if (state.urls.any { it.startsWith("https://") }) {
+                    Spacer(Modifier.height(10.dp))
+                    Text(stringResource(R.string.sheet_laptop_cert_hint), color = Phone.secondary, fontSize = 12.sp)
+                }
+                Spacer(Modifier.height(14.dp))
                 Row(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(DeskRadius.Control)).background(RowColor).padding(16.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -234,9 +223,18 @@ fun LaptopSheet(state: StreamState, onStart: () -> Unit, onStop: () -> Unit, onD
                         else stringResource(R.string.status_viewers_count, state.clients),
                         color = if (state.clients == 0) Phone.secondary else Phone.green,
                         fontSize = 13.sp,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        "${state.width}x${state.height} · ${state.frameRate} fps",
+                        color = Phone.secondary,
+                        fontSize = 12.sp,
+                        fontFamily = FontFamily.Monospace,
                     )
                 }
+                Spacer(Modifier.height(8.dp))
                 Text(stringResource(R.string.sheet_laptop_open_access_warning), color = Phone.orange, fontSize = 12.sp)
+                Spacer(Modifier.height(4.dp))
                 Text(stringResource(R.string.sheet_laptop_http_warning), color = Phone.orange, fontSize = 12.sp)
                 Spacer(Modifier.height(20.dp))
                 PrimaryButton(stringResource(R.string.sheet_laptop_stop), color = DeskColors.SurfaceInteractive, onClick = onStop)
@@ -252,6 +250,7 @@ fun SettingsSheet(
     shizuku: ShizukuState,
     onShizuku: () -> Unit,
     onGuide: () -> Unit,
+    onKeys: () -> Unit,
     onMouseCheck: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -296,6 +295,9 @@ fun SettingsSheet(
                 )
             }
             SettingRow(DeskIcons.Mouse, stringResource(R.string.mouse_check_title), onClick = onMouseCheck) {
+                Icon(DeskIcons.ChevronRight, contentDescription = null, tint = Phone.secondary, modifier = Modifier.size(18.dp))
+            }
+            SettingRow(DeskIcons.Keys, stringResource(R.string.sheet_keys_title), onClick = onKeys) {
                 Icon(DeskIcons.ChevronRight, contentDescription = null, tint = Phone.secondary, modifier = Modifier.size(18.dp))
             }
             SettingRow(DeskIcons.Help, stringResource(R.string.setting_guide), onClick = onGuide) {

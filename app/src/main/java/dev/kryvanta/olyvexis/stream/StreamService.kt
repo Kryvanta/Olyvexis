@@ -120,6 +120,12 @@ class StreamService : Service() {
         stopSelf()
     }
 
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        StreamSession.stopAsync()
+        stopCleanly()
+        super.onTaskRemoved(rootIntent)
+    }
+
     override fun onDestroy() {
         networkCallback?.let { runCatching { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(it) } }
         networkCallback = null

@@ -5,8 +5,6 @@ import androidx.compose.runtime.setValue
 import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
-import android.content.Intent
-import android.provider.Settings as AndroidSettings
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -43,7 +41,6 @@ import dev.kryvanta.olyvexis.stream.StreamService
 import dev.kryvanta.olyvexis.stream.StreamSession
 import dev.kryvanta.olyvexis.stream.StreamState
 import dev.kryvanta.olyvexis.ui.OlyvexisTheme
-import dev.kryvanta.olyvexis.ui.AppsSheet
 import dev.kryvanta.olyvexis.ui.ControllerBanner
 import dev.kryvanta.olyvexis.ui.ControllerScreen
 import dev.kryvanta.olyvexis.ui.ControllerStatus
@@ -95,7 +92,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class Sheet { None, Apps, Laptop, Settings, Shizuku, Keys, MouseCheck }
+private enum class Sheet { None, Laptop, Settings, Shizuku, Keys, MouseCheck }
 
 @Composable
 private fun Phone() {
@@ -179,20 +176,8 @@ private fun Phone() {
         }
     }
 
-    // The same row as iDesk: Apps, Typing, Sound, Laptop, Settings, Keys (plus Display for the cable).
-    // Voice is left out on purpose. Mouse mode is left out: it is an iOS AssistiveTouch workaround; Android takes a mouse directly.
+    // Essential phone controls only (Display, Typing, Laptop, Settings); Apps/Sound/Shortcuts live on desktop or inside Settings.
     val buttons = buildList {
-        add(
-            PadButton(DeskIcons.AppsGrid, stringResource(R.string.btn_apps)) {
-                // With a desktop, Apps opens on the desktop (as in iDesk); without one, as a sheet here.
-                if (desktopRunning) {
-                    DesktopController.closeOverlays()
-                    DesktopController.drawerOpen.value = true
-                } else {
-                    sheet = Sheet.Apps
-                }
-            },
-        )
         if (external != null) {
             add(
                 PadButton(DeskIcons.Monitor, stringResource(R.string.btn_display), enabled = shizuku == ShizukuState.Ready, active = cableRunning != null) {
@@ -203,16 +188,10 @@ private fun Phone() {
             )
         }
         add(PadButton(DeskIcons.Keyboard, stringResource(R.string.btn_typing), enabled = desktopRunning, active = liveTyping) { liveTyping = !liveTyping })
-        add(
-            PadButton(DeskIcons.Speaker, stringResource(R.string.btn_sound)) {
-                runCatching { context.startActivity(Intent(AndroidSettings.Panel.ACTION_VOLUME)) }
-            },
-        )
         if (cableRunning == null) {
             add(PadButton(DeskIcons.Wifi, stringResource(R.string.btn_laptop), enabled = shizuku == ShizukuState.Ready, active = streamRunning != null) { sheet = Sheet.Laptop })
         }
         add(PadButton(DeskIcons.Settings, stringResource(R.string.btn_settings)) { sheet = Sheet.Settings })
-        add(PadButton(DeskIcons.Keys, stringResource(R.string.btn_keys)) { sheet = Sheet.Keys })
     }
 
     ControllerScreen(
@@ -236,14 +215,6 @@ private fun Phone() {
 
     when (sheet) {
         Sheet.None -> Unit
-        Sheet.Apps -> AppsSheet(
-            desktopRunning = desktopRunning,
-            onOpen = {
-                DesktopController.open(it)
-                sheet = Sheet.None
-            },
-            onDismiss = { sheet = Sheet.None },
-        )
         Sheet.Laptop -> LaptopSheet(
             state = stream,
             onStart = startStream,
@@ -257,6 +228,7 @@ private fun Phone() {
                 sheet = Sheet.None
                 welcome = true
             },
+            onKeys = { sheet = Sheet.Keys },
             onMouseCheck = { sheet = Sheet.MouseCheck },
             onDismiss = { sheet = Sheet.None },
         )

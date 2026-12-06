@@ -366,26 +366,28 @@ private fun TrackpadArea(
 ) {
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
-    BoxWithConstraints(
-        modifier
-            .background(if (landscape) Phone.padLandscape else Phone.pad)
-            .pointerInput(Unit) { trackpadGestures(scope, haptics, onInput) },
+    Column(
+        modifier.background(if (landscape) Phone.padLandscape else Phone.pad),
     ) {
-        // Like Trilith's compact pad: drop the hints when they would collide with the button row
-        // (Flex mode, cover screen with the keyboard open).
-        val roomForHint = maxHeight >= if (inputReady) 320.dp else 200.dp
-        if (!landscape && roomForHint) {
-            TrackpadHint(inputReady, Modifier.align(Alignment.Center))
-        }
         Row(
             Modifier
-                .align(Alignment.TopCenter)
                 .fillMaxWidth()
                 .horizontalScroll(rememberScrollState())
                 .padding(top = 6.dp),
             horizontalArrangement = Arrangement.Center,
         ) {
             buttons.forEach { RoundButton(it, landscape) }
+        }
+        BoxWithConstraints(
+            Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .pointerInput(Unit) { trackpadGestures(scope, haptics, onInput) },
+        ) {
+            val roomForHint = maxHeight >= if (inputReady) 220.dp else 140.dp
+            if (!landscape && roomForHint) {
+                TrackpadHint(inputReady, Modifier.align(Alignment.Center))
+            }
         }
     }
 }
@@ -551,7 +553,7 @@ private suspend fun PointerInputScope.trackpadGestures(
     var momentumJob: Job? = null
 
     awaitEachGesture {
-        val down = awaitFirstDown(requireUnconsumed = false)
+        val down = awaitFirstDown(requireUnconsumed = true)
         momentumJob?.cancel()
         momentumJob = null
 

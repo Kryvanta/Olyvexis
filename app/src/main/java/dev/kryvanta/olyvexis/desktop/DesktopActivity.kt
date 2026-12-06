@@ -22,6 +22,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.Lifecycle
 import kotlinx.coroutines.launch
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
@@ -30,10 +31,18 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.viewinterop.AndroidView
 import java.lang.ref.WeakReference
 
@@ -178,14 +187,25 @@ class DesktopActivity : ComponentActivity() {
             systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         }
         setContent {
-            // Scale UI for ultra-wide/high-res external displays (>1920dp, e.g. Honor HDMI 2560x1600 @ 160dpi)
-            // to match Full HD desktop proportions; otherwise keep the display's native density.
-            val base = LocalDensity.current
-            val widthPx = resources.displayMetrics.widthPixels
-            val scale = maxOf(base.density, widthPx / 1920f)
-            CompositionLocalProvider(LocalDensity provides Density(scale, base.fontScale)) {
-                MaterialTheme(colorScheme = darkColorScheme()) {
-                    Desktop()
+            val userScale by DesktopController.displayScale.collectAsState()
+            var surfaceSize by remember {
+                mutableStateOf(IntSize(resources.displayMetrics.widthPixels, resources.displayMetrics.heightPixels))
+            }
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .onSizeChanged { if (it.width > 0 && it.height > 0) surfaceSize = it },
+            ) {
+                val autoScale = minOf(surfaceSize.width / 1920f, surfaceSize.height / 1080f).coerceIn(0.85f, 2.25f)
+                val scale = (autoScale * userScale).coerceIn(0.75f, 2.5f)
+                LaunchedEffect(scale) {
+                    DesktopController.density = scale
+                    DesktopController.resyncAllWindowDisplays()
+                }
+                CompositionLocalProvider(LocalDensity provides Density(scale, fontScale = 1f)) {
+                    MaterialTheme(colorScheme = darkColorScheme()) {
+                        Desktop()
+                    }
                 }
             }
         }
@@ -258,6 +278,25 @@ class DesktopActivity : ComponentActivity() {
     }
 }
 
+private fun applyAspectTransform(view: TextureView, bufW: Int, bufH: Int) {
+    if (view.width <= 0 || view.height <= 0 || bufW <= 0 || bufH <= 0) return
+    val viewAspect = view.width.toFloat() / view.height.toFloat()
+    val bufAspect = bufW.toFloat() / bufH.toFloat()
+    if (kotlin.math.abs(viewAspect - bufAspect) < 0.01f) {
+        view.setTransform(Matrix())
+        return
+    }
+    val (sx, sy) = if (bufAspect > viewAspect) {
+        1f to viewAspect / bufAspect
+    } else {
+        bufAspect / viewAspect to 1f
+    }
+    val matrix = Matrix().apply {
+        setScale(sx, sy, view.width / 2f, view.height / 2f)
+    }
+    view.setTransform(matrix)
+}
+
 /**
  * TextureView (instead of SurfaceView, which mis-orders overlapping surfaces) rendering the
  * window's virtual display and forwarding touch/mouse input into it.
@@ -274,11 +313,16 @@ internal fun AppSurface(window: AppWindow) {
 
                     override fun onSurfaceTextureAvailable(texture: SurfaceTexture, width: Int, height: Int) {
                         val current = DesktopController.windows.value.firstOrNull { it.id == window.id } ?: window
-                        texture.setDefaultBufferSize(current.width, current.height)
+                        texture.setDefaultBufferSize(current.bufferWidth, current.bufferHeight)
+                        applyAspectTransform(this@apply, current.bufferWidth, current.bufferHeight)
                         surface = Surface(texture).also { DesktopController.attachSurface(window.id, it) }
                     }
 
-                    override fun onSurfaceTextureSizeChanged(texture: SurfaceTexture, width: Int, height: Int) = Unit
+                    override fun onSurfaceTextureSizeChanged(texture: SurfaceTexture, width: Int, height: Int) {
+                        val current = DesktopController.windows.value.firstOrNull { it.id == window.id } ?: window
+                        texture.setDefaultBufferSize(current.bufferWidth, current.bufferHeight)
+                        applyAspectTransform(this@apply, current.bufferWidth, current.bufferHeight)
+                    }
 
                     override fun onSurfaceTextureDestroyed(texture: SurfaceTexture): Boolean {
                         DesktopController.detachSurface(window.id)
@@ -296,7 +340,7 @@ internal fun AppSurface(window: AppWindow) {
                     val current = DesktopController.windows.value.firstOrNull { it.id == window.id }
                     val copy = MotionEvent.obtain(ev)
                     if (current != null && width > 0 && height > 0) {
-                        copy.transform(Matrix().apply { setScale(current.width.toFloat() / width, current.height.toFloat() / height) })
+                        copy.transform(Matrix().apply { setScale(current.bufferWidth.toFloat() / width, current.bufferHeight.toFloat() / height) })
                     }
                     DesktopController.forwardMotion(window.id, copy)
                     copy.recycle()
@@ -309,7 +353,8 @@ internal fun AppSurface(window: AppWindow) {
         },
         update = { view ->
             // Update buffer size to match the resized virtual display.
-            view.surfaceTexture?.setDefaultBufferSize(window.width, window.height)
+            view.surfaceTexture?.setDefaultBufferSize(window.bufferWidth, window.bufferHeight)
+            applyAspectTransform(view, window.bufferWidth, window.bufferHeight)
         },
     )
 }

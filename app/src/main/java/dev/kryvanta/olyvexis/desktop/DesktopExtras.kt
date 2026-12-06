@@ -9,6 +9,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -22,6 +23,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -45,6 +47,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -78,11 +81,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.kryvanta.olyvexis.BuildConfig
 import dev.kryvanta.olyvexis.R
 import dev.kryvanta.olyvexis.input.InputSettings
+import dev.kryvanta.olyvexis.stream.StreamQuality
+import dev.kryvanta.olyvexis.stream.StreamSession
 import dev.kryvanta.olyvexis.ui.DeskIcons
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -92,6 +98,7 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import kotlin.math.roundToInt
 
 internal fun foldAccents(text: String): String =
     Normalizer.normalize(text.lowercase(), Normalizer.Form.NFD)
@@ -156,43 +163,51 @@ private fun FocusTimerWidget() {
         }
         if (remaining == 0) running = false
     }
-    Row(
+    Column(
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
             .background(Color(0xC71C1C1E))
             .border(1.dp, Color(0x24FFFFFF), RoundedCornerShape(16.dp))
             .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Column(Modifier.weight(1f)) {
-            Text(stringResource(R.string.desk_widget_focus), color = Color(0x99EBEBF5), fontSize = 11.sp)
+        Text(
+            stringResource(R.string.desk_widget_focus),
+            color = Color(0x99EBEBF5),
+            fontSize = 11.sp,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 "%02d:%02d".format(remaining / 60, remaining % 60),
                 color = Color.White,
                 fontSize = 26.sp,
                 fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                if (running) "❚❚" else stringResource(R.string.desk_widget_start),
+                color = Color(0xFF409CFF),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable { if (remaining == 0) remaining = 25 * 60; running = !running }
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+            )
+            Text(
+                stringResource(R.string.desk_widget_reset),
+                color = Color(0xFF8E8E93),
+                fontSize = 12.sp,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable { running = false; remaining = 25 * 60 }
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
             )
         }
-        Text(
-            if (running) "❚❚" else stringResource(R.string.desk_widget_start),
-            color = Color(0xFF409CFF),
-            fontSize = 12.sp,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier
-                .clip(RoundedCornerShape(8.dp))
-                .clickable { if (remaining == 0) remaining = 25 * 60; running = !running }
-                .padding(8.dp),
-        )
-        Text(
-            stringResource(R.string.desk_widget_reset),
-            color = Color(0xFF8E8E93),
-            fontSize = 12.sp,
-            modifier = Modifier
-                .clip(RoundedCornerShape(8.dp))
-                .clickable { running = false; remaining = 25 * 60 }
-                .padding(8.dp),
-        )
     }
 }
 
@@ -642,12 +657,21 @@ internal fun ShortcutsOverlay(onDismiss: () -> Unit) {
 
 // ---------------------------------------------------------------- Desktop Settings
 
-private enum class SettingsPane(val labelRes: Int, val icon: ImageVector) {
-    Display(R.string.desk_settings_display, DeskIcons.Monitor),
-    Wallpaper(R.string.desk_settings_wallpaper, DeskIcons.Wallpaper),
-    Desktop(R.string.desk_settings_desktop, DeskIcons.AppsGrid),
-    Trackpad(R.string.desk_settings_input, DeskIcons.Touchpad),
-    System(R.string.desk_settings_system, DeskIcons.Settings),
+private enum class SettingsPane(
+    val labelRes: Int,
+    val descRes: Int,
+    val icon: ImageVector,
+    val badgeColor: Color,
+    val group1: Boolean,
+    val darkBadge: Boolean = false,
+) {
+    General(R.string.desk_settings_general, R.string.desk_settings_desc_general, DeskIcons.Settings, Color(0xFF7D7D82), true),
+    Displays(R.string.desk_settings_displays, R.string.desk_settings_desc_displays, DeskIcons.Monitor, Color(0xFF0A84FF), true),
+    DesktopDock(R.string.desk_settings_desktop_dock, R.string.desk_settings_desc_desktop, DeskIcons.AppsGrid, Color(0xFF2C2C2E), true, darkBadge = true),
+    Wallpaper(R.string.desk_settings_wallpaper_tab, R.string.desk_settings_desc_wallpaper, DeskIcons.Wallpaper, Color(0xFF30B0C7), true),
+    Multitasking(R.string.desk_settings_multitasking, R.string.desk_settings_desc_multitasking, DeskIcons.Recents, Color(0xFFAF52DE), false),
+    Lock(R.string.desk_settings_privacy_lock, R.string.desk_settings_desc_lock, DeskIcons.Keys, Color(0xFF5E5CE6), false),
+    Input(R.string.desk_settings_trackpad_mouse, R.string.desk_settings_desc_input, DeskIcons.Touchpad, Color(0xFF30D158), false),
 }
 
 @Composable
@@ -657,154 +681,432 @@ internal fun DesktopSettingsOverlay(
     onOpenAndroidSettings: () -> Unit,
 ) {
     val context = LocalContext.current
+    LaunchedEffect(Unit) { StreamSession.initPrefs(context) }
+
     val wallpaper by DesktopController.wallpaper.collectAsState()
-    val nightLight by DesktopController.nightLight.collectAsState()
+    val nightLightMode by DesktopController.nightLightMode.collectAsState()
     val brightness by DesktopController.brightness.collectAsState()
     val showWidgets by DesktopController.showWidgets.collectAsState()
     val autoHide by DesktopController.autoHideTaskbar.collectAsState()
+    val iconSize by DesktopController.iconSize.collectAsState()
+    val doNotDisturb by DesktopController.doNotDisturb.collectAsState()
+    val lockIdleMinutes by DesktopController.lockIdleMinutes.collectAsState()
+    val displayScale by DesktopController.displayScale.collectAsState()
+    val streamQuality by StreamSession.quality.collectAsState()
 
     val pointerSpeed by InputSettings.pointerSpeed.collectAsState()
     val scrollSpeed by InputSettings.scrollSpeed.collectAsState()
     val naturalScroll by InputSettings.naturalScrolling.collectAsState()
     val pointerAccel by InputSettings.pointerAcceleration.collectAsState()
 
-    var selectedPane by remember { mutableStateOf(SettingsPane.Display) }
+    var selectedPane by remember { mutableStateOf(SettingsPane.General) }
+    var history by remember { mutableStateOf(listOf(SettingsPane.General)) }
+    var historyIndex by remember { mutableIntStateOf(0) }
+    var searchQuery by remember { mutableStateOf("") }
 
-    val accent = Color(0xFF0A84FF)
-    val windowBg = Color(0xF5161618)
-    val sidebarBg = Color(0xFF1C1C1F)
-    val dividerColor = Color(0xFF2A2A2E)
-    val cardBg = Color(0xFF232326)
+    fun openPane(next: SettingsPane) {
+        if (next == selectedPane) return
+        val trimmed = history.take(historyIndex + 1) + next
+        history = trimmed
+        historyIndex = trimmed.lastIndex
+        selectedPane = next
+    }
 
-    Box(
-        Modifier
-            .fillMaxSize()
-            .background(Color(0x66000000))
-            .pointerInput(Unit) { detectTapGestures { onDismiss() } },
-        contentAlignment = Alignment.Center,
-    ) {
+    fun stepHistory(delta: Int) {
+        val nextIdx = historyIndex + delta
+        if (nextIdx !in history.indices) return
+        historyIndex = nextIdx
+        selectedPane = history[nextIdx]
+    }
+
+    val sidebarBg = Color(0xFF252527)
+    val contentBg = Color(0xFF1E1E20)
+    val cardBg = Color(0xFF262629)
+    val cardBorder = Color(0x12FFFFFF)
+    val dividerColor = Color(0x14FFFFFF)
+    val activeBlue = Color(0xFF0063E1)
+    val accentBlue = Color(0xFF0A84FF)
+
+    val query = foldAccents(searchQuery.trim())
+    val visiblePanes = SettingsPane.entries.filter { pane ->
+        query.isEmpty() || foldAccents(context.getString(pane.labelRes)).contains(query)
+    }
+
+    val density = LocalDensity.current
+    val winWpx = with(density) { 820.dp.roundToPx() }
+    val winHpx = with(density) { 560.dp.roundToPx() }
+    var offsetX by remember { mutableFloatStateOf(((DesktopController.desktopWidth - winWpx) / 2f).coerceAtLeast(0f)) }
+    var offsetY by remember { mutableFloatStateOf(((DesktopController.desktopHeight - DesktopController.TASKBAR - winHpx) / 2f).coerceAtLeast(0f)) }
+
+    fun dragWindow(dx: Float, dy: Float) {
+        val maxX = (DesktopController.desktopWidth - 120f).coerceAtLeast(0f)
+        val maxY = (DesktopController.desktopHeight - DesktopController.TASKBAR - 48f).coerceAtLeast(0f)
+        offsetX = (offsetX + dx).coerceIn(-winWpx + 120f, maxX)
+        offsetY = (offsetY + dy).coerceIn(0f, maxY)
+    }
+
+    Box(Modifier.fillMaxSize()) {
         Row(
             Modifier
-                .width(660.dp)
-                .height(460.dp)
-                .shadow(28.dp, RoundedCornerShape(20.dp))
-                .clip(RoundedCornerShape(20.dp))
-                .background(windowBg)
-                .border(1.dp, Color(0x24FFFFFF), RoundedCornerShape(20.dp))
+                .offset { IntOffset(offsetX.roundToInt(), offsetY.roundToInt()) }
+                .width(820.dp)
+                .height(560.dp)
+                .shadow(28.dp, RoundedCornerShape(12.dp))
+                .clip(RoundedCornerShape(12.dp))
+                .background(contentBg)
+                .border(1.dp, Color(0x28FFFFFF), RoundedCornerShape(12.dp))
                 .pointerInput(Unit) { detectTapGestures { } },
         ) {
             // Left sidebar
             Column(
                 Modifier
-                    .width(196.dp)
+                    .width(220.dp)
                     .fillMaxHeight()
                     .background(sidebarBg)
-                    .padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(3.dp),
+                    .padding(horizontal = 10.dp, vertical = 12.dp),
             ) {
-                Text(
-                    stringResource(R.string.desk_settings_title),
-                    color = Color.White,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
-                )
-                SettingsPane.entries.forEach { pane ->
-                    val active = selectedPane == pane
-                    val hoverSource = remember { MutableInteractionSource() }
-                    val hovered by hoverSource.collectIsHoveredAsState()
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(
-                                when {
-                                    active -> accent
-                                    hovered -> Color(0xFF2A2A2E)
-                                    else -> Color.Transparent
-                                },
-                            )
-                            .hoverable(hoverSource)
-                            .clickable { selectedPane = pane }
-                            .padding(horizontal = 10.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Icon(
-                            pane.icon,
-                            contentDescription = null,
-                            tint = if (active) Color.White else Color(0xFFAEAEB2),
-                            modifier = Modifier.size(16.dp),
+                // Search field
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(30.dp)
+                        .clip(RoundedCornerShape(7.dp))
+                        .background(Color(0xFF333336))
+                        .border(1.dp, Color(0x14FFFFFF), RoundedCornerShape(7.dp))
+                        .padding(horizontal = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                ) {
+                    Icon(DeskIcons.Search, contentDescription = null, tint = Color(0xFF9A9AA0), modifier = Modifier.size(13.dp))
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                        if (searchQuery.isEmpty()) {
+                            Text(stringResource(R.string.desk_settings_search), color = Color(0xFF8E8E93), fontSize = 12.5.sp)
+                        }
+                        BasicTextField(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            singleLine = true,
+                            textStyle = TextStyle(color = Color.White, fontSize = 12.5.sp),
+                            cursorBrush = SolidColor(accentBlue),
+                            modifier = Modifier.fillMaxWidth().desktopTextInput(),
                         )
+                    }
+                }
+
+                Spacer(Modifier.height(12.dp))
+
+                // App identity header (also acts as window drag handle on the left rail)
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .pointerInput(Unit) {
+                            detectDragGestures { change, drag ->
+                                change.consume()
+                                dragWindow(drag.x, drag.y)
+                            }
+                        }
+                        .padding(horizontal = 6.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Box(
+                        Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(Brush.verticalGradient(listOf(Color(0xFF3A3A3F), Color(0xFF141416))))
+                            .border(1.dp, Color(0x24FFFFFF), CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(DeskIcons.Monitor, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text("Olyvexis", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                         Text(
-                            stringResource(pane.labelRes),
-                            color = if (active) Color.White else Color(0xFFE5E5EA),
-                            fontSize = 13.sp,
-                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                            "${stringResource(R.string.desk_settings_desktop_mode)} · ${BuildConfig.VERSION_NAME}",
+                            color = Color(0xFF9A9AA0),
+                            fontSize = 11.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
+
+                Spacer(Modifier.height(8.dp))
+
+                Column(
+                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    var addedDivider = false
+                    visiblePanes.forEach { pane ->
+                        if (!addedDivider && !pane.group1) {
+                            addedDivider = true
+                            if (visiblePanes.any { it.group1 }) {
+                                Box(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 8.dp, vertical = 6.dp)
+                                        .height(1.dp)
+                                        .background(dividerColor),
+                                )
+                            }
+                        }
+                        val active = selectedPane == pane
+                        val hoverSource = remember { MutableInteractionSource() }
+                        val hovered by hoverSource.collectIsHoveredAsState()
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .height(31.dp)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(
+                                    when {
+                                        active -> activeBlue
+                                        hovered -> Color(0x10FFFFFF)
+                                        else -> Color.Transparent
+                                    },
+                                )
+                                .hoverable(hoverSource)
+                                .clickable { openPane(pane) }
+                                .padding(horizontal = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(9.dp),
+                        ) {
+                            SettingsIconBadge(
+                                icon = pane.icon,
+                                color = pane.badgeColor,
+                                darkBorder = pane.darkBadge,
+                                sizeDp = 20,
+                                iconDp = 12,
+                                radiusDp = 5,
+                            )
+                            Text(
+                                stringResource(pane.labelRes),
+                                color = if (active) Color.White else Color(0xFFE5E5EA),
+                                fontSize = 13.sp,
+                                fontWeight = if (active) FontWeight.Medium else FontWeight.Normal,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
             }
 
-            // Vertical divider
             Box(Modifier.width(1.dp).fillMaxHeight().background(dividerColor))
 
-            // Right content pane
+            // Right detail pane
             Column(
                 Modifier
                     .weight(1f)
                     .fillMaxHeight()
-                    .padding(22.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+                    .background(contentBg),
             ) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        stringResource(selectedPane.labelRes),
-                        color = Color.White,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.weight(1f),
-                    )
+                // Top navigation bar (< / > history, drag handle, and close button)
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(42.dp)
+                        .pointerInput(Unit) {
+                            detectDragGestures { change, drag ->
+                                change.consume()
+                                dragWindow(drag.x, drag.y)
+                            }
+                        }
+                        .padding(horizontal = 18.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    HistoryNavButton(icon = DeskIcons.ArrowBack, enabled = historyIndex > 0) { stepHistory(-1) }
+                    Spacer(Modifier.width(4.dp))
+                    HistoryNavButton(icon = DeskIcons.ChevronRight, enabled = historyIndex < history.lastIndex) { stepHistory(1) }
+                    Spacer(Modifier.weight(1f))
+                    val closeHover = remember { MutableInteractionSource() }
+                    val isCloseHovered by closeHover.collectIsHoveredAsState()
                     Box(
                         Modifier
-                            .size(28.dp)
-                            .clip(CircleShape)
-                            .background(Color(0x1EFFFFFF))
+                            .size(30.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(if (isCloseHovered) Color(0x28FFFFFF) else Color.Transparent)
+                            .hoverable(closeHover)
                             .clickable { onDismiss() },
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(DeskIcons.Close, contentDescription = null, tint = Color(0xFFCBD5E1), modifier = Modifier.size(14.dp))
+                        Icon(DeskIcons.Close, contentDescription = null, tint = Color(0xFFD0D0D6), modifier = Modifier.size(13.dp))
                     }
                 }
 
                 Column(
                     Modifier
                         .fillMaxSize()
-                        .verticalScroll(rememberScrollState()),
+                        .verticalScroll(rememberScrollState())
+                        .padding(start = 24.dp, end = 24.dp, top = 4.dp, bottom = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
+                    // Hero Summary Card
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(cardBg)
+                            .border(1.dp, cardBorder, RoundedCornerShape(10.dp))
+                            .padding(horizontal = 24.dp, vertical = 20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        SettingsIconBadge(
+                            icon = selectedPane.icon,
+                            color = selectedPane.badgeColor,
+                            darkBorder = selectedPane.darkBadge,
+                            sizeDp = 52,
+                            iconDp = 28,
+                            radiusDp = 12,
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            stringResource(selectedPane.labelRes),
+                            color = Color.White,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Spacer(Modifier.height(5.dp))
+                        Text(
+                            stringResource(selectedPane.descRes),
+                            color = Color(0xFF9A9AA0),
+                            fontSize = 12.5.sp,
+                            textAlign = TextAlign.Center,
+                            lineHeight = 17.sp,
+                        )
+                    }
+
                     when (selectedPane) {
-                        SettingsPane.Display -> {
-                            Column(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(cardBg)
-                                    .padding(14.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
-                                SettingsSliderRow(
-                                    label = stringResource(R.string.desk_settings_brightness),
-                                    value = brightness,
-                                    range = 0.35f..1f,
-                                    valueText = "${(brightness * 100).toInt()}%",
-                                    accent = accent,
-                                    onChange = { DesktopController.setBrightness(it) },
+                        SettingsPane.General -> {
+                            SettingsCard(cardBg, cardBorder) {
+                                SettingsActionRow(
+                                    icon = DeskIcons.Settings,
+                                    badgeColor = Color(0xFF7D7D82),
+                                    title = stringResource(R.string.desk_settings_android),
+                                    subtitle = stringResource(R.string.desk_settings_android_desc),
+                                    actionLabel = stringResource(R.string.desk_settings_open),
+                                    accent = accentBlue,
+                                    onClick = {
+                                        onDismiss()
+                                        onOpenAndroidSettings()
+                                    },
                                 )
-                                SettingsToggleRow(stringResource(R.string.desk_quick_night), nightLight, accent) {
-                                    DesktopController.toggleNightLight()
+                            }
+                            SettingsCard(cardBg, cardBorder) {
+                                Column(Modifier.padding(vertical = 10.dp)) {
+                                    Text(stringResource(R.string.stream_quality_label), color = Color.White, fontSize = 13.sp)
+                                    Spacer(Modifier.height(8.dp))
+                                    SettingsSegmentedRow(
+                                        options = listOf(
+                                            StreamQuality.Auto to stringResource(R.string.stream_quality_auto),
+                                            StreamQuality.Balanced to stringResource(R.string.stream_quality_balanced),
+                                            StreamQuality.Smooth to stringResource(R.string.stream_quality_smooth),
+                                        ),
+                                        selected = streamQuality,
+                                        accent = accentBlue,
+                                        onSelect = { StreamSession.setQuality(context, it) },
+                                    )
+                                }
+                            }
+                            SettingsCard(cardBg, cardBorder) {
+                                Row(
+                                    Modifier.fillMaxWidth().padding(vertical = 11.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    SettingsIconBadge(DeskIcons.Info, Color(0xFF636366), false, 22, 13, 6)
+                                    Text(stringResource(R.string.desk_settings_about), color = Color.White, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                                    Text("Olyvexis ${BuildConfig.VERSION_NAME} · Kryvanta", color = Color(0xFF9A9AA0), fontSize = 12.sp)
+                                }
+                            }
+                        }
+
+                        SettingsPane.Displays -> {
+                            SettingsCard(cardBg, cardBorder) {
+                                Column(Modifier.padding(vertical = 10.dp)) {
+                                    Text(stringResource(R.string.desk_display_scale), color = Color.White, fontSize = 13.sp)
+                                    Spacer(Modifier.height(8.dp))
+                                    SettingsSegmentedRow(
+                                        options = listOf(
+                                            0.85f to "85%",
+                                            1.0f to "100%",
+                                            1.25f to "125%",
+                                            1.5f to "150%",
+                                        ),
+                                        selected = displayScale,
+                                        accent = accentBlue,
+                                        onSelect = { DesktopController.setDisplayScale(it) },
+                                    )
+                                }
+                                SettingsDivider()
+                                Column(Modifier.padding(vertical = 8.dp)) {
+                                    SettingsSliderRow(
+                                        label = stringResource(R.string.desk_settings_brightness),
+                                        value = brightness,
+                                        range = 0.35f..1f,
+                                        valueText = "${(brightness * 100).toInt()}%",
+                                        accent = accentBlue,
+                                        onChange = { DesktopController.setBrightness(it) },
+                                    )
+                                }
+                                SettingsDivider()
+                                Column(Modifier.padding(vertical = 10.dp)) {
+                                    Text(stringResource(R.string.desk_quick_night), color = Color.White, fontSize = 13.sp)
+                                    Spacer(Modifier.height(8.dp))
+                                    SettingsSegmentedRow(
+                                        options = listOf(
+                                            0 to stringResource(R.string.desk_night_off),
+                                            1 to stringResource(R.string.desk_night_schedule),
+                                            2 to stringResource(R.string.desk_night_always),
+                                        ),
+                                        selected = nightLightMode,
+                                        accent = accentBlue,
+                                        onSelect = { DesktopController.setNightLightMode(it) },
+                                    )
+                                }
+                            }
+                        }
+
+                        SettingsPane.DesktopDock -> {
+                            SettingsCard(cardBg, cardBorder) {
+                                Column(Modifier.padding(vertical = 10.dp)) {
+                                    Text(stringResource(R.string.desk_icon_size), color = Color.White, fontSize = 13.sp)
+                                    Spacer(Modifier.height(8.dp))
+                                    SettingsSegmentedRow(
+                                        options = listOf(
+                                            0 to stringResource(R.string.desk_size_small),
+                                            1 to stringResource(R.string.desk_size_medium),
+                                            2 to stringResource(R.string.desk_size_large),
+                                        ),
+                                        selected = iconSize,
+                                        accent = accentBlue,
+                                        onSelect = { DesktopController.setIconSize(it) },
+                                    )
+                                }
+                                SettingsDivider()
+                                Box(Modifier.padding(vertical = 4.dp)) {
+                                    SettingsToggleRow(stringResource(R.string.desk_quick_autohide), autoHide) {
+                                        DesktopController.toggleAutoHideTaskbar()
+                                    }
+                                }
+                                SettingsDivider()
+                                Box(Modifier.padding(vertical = 4.dp)) {
+                                    SettingsToggleRow(stringResource(R.string.desk_dnd), doNotDisturb) {
+                                        DesktopController.toggleDoNotDisturb()
+                                    }
+                                }
+                            }
+                            SettingsCard(cardBg, cardBorder) {
+                                Column(Modifier.padding(vertical = 6.dp)) {
+                                    SettingsToggleRow(stringResource(R.string.desk_quick_widgets), showWidgets) {
+                                        DesktopController.toggleWidgets()
+                                    }
+                                    if (showWidgets) {
+                                        Spacer(Modifier.height(6.dp))
+                                        WidgetToggles(accentBlue)
+                                        Spacer(Modifier.height(4.dp))
+                                    }
                                 }
                             }
                         }
@@ -814,199 +1116,205 @@ internal fun DesktopSettingsOverlay(
                                 add(DesktopController.DEFAULT_WALLPAPER to listOf(Color(0xFF1E3A8A), Color(0xFF4C1D95), Color(0xFF0E7490)))
                                 wallpapers.forEachIndexed { idx, colors -> add(idx to colors) }
                             }
-                            Column(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(cardBg)
-                                    .padding(14.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
+                            SettingsCard(cardBg, cardBorder) {
                                 val photoWall by DesktopController.photoWallpaper.collectAsState()
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Text(
-                                        stringResource(R.string.wallpaper_choose_photo),
-                                        color = Color.White,
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .background(if (wallpaper == DesktopController.WALLPAPER_PHOTO) accent else Color(0x22FFFFFF))
-                                            .clickable { DesktopController.wallpaperPicker?.invoke() }
-                                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                                    )
-                                    if (photoWall != null && wallpaper != DesktopController.WALLPAPER_PHOTO) {
+                                Column(Modifier.padding(vertical = 12.dp)) {
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                                         Text(
-                                            stringResource(R.string.wallpaper_use_photo),
+                                            stringResource(R.string.desk_settings_wallpaper),
                                             color = Color.White,
                                             fontSize = 13.sp,
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(8.dp))
-                                                .background(Color(0x22FFFFFF))
-                                                .clickable { DesktopController.setWallpaper(DesktopController.WALLPAPER_PHOTO) }
-                                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                                            fontWeight = FontWeight.Medium,
+                                            modifier = Modifier.weight(1f),
                                         )
+                                        Text(
+                                            stringResource(R.string.wallpaper_choose_photo),
+                                            color = Color.White,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(6.dp))
+                                                .background(if (wallpaper == DesktopController.WALLPAPER_PHOTO) accentBlue else Color(0x1EFFFFFF))
+                                                .clickable { DesktopController.wallpaperPicker?.invoke() }
+                                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                                        )
+                                        if (photoWall != null && wallpaper != DesktopController.WALLPAPER_PHOTO) {
+                                            Text(
+                                                stringResource(R.string.wallpaper_use_photo),
+                                                color = Color.White,
+                                                fontSize = 12.sp,
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(6.dp))
+                                                    .background(Color(0x1EFFFFFF))
+                                                    .clickable { DesktopController.setWallpaper(DesktopController.WALLPAPER_PHOTO) }
+                                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                                            )
+                                        }
                                     }
-                                }
-                                tiles.chunked(3).forEach { rowTiles ->
-                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                        rowTiles.forEach { (idx, colors) ->
-                                            val active = wallpaper == idx
-                                            Box(
-                                                Modifier
-                                                    .weight(1f)
-                                                    .height(64.dp)
-                                                    .clip(RoundedCornerShape(10.dp))
-                                                    .background(Brush.linearGradient(colors))
-                                                    .border(
-                                                        width = 2.dp,
-                                                        color = if (active) accent else Color(0x33FFFFFF),
-                                                        shape = RoundedCornerShape(10.dp),
-                                                    )
-                                                    .clickable { DesktopController.setWallpaper(idx) }
-                                                    .padding(8.dp),
-                                                contentAlignment = Alignment.BottomStart,
-                                            ) {
-                                                if (idx < 0) {
-                                                    Text(
-                                                        stringResource(R.string.desk_settings_wallpaper_dynamic),
-                                                        color = Color.White,
-                                                        fontSize = 11.sp,
-                                                        fontWeight = FontWeight.SemiBold,
-                                                    )
+                                    Spacer(Modifier.height(10.dp))
+                                    tiles.chunked(3).forEach { rowTiles ->
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            rowTiles.forEach { (idx, colors) ->
+                                                val active = wallpaper == idx
+                                                Box(
+                                                    Modifier
+                                                        .weight(1f)
+                                                        .height(58.dp)
+                                                        .clip(RoundedCornerShape(7.dp))
+                                                        .background(Brush.linearGradient(colors))
+                                                        .border(
+                                                            width = if (active) 2.dp else 1.dp,
+                                                            color = if (active) accentBlue else Color(0x28FFFFFF),
+                                                            shape = RoundedCornerShape(7.dp),
+                                                        )
+                                                        .clickable { DesktopController.setWallpaper(idx) }
+                                                        .padding(7.dp),
+                                                    contentAlignment = Alignment.BottomStart,
+                                                ) {
+                                                    if (idx < 0) {
+                                                        Text(
+                                                            stringResource(R.string.desk_settings_wallpaper_dynamic),
+                                                            color = Color.White,
+                                                            fontSize = 11.sp,
+                                                            fontWeight = FontWeight.SemiBold,
+                                                        )
+                                                    }
                                                 }
                                             }
+                                            repeat(3 - rowTiles.size) { Spacer(Modifier.weight(1f)) }
                                         }
-                                        repeat(3 - rowTiles.size) {
-                                            Spacer(Modifier.weight(1f))
-                                        }
+                                        Spacer(Modifier.height(8.dp))
                                     }
                                 }
                             }
                         }
 
-                        SettingsPane.Desktop -> {
-                            Column(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(cardBg)
-                                    .padding(14.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
-                                SettingsToggleRow(stringResource(R.string.desk_quick_widgets), showWidgets, accent) {
-                                    DesktopController.toggleWidgets()
-                                }
-                                SettingsToggleRow(stringResource(R.string.desk_quick_autohide), autoHide, accent) {
-                                    DesktopController.toggleAutoHideTaskbar()
-                                }
-                                if (showWidgets) WidgetToggles(accent)
-                            }
-                        }
-
-                        SettingsPane.Trackpad -> {
-                            Column(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(cardBg)
-                                    .padding(14.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
-                                SettingsSliderRow(
-                                    label = stringResource(R.string.setting_pointer),
-                                    value = pointerSpeed,
-                                    range = 0.6f..4f,
-                                    valueText = "%.1fx".format(Locale.US, pointerSpeed),
-                                    accent = accent,
-                                    onChange = { InputSettings.setPointerSpeed(context, it) },
-                                )
-                                SettingsSliderRow(
-                                    label = stringResource(R.string.setting_scroll),
-                                    value = scrollSpeed,
-                                    range = 0.5f..4f,
-                                    valueText = "%.1fx".format(Locale.US, scrollSpeed),
-                                    accent = accent,
-                                    onChange = { InputSettings.setScrollSpeed(context, it) },
-                                )
-                                SettingsToggleRow(stringResource(R.string.setting_natural_scroll), naturalScroll, accent) {
-                                    InputSettings.setNaturalScrolling(context, it)
-                                }
-                                SettingsToggleRow(stringResource(R.string.setting_pointer_accel), pointerAccel, accent) {
-                                    InputSettings.setPointerAcceleration(context, it)
-                                }
-                            }
-                        }
-
-                        SettingsPane.System -> {
-                            Row(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(cardBg)
-                                    .clickable {
+                        SettingsPane.Multitasking -> {
+                            SettingsCard(cardBg, cardBorder) {
+                                SettingsActionRow(
+                                    icon = DeskIcons.Minimize,
+                                    badgeColor = Color(0xFFAF52DE),
+                                    title = stringResource(R.string.desk_menu_minimize_all),
+                                    subtitle = "",
+                                    actionLabel = "",
+                                    accent = accentBlue,
+                                    onClick = {
                                         onDismiss()
-                                        onOpenAndroidSettings()
-                                    }
-                                    .padding(14.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                Icon(DeskIcons.Settings, contentDescription = null, tint = accent, modifier = Modifier.size(20.dp))
-                                Column(Modifier.weight(1f)) {
-                                    Text(stringResource(R.string.desk_settings_android), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                                    Text(stringResource(R.string.desk_settings_android_desc), color = Color(0xFF94A3B8), fontSize = 11.sp)
-                                }
-                                Text(
-                                    stringResource(R.string.desk_settings_open),
-                                    color = accent,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold,
+                                        DesktopController.minimizeAll()
+                                    },
+                                )
+                                SettingsDivider()
+                                SettingsActionRow(
+                                    icon = DeskIcons.Close,
+                                    badgeColor = Color(0xFFFF453A),
+                                    title = stringResource(R.string.desk_menu_close_all),
+                                    subtitle = "",
+                                    actionLabel = "",
+                                    accent = accentBlue,
+                                    onClick = {
+                                        onDismiss()
+                                        DesktopController.closeAll()
+                                    },
+                                )
+                                SettingsDivider()
+                                SettingsActionRow(
+                                    icon = DeskIcons.Keys,
+                                    badgeColor = Color(0xFFFF9F0A),
+                                    title = stringResource(R.string.desk_menu_shortcuts),
+                                    subtitle = "",
+                                    actionLabel = "",
+                                    accent = accentBlue,
+                                    onClick = {
+                                        onDismiss()
+                                        DesktopController.shortcutsOpen.value = true
+                                    },
                                 )
                             }
+                        }
 
-                            Column(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(cardBg)
-                                    .padding(horizontal = 14.dp, vertical = 4.dp),
-                            ) {
-                                Row(
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .clickable {
-                                            onDismiss()
-                                            DesktopController.lockDesktop()
-                                        }
-                                        .padding(vertical = 12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text(stringResource(R.string.desk_lock_action), color = Color(0xFFE2E8F0), fontSize = 13.sp, modifier = Modifier.weight(1f))
-                                    Icon(DeskIcons.ChevronRight, contentDescription = null, tint = Color(0xFF8E8E93), modifier = Modifier.size(16.dp))
+                        SettingsPane.Lock -> {
+                            SettingsCard(cardBg, cardBorder) {
+                                SettingsActionRow(
+                                    icon = DeskIcons.Keys,
+                                    badgeColor = Color(0xFF5E5CE6),
+                                    title = stringResource(R.string.desk_lock_action),
+                                    subtitle = "",
+                                    actionLabel = "",
+                                    accent = accentBlue,
+                                    onClick = {
+                                        onDismiss()
+                                        DesktopController.lockDesktop()
+                                    },
+                                )
+                                SettingsDivider()
+                                Column(Modifier.padding(vertical = 10.dp)) {
+                                    Text(stringResource(R.string.desk_autolock_label), color = Color.White, fontSize = 13.sp)
+                                    Spacer(Modifier.height(8.dp))
+                                    SettingsSegmentedRow(
+                                        options = listOf(
+                                            0 to stringResource(R.string.desk_autolock_never),
+                                            5 to stringResource(R.string.desk_autolock_min, 5),
+                                            10 to stringResource(R.string.desk_autolock_min, 10),
+                                            15 to stringResource(R.string.desk_autolock_min, 15),
+                                            30 to stringResource(R.string.desk_autolock_min, 30),
+                                        ),
+                                        selected = lockIdleMinutes,
+                                        accent = accentBlue,
+                                        onSelect = { DesktopController.setLockIdleMinutes(it) },
+                                    )
                                 }
-                                Box(Modifier.fillMaxWidth().height(1.dp).background(dividerColor))
-                                Row(
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .clickable {
-                                            onDismiss()
-                                            DesktopController.shortcutsOpen.value = true
-                                        }
-                                        .padding(vertical = 12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text(stringResource(R.string.desk_menu_shortcuts), color = Color(0xFFE2E8F0), fontSize = 13.sp, modifier = Modifier.weight(1f))
-                                    Icon(DeskIcons.ChevronRight, contentDescription = null, tint = Color(0xFF8E8E93), modifier = Modifier.size(16.dp))
+                                SettingsDivider()
+                                SettingsActionRow(
+                                    icon = DeskIcons.Copy,
+                                    badgeColor = Color(0xFF30B0C7),
+                                    title = stringResource(R.string.desk_clipboard_title),
+                                    subtitle = "",
+                                    actionLabel = "",
+                                    accent = accentBlue,
+                                    onClick = {
+                                        onDismiss()
+                                        DesktopController.clipboardOpen.value = true
+                                    },
+                                )
+                            }
+                        }
+
+                        SettingsPane.Input -> {
+                            SettingsCard(cardBg, cardBorder) {
+                                Column(Modifier.padding(vertical = 8.dp)) {
+                                    SettingsSliderRow(
+                                        label = stringResource(R.string.setting_pointer),
+                                        value = pointerSpeed,
+                                        range = 0.6f..4f,
+                                        valueText = "%.1fx".format(Locale.US, pointerSpeed),
+                                        accent = accentBlue,
+                                        onChange = { InputSettings.setPointerSpeed(context, it) },
+                                    )
+                                }
+                                SettingsDivider()
+                                Column(Modifier.padding(vertical = 8.dp)) {
+                                    SettingsSliderRow(
+                                        label = stringResource(R.string.setting_scroll),
+                                        value = scrollSpeed,
+                                        range = 0.5f..4f,
+                                        valueText = "%.1fx".format(Locale.US, scrollSpeed),
+                                        accent = accentBlue,
+                                        onChange = { InputSettings.setScrollSpeed(context, it) },
+                                    )
+                                }
+                                SettingsDivider()
+                                Box(Modifier.padding(vertical = 4.dp)) {
+                                    SettingsToggleRow(stringResource(R.string.setting_natural_scroll), naturalScroll) {
+                                        InputSettings.setNaturalScrolling(context, it)
+                                    }
+                                }
+                                SettingsDivider()
+                                Box(Modifier.padding(vertical = 4.dp)) {
+                                    SettingsToggleRow(stringResource(R.string.setting_pointer_accel), pointerAccel) {
+                                        InputSettings.setPointerAcceleration(context, it)
+                                    }
                                 }
                             }
-
-                            Text(
-                                "Olyvexis ${BuildConfig.VERSION_NAME}",
-                                color = Color(0xFF8E8E93),
-                                fontSize = 12.sp,
-                                modifier = Modifier.padding(horizontal = 4.dp),
-                            )
                         }
                     }
                 }
@@ -1016,16 +1324,153 @@ internal fun DesktopSettingsOverlay(
 }
 
 @Composable
-private fun SettingsToggleRow(label: String, checked: Boolean, accent: Color, onToggle: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, color = Color(0xFFE5E5EA), fontSize = 13.sp, modifier = Modifier.weight(1f))
+private fun SettingsIconBadge(
+    icon: ImageVector,
+    color: Color,
+    darkBorder: Boolean,
+    sizeDp: Int,
+    iconDp: Int,
+    radiusDp: Int,
+) {
+    val shape = RoundedCornerShape(radiusDp.dp)
+    Box(
+        Modifier
+            .size(sizeDp.dp)
+            .clip(shape)
+            .background(color)
+            .then(
+                if (darkBorder) Modifier.border(1.dp, Color(0x28FFFFFF), shape)
+                else Modifier,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(iconDp.dp))
+    }
+}
+
+@Composable
+private fun HistoryNavButton(icon: ImageVector, enabled: Boolean, onClick: () -> Unit) {
+    val hoverSource = remember { MutableInteractionSource() }
+    val hovered by hoverSource.collectIsHoveredAsState()
+    Box(
+        Modifier
+            .size(26.dp)
+            .clip(RoundedCornerShape(6.dp))
+            .background(if (enabled && hovered) Color(0x14FFFFFF) else Color.Transparent)
+            .hoverable(hoverSource)
+            .clickable(enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            icon,
+            contentDescription = null,
+            tint = Color.White.copy(alpha = if (enabled) 0.8f else 0.28f),
+            modifier = Modifier.size(14.dp),
+        )
+    }
+}
+
+@Composable
+private fun SettingsCard(cardBg: Color, cardBorder: Color, content: @Composable () -> Unit) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(cardBg)
+            .border(1.dp, cardBorder, RoundedCornerShape(10.dp))
+            .padding(horizontal = 14.dp),
+    ) {
+        content()
+    }
+}
+
+@Composable
+private fun SettingsDivider() {
+    Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0x10FFFFFF)))
+}
+
+@Composable
+private fun SettingsActionRow(
+    icon: ImageVector,
+    badgeColor: Color,
+    title: String,
+    subtitle: String,
+    actionLabel: String,
+    accent: Color,
+    onClick: () -> Unit,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        SettingsIconBadge(icon, badgeColor, false, 22, 13, 6)
+        Column(Modifier.weight(1f)) {
+            Text(title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+            if (subtitle.isNotEmpty()) {
+                Text(subtitle, color = Color(0xFF9A9AA0), fontSize = 11.5.sp)
+            }
+        }
+        if (actionLabel.isNotEmpty()) {
+            Text(actionLabel, color = accent, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+        }
+        Icon(DeskIcons.ChevronRight, contentDescription = null, tint = Color(0x5CEBEBF5), modifier = Modifier.size(14.dp))
+    }
+}
+
+@Composable
+private fun <T> SettingsSegmentedRow(
+    options: List<Pair<T, String>>,
+    selected: T,
+    accent: Color,
+    onSelect: (T) -> Unit,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(7.dp))
+            .background(Color(0x12FFFFFF))
+            .padding(2.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        options.forEach { (value, label) ->
+            val on = value == selected
+            Box(
+                Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(5.dp))
+                    .background(if (on) accent else Color.Transparent)
+                    .clickable { onSelect(value) }
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    label,
+                    color = if (on) Color.White else Color(0xCCFFFFFF),
+                    fontSize = 12.sp,
+                    fontWeight = if (on) FontWeight.Medium else FontWeight.Normal,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsToggleRow(label: String, checked: Boolean, onToggle: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, color = Color(0xFFF5F5F7), fontSize = 13.sp, modifier = Modifier.weight(1f))
         Switch(
             checked = checked,
             onCheckedChange = onToggle,
             colors = SwitchDefaults.colors(
                 checkedThumbColor = Color.White,
-                checkedTrackColor = accent,
-                uncheckedThumbColor = Color(0xFF8E8E93),
+                checkedTrackColor = Color(0xFF30D158),
+                uncheckedThumbColor = Color(0xFFE5E5EA),
                 uncheckedTrackColor = Color(0x28FFFFFF),
             ),
         )
@@ -1043,8 +1488,8 @@ private fun SettingsSliderRow(
 ) {
     Column {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(label, color = Color(0xFFE5E5EA), fontSize = 13.sp, modifier = Modifier.weight(1f))
-            Text(valueText, color = Color(0xFF8E8E93), fontSize = 12.sp)
+            Text(label, color = Color(0xFFF5F5F7), fontSize = 13.sp, modifier = Modifier.weight(1f))
+            Text(valueText, color = Color(0xFF9A9AA0), fontSize = 12.sp)
         }
         Slider(
             value = value,

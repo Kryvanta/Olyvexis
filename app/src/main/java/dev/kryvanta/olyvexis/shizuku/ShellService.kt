@@ -239,6 +239,9 @@ class ShellService(context: Context) : IShellService.Stub() {
 
     override fun launchAppInWindow(component: String, displayId: Int): ShellResult {
         val pkg = component.substringBefore('/')
+        // Best-effort compat overrides so apps reflow natively to window dimensions rather than size-compat scaling.
+        runShell("am compat enable FORCE_RESIZE_APP $pkg", 2_000)
+        runShell("am compat enable OVERRIDE_ANY_ORIENTATION $pkg", 2_000)
         // If the app is already running on the phone, `am start --display` just brings up its old
         // task on the phone (e.g. Chrome), so move any existing task to this display first.
         moveTasksToDisplay(pkg, displayId)

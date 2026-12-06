@@ -5,10 +5,14 @@ import android.content.Context
 import android.util.Log
 import dev.kryvanta.olyvexis.desktop.DesktopActivity
 import dev.kryvanta.olyvexis.desktop.DesktopController
+import dev.kryvanta.olyvexis.display.CableSession
+import dev.kryvanta.olyvexis.display.CableState
 import dev.kryvanta.olyvexis.display.DeviceCapabilities
 import dev.kryvanta.olyvexis.display.VirtualDisplayController
 import dev.kryvanta.olyvexis.input.ActiveInput
 import dev.kryvanta.olyvexis.input.BrowserInput
+import dev.kryvanta.olyvexis.shizuku.ShellCommands
+import dev.kryvanta.olyvexis.shizuku.ShizukuManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -19,6 +23,18 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+
+enum class StreamQuality(val key: String, val maxWidth: Int, val maxHeight: Int, val bitRate: Int) {
+    Auto("auto", 1920, 1080, 12_000_000),
+    Balanced("balanced", 1280, 720, 8_000_000),
+    Smooth("smooth", 1280, 720, 4_000_000),
+    ;
+
+    companion object {
+        fun fromKey(key: String?): StreamQuality =
+            entries.firstOrNull { it.key == key } ?: Auto
+    }
+}
 
 sealed interface StreamState {
     data object Idle : StreamState
@@ -60,6 +76,26 @@ object StreamSession {
     private val _state = MutableStateFlow<StreamState>(StreamState.Idle)
     val state: StateFlow<StreamState> = _state.asStateFlow()
 
+    private const val PREFS_NAME = "olyvexis_stream"
+    private const val KEY_QUALITY = "quality"
+    private val _quality = MutableStateFlow(StreamQuality.Auto)
+    val quality: StateFlow<StreamQuality> = _quality.asStateFlow()
+    private var prefsLoaded = false
+
+    fun initPrefs(context: Context) {
+        if (prefsLoaded) return
+        prefsLoaded = true
+        val p = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        _quality.value = StreamQuality.fromKey(p.getString(KEY_QUALITY, StreamQuality.Auto.key))
+    }
+
+    fun setQuality(context: Context, value: StreamQuality) {
+        initPrefs(context)
+        _quality.value = value
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit().putString(KEY_QUALITY, value.key).apply()
+    }
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val mutex = Mutex()
     private var encoder: VideoEncoder? = null
@@ -67,17 +103,56 @@ object StreamSession {
     private var display: VirtualDisplayController? = null
     private var capabilities: DeviceCapabilities? = null
     private var input: BrowserInput? = null
+    private var appContext: Context? = null
+
+    private const val STREAM_SETTINGS_PREFS = "stream_settings"
+
+    private suspend fun enableResizableActivities(context: Context) {
+        val cableSaved = context.getSharedPreferences("cable", Context.MODE_PRIVATE).getBoolean("saved", false)
+        if (!cableSaved) {
+            val prefs = context.getSharedPreferences(STREAM_SETTINGS_PREFS, Context.MODE_PRIVATE)
+            if (!prefs.getBoolean("saved", false)) {
+                val old = runCatching { ShizukuManager.runCommand("settings get global force_resizable_activities").stdout }.getOrNull()
+                prefs.edit().putString("resizable", old ?: "null").putBoolean("saved", true).apply()
+            }
+        }
+        runCatching { ShizukuManager.runCommand(ShellCommands.FORCE_RESIZABLE_ON) }
+    }
+
+    private suspend fun restoreResizableActivities(context: Context?) {
+        val ctx = context ?: return
+        val prefs = ctx.getSharedPreferences(STREAM_SETTINGS_PREFS, Context.MODE_PRIVATE)
+        if (!prefs.getBoolean("saved", false)) return
+        if (CableSession.state.value !is CableState.Idle) return
+        val old = prefs.getString("resizable", "null")
+        runCatching { ShizukuManager.runCommand(ShellCommands.restoreGlobalSetting("force_resizable_activities", old)) }
+        prefs.edit().clear().apply()
+        if (android.os.Build.MANUFACTURER.equals("HONOR", ignoreCase = true)) {
+            CableSession.refreshGestureNavigation()
+        }
+    }
+
+    suspend fun recoverLeftoverSettings(context: Context) = mutex.withLock {
+        if (_state.value is StreamState.Running || _state.value is StreamState.Starting) return@withLock
+        restoreResizableActivities(context.applicationContext)
+    }
 
     suspend fun start(context: Context) = mutex.withLock {
+        initPrefs(context)
+        appContext = context.applicationContext
         if (_state.value is StreamState.Running) return@withLock
         _state.value = StreamState.Starting
         try {
+            enableResizableActivities(context.applicationContext)
             val caps = DeviceCapabilities.detect(context).also { capabilities = it }
-            // Prefer Full HD if the encoder can handle at least 30 fps.
-            val (width, height, frameRate) = SIZES.firstNotNullOfOrNull { (w, h) ->
+            val chosen = _quality.value
+            val candidates = SIZES.filter { (w, h) -> w <= chosen.maxWidth && h <= chosen.maxHeight }
+                .ifEmpty { listOf(1280 to 720) }
+            // Prefer the highest size within the user's chosen quality cap.
+            val (width, height, frameRate) = candidates.firstNotNullOfOrNull { (w, h) ->
                 VideoEncoder.supportedFrameRate(w, h)?.let { Triple(w, h, it) }
             } ?: error("No H.264 encoder on this device can do 1280x720")
-            val bitRate = if (width >= 1920) 12_000_000 else 8_000_000
+            val bitRate = chosen.bitRate.coerceAtMost(if (width >= 1920) 12_000_000 else 8_000_000)
             val enc = VideoEncoder(width, height, bitRate = bitRate, frameRate = frameRate).also { encoder = it }
             val surface = enc.prepare()
             val ips = NetworkInfo.localIpv4s(context)
@@ -136,11 +211,14 @@ object StreamSession {
         val cur = _state.value as? StreamState.Running ?: return@withLock
         val vd = display ?: return@withLock
         val srv = server ?: return@withLock
-        val w = requestedWidth.coerceIn(800, 2560) and 1.inv()
-        val h = requestedHeight.coerceIn(500, 1600) and 1.inv()
+        val chosen = _quality.value
+        val maxW = if (chosen == StreamQuality.Auto) 2560 else chosen.maxWidth
+        val maxH = if (chosen == StreamQuality.Auto) 1600 else chosen.maxHeight
+        val w = requestedWidth.coerceIn(800, maxW) and 1.inv()
+        val h = requestedHeight.coerceIn(500, maxH) and 1.inv()
         if (w == cur.width && h == cur.height) return@withLock
         val fps = VideoEncoder.supportedFrameRate(w, h) ?: cur.frameRate
-        val bitRate = if (w * h >= 1920 * 1080) 12_000_000 else 8_000_000
+        val bitRate = chosen.bitRate.coerceAtMost(if (w * h >= 1920 * 1080) 12_000_000 else 8_000_000)
         try {
             val newEnc = VideoEncoder(w, h, bitRate = bitRate, frameRate = fps)
             val newSurface = newEnc.prepare()
@@ -168,6 +246,10 @@ object StreamSession {
         _state.value = StreamState.Idle
     }
 
+    fun stopAsync() {
+        scope.launch { stop() }
+    }
+
     private suspend fun stopLocked() {
         DesktopController.closeAll()
         if (ActiveInput.current === input) ActiveInput.current = null
@@ -180,5 +262,6 @@ object StreamSession {
         encoder = null
         server?.stop()
         server = null
+        restoreResizableActivities(appContext)
     }
 }
