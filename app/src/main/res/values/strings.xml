@@ -331,4 +331,21 @@
     <string name="desk_settings_desc_multitasking">Manage window shortcuts and quick desktop window actions.</string>
     <string name="desk_settings_desc_lock">Protect the desktop with quick lock, auto-lock timer, and clipboard history.</string>
     <string name="desk_settings_desc_input">Adjust pointer speed, scrolling speed, direction, and acceleration.</string>
+    <string name="desk_move_workspace">Move to Workspace %1$d</string>
+    <string name="desk_app_dpi_compact">App density: Compact (85%)</string>
+    <string name="desk_app_dpi_normal">App density: Normal (100%)</string>
+    <string name="desk_app_dpi_large">App density: Large (125%)</string>
+    <string name="desk_shortcut_workspace">Switch workspace</string>
+    <string name="desk_shortcut_move_workspace">Move window to workspace</string>
+    <string name="desk_layouts_title">Workspace layouts</string>
+    <string name="desk_layout_hint">Layout name (e.g. Work)</string>
+    <string name="desk_layout_save">Save current</string>
+    <string name="desk_layouts_empty">Open windows in this workspace to save a layout preset.</string>
+    <string name="desk_layout_preset">Layout</string>
+    <string name="desk_layout_apps_count">%1$d apps</string>
+    <string name="desk_layout_open">Open</string>
+    <string name="desk_layout_delete">Delete</string>
+    <string name="desk_clip_received">Clipboard updated from browser</string>
+    <string name="desk_file_received">Saved file: %1$s</string>
+    <string name="sheet_laptop_qr_hint">Scan QR code to open on another device</string>
 </resources>

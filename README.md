@@ -16,8 +16,10 @@
 
 ## Features
 
-- **Per-window virtual displays**: open Android apps inside movable, resizable desktop windows driven via Shizuku, with per-window layout refit and aspect-ratio controls.
-- **Display modes**: stream over USB-C DisplayPort Alt Mode / HDMI, open the desktop in a laptop or TV browser over Wi-Fi, or preview directly on the phone.
+- **Per-window virtual displays**: open Android apps inside movable, resizable desktop windows driven via Shizuku, with per-window layout refit, aspect-ratio controls, and per-app DPI density presets (85% / 100% / 125%).
+- **Workspaces & layouts**: 4 virtual workspaces (`Meta + 1..4` to switch, `Meta + Shift + 1..4` to move windows, taskbar pills) and saved multi-window layout presets launchable from Settings or Spotlight.
+- **Display modes**: stream over USB-C DisplayPort Alt Mode / HDMI, open the desktop in a laptop or TV browser over Wi-Fi (with QR quick-connect and mDNS discovery), or preview directly on the phone.
+- **Laptop Mode 2.0**: two-way browser-to-phone clipboard sync, drag-and-drop file upload and download over LAN (`Download/Olyvexis`), and quick Back / Spotlight controls in the browser HUD.
 - **Desktop tools**: taskbar, app drawer, widgets, clipboard history, draggable floating Settings window, display scaling presets and keyboard shortcuts.
 - **Phone controller**: multi-touch trackpad, on-screen keyboard toggle, Wi-Fi display controls and in-app Settings with custom keyboard shortcuts.
 - **Updates in the app**: check GitHub Releases directly from Settings.
@@ -67,7 +69,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 | `app/.../desktop/` | Window manager, taskbar, widgets, settings window and desktop UI |
 | `app/.../display/` | Virtual display lifecycle and wired external display detection |
 | `app/.../input/` | Touch-to-mouse translation, browser input and hardware input forwarding |
-| `app/.../stream/` | Local HTTPS / WebSocket desktop streamer for browser mode |
+| `app/.../stream/` | Local HTTPS / WebSocket desktop streamer, file transfer store, QR encoder and mDNS advertiser |
 | `app/.../shizuku/` | Privileged shell service, windowing overrides and display recovery |
 | `app/.../onboarding/` | First-run Shizuku setup guide |
 | `app/.../ui/` | Phone trackpad controller, sheets and theming |

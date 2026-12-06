@@ -34,6 +34,8 @@ data class AppWindow(
     val z: Int,
     val minimized: Boolean = false,
     val keepOnTop: Boolean = false,
+    /** Zero-based workspace index (0..3). */
+    val workspace: Int = 0,
     /** Bounds before maximizing (x, y, w, h); null when not maximized. */
     val restoreBounds: List<Int>? = null,
     /** Virtual display backing this window; null until created. */
@@ -43,6 +45,12 @@ data class AppWindow(
     val bufferWidth: Int = width,
     val bufferHeight: Int = height,
 )
+
+/** Saved window placement inside a workspace layout preset. */
+data class LayoutWindowSpec(val pkg: String, val x: Int, val y: Int, val w: Int, val h: Int)
+
+/** Named workspace layout preset persisted across sessions. */
+data class WorkspacePreset(val name: String, val windows: List<LayoutWindowSpec>)
 
 /** Unified desktop context menu (wallpaper, taskbar, icons, windows). */
 data class DesktopContextMenu(
@@ -58,6 +66,7 @@ object DesktopController {
     private const val TAG = "Olyvexis/Desktop"
     private const val PREFS = "desktop_prefs"
     const val MAX_WINDOWS = 6
+    const val MAX_WORKSPACES = 4
 
     @Volatile var density = 1f
 
@@ -84,6 +93,8 @@ object DesktopController {
 
     private val _windows = MutableStateFlow<List<AppWindow>>(emptyList())
     val windows: StateFlow<List<AppWindow>> = _windows.asStateFlow()
+    val activeWorkspace = MutableStateFlow(0)
+    val presets = MutableStateFlow<List<WorkspacePreset>>(emptyList())
 
     val drawerOpen = MutableStateFlow(false)
     val spotlightOpen = MutableStateFlow(false)
@@ -177,6 +188,7 @@ object DesktopController {
         stickyNoteText.value = p.getString("sticky_note_text", "") ?: ""
         val recentsRaw = p.getString("recent_packages", "") ?: ""
         recentPackages.value = recentsRaw.split('|').filter { it.isNotBlank() }
+        presets.value = decodePresets(p.getString("workspace_presets", null))
     }
 
     fun toggleStickyNote() {
@@ -191,7 +203,7 @@ object DesktopController {
     }
 
     /** Meta + [keyCode] (hardware keyboard on the desktop, or a laptop's keyboard in the browser). */
-    fun metaShortcut(keyCode: Int, shift: Boolean) {
+    fun metaShortcut(keyCode: Int, shift: Boolean, ctrl: Boolean = false) {
         val top = topWindow()
         fun toggle(flag: MutableStateFlow<Boolean>) {
             val next = !flag.value
@@ -207,11 +219,146 @@ object DesktopController {
             KeyEvent.KEYCODE_R -> if (shift) ScreenCapture.toggleRecording()
             KeyEvent.KEYCODE_D -> minimizeAll()
             KeyEvent.KEYCODE_TAB -> cycle()
+            KeyEvent.KEYCODE_1, KeyEvent.KEYCODE_2, KeyEvent.KEYCODE_3, KeyEvent.KEYCODE_4 -> {
+                val target = keyCode - KeyEvent.KEYCODE_1
+                if (shift) {
+                    top?.let { moveWindowToWorkspace(it.id, target) }
+                } else {
+                    switchWorkspace(target)
+                }
+            }
             KeyEvent.KEYCODE_DPAD_UP -> top?.let { snap(it.id, Snap.Top) }
             KeyEvent.KEYCODE_DPAD_DOWN -> top?.let { minimize(it.id) }
-            KeyEvent.KEYCODE_DPAD_LEFT -> top?.let { snap(it.id, Snap.Left) }
-            KeyEvent.KEYCODE_DPAD_RIGHT -> top?.let { snap(it.id, Snap.Right) }
+            KeyEvent.KEYCODE_DPAD_LEFT -> {
+                if (ctrl) switchWorkspace((activeWorkspace.value + MAX_WORKSPACES - 1) % MAX_WORKSPACES)
+                else top?.let { snap(it.id, Snap.Left) }
+            }
+            KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                if (ctrl) switchWorkspace((activeWorkspace.value + 1) % MAX_WORKSPACES)
+                else top?.let { snap(it.id, Snap.Right) }
+            }
         }
+    }
+
+    fun visibleWindows(list: List<AppWindow> = _windows.value): List<AppWindow> =
+        list.filter { it.workspace == activeWorkspace.value }
+
+    fun switchWorkspace(index: Int) {
+        val target = index.coerceIn(0, MAX_WORKSPACES - 1)
+        closeOverlays()
+        if (target == activeWorkspace.value) return
+        activeWorkspace.value = target
+        showToast("Workspace ${target + 1}")
+    }
+
+    fun moveWindowToWorkspace(windowId: Int, target: Int) {
+        val dest = target.coerceIn(0, MAX_WORKSPACES - 1)
+        val w = find(windowId) ?: return
+        if (w.workspace == dest) return
+        update(windowId) { it.copy(workspace = dest, minimized = false) }
+        showToast("Moved to Workspace ${dest + 1}")
+    }
+
+    fun appDpiScale(pkg: String): Float =
+        prefs?.getFloat("dpi_$pkg", 1f)?.coerceIn(0.75f, 1.5f) ?: 1f
+
+    private fun windowDpiFor(pkg: String): Int =
+        (WINDOW_DPI * appDpiScale(pkg)).toInt().coerceIn(110, 420)
+
+    fun setAppDpiScale(windowId: Int, scale: Float) {
+        val window = find(windowId) ?: return
+        val s = scale.coerceIn(0.75f, 1.5f)
+        prefs?.edit()?.putFloat("dpi_${window.app.component.packageName}", s)?.apply()
+        commitResize(windowId)
+        showToast("${window.app.label}: ${(s * 100).toInt()}%")
+    }
+
+    fun saveCurrentPreset(rawName: String) {
+        val visible = visibleWindows()
+        if (visible.isEmpty()) return
+        val existing = presets.value
+        val name = rawName.trim().ifEmpty { "Layout ${existing.size + 1}" }
+        val specs = visible.map { w ->
+            LayoutWindowSpec(w.app.component.packageName, w.x, w.y, w.width, w.height)
+        }
+        val next = (listOf(WorkspacePreset(name, specs)) +
+            existing.filterNot { it.name.equals(name, ignoreCase = true) }).take(8)
+        presets.value = next
+        savePresets(next)
+        showToast(name)
+    }
+
+    fun deletePreset(name: String) {
+        val next = presets.value.filterNot { it.name == name }
+        presets.value = next
+        savePresets(next)
+    }
+
+    fun applyPreset(context: Context, name: String) {
+        val preset = presets.value.firstOrNull { it.name == name } ?: return
+        val apps = AppRepository(context).launchableApps().associateBy { it.component.packageName }
+        val targetWs = activeWorkspace.value
+        val maxW = desktopWidth.coerceAtLeast(MIN_WIDTH)
+        val maxH = (desktopHeight - TASKBAR - TITLE_BAR).coerceAtLeast(MIN_HEIGHT)
+        preset.windows.forEach { spec ->
+            val app = apps[spec.pkg] ?: return@forEach
+            val w = even(spec.w.coerceIn(MIN_WIDTH, maxW))
+            val h = even(spec.h.coerceIn(MIN_HEIGHT, maxH))
+            val x = spec.x.coerceIn(0, (desktopWidth - w).coerceAtLeast(0))
+            val y = spec.y.coerceIn(0, (maxH - h).coerceAtLeast(0))
+            val existing = _windows.value.firstOrNull { it.app.component.packageName == spec.pkg }
+            if (existing != null) {
+                update(existing.id) {
+                    it.copy(workspace = targetWs, x = x, y = y, width = w, height = h, minimized = false, restoreBounds = null)
+                }
+                focus(existing.id)
+                commitResize(existing.id)
+            } else {
+                prefs?.edit()?.putString("bounds_${spec.pkg}", "$x,$y,$w,$h")?.apply()
+                open(app)
+            }
+        }
+    }
+
+    private fun savePresets(list: List<WorkspacePreset>) {
+        val arr = org.json.JSONArray()
+        list.forEach { preset ->
+            val wins = org.json.JSONArray()
+            preset.windows.forEach { w ->
+                wins.put(
+                    org.json.JSONObject()
+                        .put("pkg", w.pkg)
+                        .put("x", w.x)
+                        .put("y", w.y)
+                        .put("w", w.w)
+                        .put("h", w.h),
+                )
+            }
+            arr.put(org.json.JSONObject().put("name", preset.name).put("windows", wins))
+        }
+        prefs?.edit()?.putString("workspace_presets", arr.toString())?.apply()
+    }
+
+    private fun decodePresets(raw: String?): List<WorkspacePreset> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return runCatching {
+            val arr = org.json.JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    val name = obj.optString("name").takeIf { it.isNotBlank() } ?: continue
+                    val winsArr = obj.optJSONArray("windows") ?: continue
+                    val specs = buildList {
+                        for (j in 0 until winsArr.length()) {
+                            val w = winsArr.optJSONObject(j) ?: continue
+                            val pkg = w.optString("pkg").takeIf { it.isNotBlank() } ?: continue
+                            add(LayoutWindowSpec(pkg, w.optInt("x"), w.optInt("y"), w.optInt("w"), w.optInt("h")))
+                        }
+                    }
+                    if (specs.isNotEmpty()) add(WorkspacePreset(name, specs))
+                }
+            }
+        }.getOrDefault(emptyList())
     }
 
     fun lockDesktop() {
@@ -374,6 +521,9 @@ object DesktopController {
 
         val existing = _windows.value.firstOrNull { it.app.component.packageName == pkg }
         if (existing != null) {
+            if (existing.workspace != activeWorkspace.value) {
+                activeWorkspace.value = existing.workspace
+            }
             focus(existing.id)
             return
         }
@@ -384,8 +534,9 @@ object DesktopController {
         }
 
         val saved = loadBounds(pkg)
+        val ws = activeWorkspace.value
         _windows.update { list ->
-            val n = list.size
+            val n = list.count { it.workspace == ws }
             val maxW = desktopWidth.coerceAtLeast(MIN_WIDTH)
             val maxH = (desktopHeight - TASKBAR - TITLE_BAR).coerceAtLeast(MIN_HEIGHT)
             val defaultW = (desktopWidth * 0.56).toInt().coerceIn(MIN_WIDTH, maxW)
@@ -394,7 +545,7 @@ object DesktopController {
             val h = even((saved?.getOrNull(3) ?: defaultH).coerceIn(MIN_HEIGHT, maxH))
             val x = (saved?.getOrNull(0) ?: (44 + 34 * n)).coerceIn(0, (desktopWidth - w).coerceAtLeast(0))
             val y = (saved?.getOrNull(1) ?: (28 + 30 * n)).coerceIn(0, (desktopHeight - TASKBAR - h - TITLE_BAR).coerceAtLeast(0))
-            list + AppWindow(ids.getAndIncrement(), app, x, y, w, h, z = topZ(list) + 1)
+            list + AppWindow(ids.getAndIncrement(), app, x, y, w, h, z = topZ(list) + 1, workspace = ws)
         }
     }
 
@@ -431,7 +582,8 @@ object DesktopController {
                 displays[windowId] = vd
                 val bw = even(window.width)
                 val bh = even(window.height)
-                val (displayId, _) = vd.attach(bw, bh, WINDOW_DPI, surface)
+                val dpi = windowDpiFor(window.app.component.packageName)
+                val (displayId, _) = vd.attach(bw, bh, dpi, surface)
                 update(windowId) { it.copy(displayId = displayId, bufferWidth = bw, bufferHeight = bh, error = null) }
                 val r = vd.launchInWindow(window.app.component)
                 if (!r.isSuccess || r.stdout.contains("Error")) {
@@ -473,7 +625,7 @@ object DesktopController {
         scope.launch {
             try {
                 ShizukuManager.runCommand("am force-stop ${window.app.component.packageName}")
-                vd.resize(bw, bh, WINDOW_DPI)
+                vd.resize(bw, bh, windowDpiFor(window.app.component.packageName))
                 val r = vd.launchInWindow(window.app.component)
                 if (!r.isSuccess || r.stdout.contains("Error")) {
                     update(windowId) { it.copy(error = (r.stdout + "\n" + r.stderr).trim()) }
@@ -534,7 +686,7 @@ object DesktopController {
         val bh = even(window.height)
         update(windowId) { it.copy(bufferWidth = bw, bufferHeight = bh) }
         scope.launch {
-            runCatching { displays[windowId]?.resize(bw, bh, WINDOW_DPI) }
+            runCatching { displays[windowId]?.resize(bw, bh, windowDpiFor(window.app.component.packageName)) }
                 .onFailure { Log.w(TAG, "Could not resize", it) }
         }
     }
@@ -660,13 +812,14 @@ object DesktopController {
     }
 
     fun minimizeAll() {
-        _windows.update { list -> list.map { it.copy(minimized = true) } }
+        val ws = activeWorkspace.value
+        _windows.update { list -> list.map { if (it.workspace == ws) it.copy(minimized = true) else it } }
         quickPanelOpen.value = false
     }
 
-    /** Alt+Tab: focus the next window and briefly show the window switcher overlay. */
+    /** Alt+Tab: focus the next window in the active workspace and briefly show the window switcher overlay. */
     fun cycle() {
-        val list = _windows.value
+        val list = visibleWindows()
         if (list.isEmpty()) return
         val bottom = list.minByOrNull { if (it.minimized) Int.MIN_VALUE else it.z } ?: return
         focus(bottom.id)
@@ -725,7 +878,7 @@ object DesktopController {
             dev.kryvanta.olyvexis.input.PinchPhase.Begin -> {
                 pinchState?.let { pinchEvent(it, MotionEvent.ACTION_UP) }
                 pinchState = null
-                val window = _windows.value
+                val window = visibleWindows()
                     .filter { !it.minimized && it.displayId != null }
                     .sortedWith(compareByDescending<AppWindow> { it.keepOnTop }.thenByDescending { it.z })
                     .firstOrNull { w ->
@@ -802,7 +955,7 @@ object DesktopController {
     }
 
     fun topWindow(): AppWindow? {
-        return _windows.value
+        return visibleWindows()
             .filter { !it.minimized }
             .maxWithOrNull(compareBy<AppWindow> { it.keepOnTop }.thenBy { it.z })
     }

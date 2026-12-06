@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -39,6 +40,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -56,6 +59,7 @@ import dev.kryvanta.olyvexis.desktop.desktopShortcutRows
 import dev.kryvanta.olyvexis.input.InputSettings
 import dev.kryvanta.olyvexis.onboarding.ShizukuStepContent
 import dev.kryvanta.olyvexis.shizuku.ShizukuState
+import dev.kryvanta.olyvexis.stream.QrCode
 import dev.kryvanta.olyvexis.stream.StreamQuality
 import dev.kryvanta.olyvexis.stream.StreamSession
 import dev.kryvanta.olyvexis.stream.StreamState
@@ -170,74 +174,113 @@ fun LaptopSheet(state: StreamState, onStart: () -> Unit, onStop: () -> Unit, onD
             }
             is StreamState.Running -> {
                 var copiedUrl by remember(state.urls) { mutableStateOf<String?>(null) }
-                Text(stringResource(R.string.sheet_laptop_open_url), color = Phone.secondary, fontSize = 14.sp)
-                Spacer(Modifier.height(10.dp))
-                if (state.urls.isEmpty()) {
-                    Text(stringResource(R.string.sheet_laptop_no_ip), color = Phone.orange, fontSize = 14.sp)
-                }
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    state.urls.forEach { url ->
-                        val isCopied = copiedUrl == url
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(DeskRadius.Control))
-                                .background(RowColor)
-                                .clickable {
-                                    val clipboard = context.getSystemService(ClipboardManager::class.java)
-                                    clipboard?.setPrimaryClip(ClipData.newPlainText("Olyvexis URL", url))
-                                    copiedUrl = url
-                                }
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                val primaryQr = remember(state.url) { state.url?.let { QrCode.encode(it) } }
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    if (primaryQr != null) {
+                        Column(
+                            Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
+                            Box(
+                                Modifier
+                                    .size(152.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(Color.White)
+                                    .padding(10.dp),
+                            ) {
+                                Canvas(Modifier.fillMaxWidth().fillMaxHeight()) {
+                                    val cell = size.width / primaryQr.size
+                                    for (y in 0 until primaryQr.size) {
+                                        for (x in 0 until primaryQr.size) {
+                                            if (primaryQr[x, y]) {
+                                                drawRect(
+                                                    Color.Black,
+                                                    topLeft = Offset(x * cell, y * cell),
+                                                    size = Size(cell + 0.5f, cell + 0.5f),
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            Spacer(Modifier.height(6.dp))
                             Text(
-                                url,
-                                color = Phone.text,
-                                fontSize = 15.sp,
-                                fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.Medium,
-                                modifier = Modifier.weight(1f),
-                            )
-                            Spacer(Modifier.width(10.dp))
-                            Text(
-                                stringResource(if (isCopied) R.string.sheet_laptop_copied else R.string.sheet_laptop_copy),
-                                color = if (isCopied) Phone.green else Phone.accent,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold,
+                                stringResource(R.string.sheet_laptop_qr_hint),
+                                color = Phone.secondary,
+                                fontSize = 12.sp,
+                                textAlign = TextAlign.Center,
                             )
                         }
                     }
-                }
-                if (state.urls.any { it.startsWith("https://") }) {
+                    Text(stringResource(R.string.sheet_laptop_open_url), color = Phone.secondary, fontSize = 14.sp)
                     Spacer(Modifier.height(10.dp))
-                    Text(stringResource(R.string.sheet_laptop_cert_hint), color = Phone.secondary, fontSize = 12.sp)
+                    if (state.urls.isEmpty()) {
+                        Text(stringResource(R.string.sheet_laptop_no_ip), color = Phone.orange, fontSize = 14.sp)
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        state.urls.forEach { url ->
+                            val isCopied = copiedUrl == url
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(DeskRadius.Control))
+                                    .background(RowColor)
+                                    .clickable {
+                                        val clipboard = context.getSystemService(ClipboardManager::class.java)
+                                        clipboard?.setPrimaryClip(ClipData.newPlainText("Olyvexis URL", url))
+                                        copiedUrl = url
+                                    }
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    url,
+                                    color = Phone.text,
+                                    fontSize = 15.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.Medium,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Spacer(Modifier.width(10.dp))
+                                Text(
+                                    stringResource(if (isCopied) R.string.sheet_laptop_copied else R.string.sheet_laptop_copy),
+                                    color = if (isCopied) Phone.green else Phone.accent,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+                        }
+                    }
+                    if (state.urls.any { it.startsWith("https://") }) {
+                        Spacer(Modifier.height(10.dp))
+                        Text(stringResource(R.string.sheet_laptop_cert_hint), color = Phone.secondary, fontSize = 12.sp)
+                    }
+                    Spacer(Modifier.height(14.dp))
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(DeskRadius.Control)).background(RowColor).padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            if (state.clients == 0) stringResource(R.string.status_no_viewers)
+                            else stringResource(R.string.status_viewers_count, state.clients),
+                            color = if (state.clients == 0) Phone.secondary else Phone.green,
+                            fontSize = 13.sp,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            "${state.width}x${state.height} · ${state.frameRate} fps",
+                            color = Phone.secondary,
+                            fontSize = 12.sp,
+                            fontFamily = FontFamily.Monospace,
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text(stringResource(R.string.sheet_laptop_open_access_warning), color = Phone.orange, fontSize = 12.sp)
+                    Spacer(Modifier.height(4.dp))
+                    Text(stringResource(R.string.sheet_laptop_http_warning), color = Phone.orange, fontSize = 12.sp)
+                    Spacer(Modifier.height(20.dp))
+                    PrimaryButton(stringResource(R.string.sheet_laptop_stop), color = DeskColors.SurfaceInteractive, onClick = onStop)
                 }
-                Spacer(Modifier.height(14.dp))
-                Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(DeskRadius.Control)).background(RowColor).padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        if (state.clients == 0) stringResource(R.string.status_no_viewers)
-                        else stringResource(R.string.status_viewers_count, state.clients),
-                        color = if (state.clients == 0) Phone.secondary else Phone.green,
-                        fontSize = 13.sp,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Text(
-                        "${state.width}x${state.height} · ${state.frameRate} fps",
-                        color = Phone.secondary,
-                        fontSize = 12.sp,
-                        fontFamily = FontFamily.Monospace,
-                    )
-                }
-                Spacer(Modifier.height(8.dp))
-                Text(stringResource(R.string.sheet_laptop_open_access_warning), color = Phone.orange, fontSize = 12.sp)
-                Spacer(Modifier.height(4.dp))
-                Text(stringResource(R.string.sheet_laptop_http_warning), color = Phone.orange, fontSize = 12.sp)
-                Spacer(Modifier.height(20.dp))
-                PrimaryButton(stringResource(R.string.sheet_laptop_stop), color = DeskColors.SurfaceInteractive, onClick = onStop)
             }
         }
     }

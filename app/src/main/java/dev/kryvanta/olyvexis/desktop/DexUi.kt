@@ -181,6 +181,8 @@ internal fun Desktop() {
     }
 
     val windows by DesktopController.windows.collectAsState()
+    val activeWorkspace by DesktopController.activeWorkspace.collectAsState()
+    val visibleWindows = remember(windows, activeWorkspace) { windows.filter { it.workspace == activeWorkspace } }
     val drawerOpen by DesktopController.drawerOpen.collectAsState()
     val spotlightOpen by DesktopController.spotlightOpen.collectAsState()
     val shortcutsOpen by DesktopController.shortcutsOpen.collectAsState()
@@ -380,7 +382,7 @@ internal fun Desktop() {
         snapPreview?.let { SnapPreviewOverlay(it) }
 
         // Windows sorted by always-on-top flag then Z-order
-        windows
+        visibleWindows
             .filter { !it.minimized }
             .sortedWith(compareBy<AppWindow> { it.keepOnTop }.thenBy { it.z })
             .forEach { window ->
@@ -414,7 +416,7 @@ internal fun Desktop() {
         ) {
             SpotlightOverlay(
                 apps = apps,
-                windows = windows,
+                windows = visibleWindows,
                 onDismiss = { DesktopController.spotlightOpen.value = false },
             )
         }
@@ -460,7 +462,7 @@ internal fun Desktop() {
                 .padding(end = 14.dp, bottom = with(LocalDensity.current) { DesktopController.TASKBAR.toDp() } + 10.dp),
         ) {
             QuickPanel(
-                windows = windows,
+                windows = visibleWindows,
                 nightLight = nightLight,
                 wallpaper = wallpaper,
                 brightness = brightness,
@@ -485,7 +487,7 @@ internal fun Desktop() {
         }
 
         // Bottom taskbar (supports auto-hide when windows are open)
-        val hasOpenWindow = windows.any { !it.minimized }
+        val hasOpenWindow = visibleWindows.any { !it.minimized }
         val bottomEdgeSource = remember { MutableInteractionSource() }
         val bottomEdgeHovered by bottomEdgeSource.collectIsHoveredAsState()
         val taskbarShown = !autoHideTaskbar || !hasOpenWindow || drawerOpen || quickPanelOpen || spotlightOpen || settingsOpen || clipboardOpen || bottomEdgeHovered
@@ -505,7 +507,9 @@ internal fun Desktop() {
             ) {
                 Taskbar(
                     pinned = pinned,
-                    windows = windows,
+                    windows = visibleWindows,
+                    allWindows = windows,
+                    activeWorkspace = activeWorkspace,
                     drawerOpen = drawerOpen,
                     spotlightOpen = spotlightOpen,
                     quickPanelOpen = quickPanelOpen,
@@ -544,6 +548,16 @@ internal fun Desktop() {
                                 add(context.getString(R.string.desk_win_snap_third_left) to { DesktopController.snap(w.id, DesktopController.Snap.LeftThird) })
                                 add(context.getString(R.string.desk_win_snap_third_center) to { DesktopController.snap(w.id, DesktopController.Snap.CenterThird) })
                                 add(context.getString(R.string.desk_win_snap_third_right) to { DesktopController.snap(w.id, DesktopController.Snap.RightThird) })
+                                add("" to {})
+                                for (ws in 0 until DesktopController.MAX_WORKSPACES) {
+                                    if (ws != w.workspace) {
+                                        add(context.getString(R.string.desk_move_workspace, ws + 1) to { DesktopController.moveWindowToWorkspace(w.id, ws) })
+                                    }
+                                }
+                                add("" to {})
+                                add(context.getString(R.string.desk_app_dpi_compact) to { DesktopController.setAppDpiScale(w.id, 0.85f) })
+                                add(context.getString(R.string.desk_app_dpi_normal) to { DesktopController.setAppDpiScale(w.id, 1f) })
+                                add(context.getString(R.string.desk_app_dpi_large) to { DesktopController.setAppDpiScale(w.id, 1.25f) })
                             } else {
                                 add(context.getString(R.string.desk_open_app, app.label) to { DesktopController.open(app) })
                             }
@@ -559,12 +573,12 @@ internal fun Desktop() {
 
         // Alt+Tab window switcher
         AnimatedVisibility(
-            visible = switcherActive && windows.isNotEmpty(),
+            visible = switcherActive && visibleWindows.isNotEmpty(),
             enter = fadeIn(tween(120)),
             exit = fadeOut(tween(150)),
             modifier = Modifier.align(Alignment.Center),
         ) {
-            WindowSwitcher(windows = windows, topId = DesktopController.topWindow()?.id)
+            WindowSwitcher(windows = visibleWindows, topId = DesktopController.topWindow()?.id)
         }
 
         menu?.let { m ->
@@ -853,6 +867,8 @@ private fun DesktopShortcuts(
 private fun Taskbar(
     pinned: List<LaunchableApp>,
     windows: List<AppWindow>,
+    allWindows: List<AppWindow>,
+    activeWorkspace: Int,
     drawerOpen: Boolean,
     spotlightOpen: Boolean,
     quickPanelOpen: Boolean,
@@ -901,6 +917,43 @@ private fun Taskbar(
             }
             TaskbarIconButton(active = false, onClick = { DesktopController.topWindow()?.let { DesktopController.sendBack(it.id) } }) {
                 Icon(DeskIcons.ArrowBack, contentDescription = "Back", tint = Color.White, modifier = Modifier.size(14.dp))
+            }
+
+            // Compact 1..4 workspace pills
+            Row(
+                Modifier.padding(horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                for (ws in 0 until DesktopController.MAX_WORKSPACES) {
+                    val active = ws == activeWorkspace
+                    val hasWins = allWindows.any { it.workspace == ws }
+                    Box(
+                        Modifier
+                            .size(width = 24.dp, height = 28.dp)
+                            .clip(RoundedCornerShape(7.dp))
+                            .background(if (active) DexTheme.accent else Color(0x16FFFFFF))
+                            .clickable { DesktopController.switchWorkspace(ws) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            "${ws + 1}",
+                            color = if (active) Color.White else DexTheme.textDim,
+                            fontSize = 11.sp,
+                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                        )
+                        if (!active && hasWins) {
+                            Box(
+                                Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .padding(bottom = 2.dp)
+                                    .size(3.dp)
+                                    .clip(CircleShape)
+                                    .background(DexTheme.accentBright),
+                            )
+                        }
+                    }
+                }
             }
 
             // Vertical hairline divider between system controls and apps

@@ -3,8 +3,11 @@ package dev.kryvanta.olyvexis.stream
 import android.content.ComponentName
 import android.content.Context
 import android.util.Log
+import dev.kryvanta.olyvexis.R
 import dev.kryvanta.olyvexis.desktop.DesktopActivity
+import dev.kryvanta.olyvexis.desktop.DesktopClipboard
 import dev.kryvanta.olyvexis.desktop.DesktopController
+import dev.kryvanta.olyvexis.desktop.ScreenCapture
 import dev.kryvanta.olyvexis.display.CableSession
 import dev.kryvanta.olyvexis.display.CableState
 import dev.kryvanta.olyvexis.display.DeviceCapabilities
@@ -103,6 +106,8 @@ object StreamSession {
     private var display: VirtualDisplayController? = null
     private var capabilities: DeviceCapabilities? = null
     private var input: BrowserInput? = null
+    private var mdns: MdnsAdvertiser? = null
+    private var fileStore: FileTransferStore? = null
     private var appContext: Context? = null
 
     private const val STREAM_SETTINGS_PREFS = "stream_settings"
@@ -157,6 +162,7 @@ object StreamSession {
             val surface = enc.prepare()
             val ips = NetworkInfo.localIpv4s(context)
             val tls = runCatching { SelfSignedTls.create(ips) }.onFailure { Log.w(TAG, "Could not create the self-signed TLS certificate", it) }.getOrNull()
+            val files = FileTransferStore(context).also { fileStore = it }
             val srv = StreamServer(
                 assets = context.assets,
                 width = width,
@@ -171,8 +177,19 @@ object StreamSession {
                 },
                 // Mouse/keyboard events from browser -> desktop display.
                 onClientMessage = { input?.onMessage(it) },
+                onListFiles = files::listFilesJson,
+                onDownloadFile = files::resolveDownload,
+                onUploadFile = { name, len, stream ->
+                    files.saveUpload(name, len, stream).also { res ->
+                        res.onSuccess { saved ->
+                            DesktopController.showToast(context.getString(R.string.desk_file_received, saved))
+                        }
+                    }
+                },
             ).also { server = it }
             srv.start()
+            val advertiser = MdnsAdvertiser(context).also { mdns = it }
+            advertiser.start(srv.httpsPort ?: srv.port, https = srv.httpsPort != null)
             val vd = VirtualDisplayController().also { display = it }
             val id = vd.create(width, height, DPI, surface)
             input = BrowserInput(
@@ -180,7 +197,31 @@ object StreamSession {
                 width = width,
                 height = height,
                 onResizeRequested = { w, h -> scope.launch { resize(w, h) } },
+                onRemoteClipboard = { text ->
+                    DesktopClipboard.setFromRemote(context, text)
+                    DesktopController.showToast(context.getString(R.string.desk_clip_received))
+                },
+                onQuickAction = { action ->
+                    when (action) {
+                        "back" -> DesktopController.topWindow()?.let { DesktopController.sendBack(it.id) }
+                        "spotlight" -> {
+                            val next = !DesktopController.spotlightOpen.value
+                            DesktopController.closeOverlays()
+                            DesktopController.spotlightOpen.value = next
+                        }
+                        "drawer" -> {
+                            val next = !DesktopController.drawerOpen.value
+                            DesktopController.closeOverlays()
+                            DesktopController.drawerOpen.value = next
+                        }
+                        "screenshot" -> ScreenCapture.screenshot()
+                    }
+                },
             ).also { ActiveInput.current = it }
+            DesktopClipboard.onLocalClipChanged = { text ->
+                val payload = org.json.JSONObject().put("type", "clip").put("text", text).toString()
+                server?.broadcastText(payload)
+            }
             enc.start(srv::broadcast)
             // Launch desktop UI (taskbar, windows) on the newly created display.
             val desktop = vd.launch(ComponentName(context, DesktopActivity::class.java), freeform = false)
@@ -251,6 +292,10 @@ object StreamSession {
     }
 
     private suspend fun stopLocked() {
+        DesktopClipboard.onLocalClipChanged = null
+        mdns?.stop()
+        mdns = null
+        fileStore = null
         DesktopController.closeAll()
         if (ActiveInput.current === input) ActiveInput.current = null
         input?.close()

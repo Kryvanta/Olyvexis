@@ -528,6 +528,19 @@ private fun buildSpotlightResults(
         )
     }
 
+    val presets by DesktopController.presets.collectAsState()
+    presets
+        .filter { foldAccents(it.name).contains(q) }
+        .forEach { preset ->
+            out += SpotlightItem(
+                category = context.getString(R.string.desk_layout_preset),
+                title = preset.name,
+                subtitle = context.getString(R.string.desk_layout_apps_count, preset.windows.size),
+                icon = DeskIcons.Recents,
+                action = { DesktopController.applyPreset(context, preset.name) },
+            )
+        }
+
     return out.take(8)
 }
 
@@ -606,6 +619,8 @@ internal fun desktopShortcutRows(): List<Pair<String, String>> = listOf(
     "Meta + D" to stringResource(R.string.desk_shortcut_desktop),
     "Alt + Tab" to stringResource(R.string.desk_shortcut_switch),
     "Alt + F4" to stringResource(R.string.desk_shortcut_close),
+    "Meta + 1..4" to stringResource(R.string.desk_shortcut_workspace),
+    "Meta + Shift + 1..4" to stringResource(R.string.desk_shortcut_move_workspace),
     "Meta + /" to stringResource(R.string.desk_shortcut_help),
     "Esc" to stringResource(R.string.desk_shortcut_esc),
 )
@@ -1190,6 +1205,8 @@ internal fun DesktopSettingsOverlay(
                         }
 
                         SettingsPane.Multitasking -> {
+                            val presets by DesktopController.presets.collectAsState()
+                            var presetName by remember { mutableStateOf("") }
                             SettingsCard(cardBg, cardBorder) {
                                 SettingsActionRow(
                                     icon = DeskIcons.Minimize,
@@ -1229,6 +1246,92 @@ internal fun DesktopSettingsOverlay(
                                         DesktopController.shortcutsOpen.value = true
                                     },
                                 )
+                            }
+                            Spacer(Modifier.height(12.dp))
+                            SettingsCard(cardBg, cardBorder) {
+                                Column(Modifier.padding(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text(stringResource(R.string.desk_layouts_title), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Box(
+                                            Modifier
+                                                .weight(1f)
+                                                .height(32.dp)
+                                                .clip(RoundedCornerShape(7.dp))
+                                                .background(Color(0xFF333336))
+                                                .border(1.dp, Color(0x14FFFFFF), RoundedCornerShape(7.dp))
+                                                .padding(horizontal = 10.dp),
+                                            contentAlignment = Alignment.CenterStart,
+                                        ) {
+                                            if (presetName.isEmpty()) {
+                                                Text(stringResource(R.string.desk_layout_hint), color = Color(0xFF8E8E93), fontSize = 12.sp)
+                                            }
+                                            BasicTextField(
+                                                value = presetName,
+                                                onValueChange = { presetName = it },
+                                                singleLine = true,
+                                                textStyle = TextStyle(color = Color.White, fontSize = 12.5.sp),
+                                                cursorBrush = SolidColor(accentBlue),
+                                                modifier = Modifier.fillMaxWidth().desktopTextInput(),
+                                            )
+                                        }
+                                        Text(
+                                            stringResource(R.string.desk_layout_save),
+                                            color = Color.White,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(7.dp))
+                                                .background(accentBlue)
+                                                .clickable {
+                                                    DesktopController.saveCurrentPreset(presetName)
+                                                    presetName = ""
+                                                }
+                                                .padding(horizontal = 12.dp, vertical = 7.dp),
+                                        )
+                                    }
+                                    if (presets.isEmpty()) {
+                                        Text(stringResource(R.string.desk_layouts_empty), color = Color(0xFF8E8E93), fontSize = 12.sp)
+                                    } else {
+                                        presets.forEach { preset ->
+                                            Row(
+                                                Modifier
+                                                    .fillMaxWidth()
+                                                    .clip(RoundedCornerShape(8.dp))
+                                                    .background(Color(0x14FFFFFF))
+                                                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            ) {
+                                                Column(Modifier.weight(1f)) {
+                                                    Text(preset.name, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                                                    Text(stringResource(R.string.desk_layout_apps_count, preset.windows.size), color = Color(0xFF9A9AA0), fontSize = 11.sp)
+                                                }
+                                                Text(
+                                                    stringResource(R.string.desk_layout_open),
+                                                    color = Color(0xFF409CFF),
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    modifier = Modifier
+                                                        .clip(RoundedCornerShape(6.dp))
+                                                        .clickable {
+                                                            onDismiss()
+                                                            DesktopController.applyPreset(context, preset.name)
+                                                        }
+                                                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                                                )
+                                                Text(
+                                                    stringResource(R.string.desk_layout_delete),
+                                                    color = Color(0xFFFF453A),
+                                                    fontSize = 12.sp,
+                                                    modifier = Modifier
+                                                        .clip(RoundedCornerShape(6.dp))
+                                                        .clickable { DesktopController.deletePreset(preset.name) }
+                                                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
 
@@ -1507,6 +1610,8 @@ internal object DesktopClipboard {
     private val _items = MutableStateFlow<List<String>>(emptyList())
     val items = _items.asStateFlow()
     private var registered = false
+    @Volatile var onLocalClipChanged: ((String) -> Unit)? = null
+    @Volatile private var lastRemoteText: String? = null
 
     fun startListening(context: Context) {
         if (registered) return
@@ -1522,6 +1627,16 @@ internal object DesktopClipboard {
         }.getOrNull()?.trim() ?: return
         if (text.isEmpty() || text.length > 50_000) return
         _items.value = (listOf(text) + _items.value.filterNot { it == text }).take(LIMIT)
+        if (text != lastRemoteText) {
+            onLocalClipChanged?.invoke(text)
+        }
+    }
+
+    fun setFromRemote(context: Context, text: String) {
+        val clean = text.trim()
+        if (clean.isEmpty() || clean.length > 50_000) return
+        lastRemoteText = clean
+        copy(context, clean)
     }
 
     fun copy(context: Context, text: String) {

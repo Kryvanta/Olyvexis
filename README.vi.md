@@ -16,8 +16,10 @@
 
 ## Tính năng
 
-- **Màn hình ảo cho từng cửa sổ**: mở app Android trong các cửa sổ di chuyển và đổi kích thước qua Shizuku, hỗ trợ tải lại khung và chuyển tỷ lệ cửa sổ.
-- **Chế độ xuất hình**: xuất qua cáp USB-C DisplayPort Alt Mode / HDMI, mở desktop trên trình duyệt laptop hoặc TV qua Wi-Fi, hoặc xem trực tiếp trên điện thoại.
+- **Màn hình ảo cho từng cửa sổ**: mở app Android trong các cửa sổ di chuyển và đổi kích thước qua Shizuku, hỗ trợ tải lại khung, chuyển tỷ lệ cửa sổ và mức DPI riêng theo từng app (85% / 100% / 125%).
+- **Không gian làm việc & bố cục**: 4 không gian làm việc (`Meta + 1..4` để chuyển, `Meta + Shift + 1..4` để chuyển cửa sổ, hoặc bấm trên thanh tác vụ) và lưu sẵn bố cục nhiều cửa sổ để mở nhanh từ Cài đặt hoặc Spotlight.
+- **Chế độ xuất hình**: xuất qua cáp USB-C DisplayPort Alt Mode / HDMI, mở desktop trên trình duyệt laptop hoặc TV qua Wi-Fi (hỗ trợ mã QR và mDNS), hoặc xem trực tiếp trên điện thoại.
+- **Laptop Mode 2.0**: đồng bộ clipboard hai chiều giữa trình duyệt và điện thoại, kéo thả tải lên/tải về tệp qua LAN (`Download/Olyvexis`), cùng nút Quay lại và Tìm kiếm nhanh ngay trên HUD trình duyệt.
 - **Công cụ desktop**: thanh tác vụ, khay ứng dụng, widget, lịch sử clipboard, cửa sổ Cài đặt kéo thả được, mức thu phóng hiển thị và phím tắt.
 - **Điều khiển trên điện thoại**: trackpad đa điểm, bật/tắt bàn phím trên màn hình, bảng điều khiển Wi-Fi và mục Cài đặt kèm tùy chỉnh phím tắt.
 - **Cập nhật trong app**: kiểm tra bản mới trên GitHub Releases ngay trong Cài đặt.
@@ -67,7 +69,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 | `app/.../desktop/` | Quản lý cửa sổ, thanh tác vụ, widget, cửa sổ Cài đặt và giao diện desktop |
 | `app/.../display/` | Vòng đời màn hình ảo và nhận diện màn hình ngoài có dây |
 | `app/.../input/` | Chuyển chạm sang chuột, nhập liệu từ trình duyệt và thiết bị rời |
-| `app/.../stream/` | Máy chủ HTTPS / WebSocket phát màn hình desktop qua Wi-Fi |
+| `app/.../stream/` | Máy chủ HTTPS / WebSocket, truyền tệp LAN, tạo mã QR và quảng bá mDNS |
 | `app/.../shizuku/` | Dịch vụ shell đặc quyền, ép kích thước cửa sổ và phục hồi điều hướng |
 | `app/.../onboarding/` | Hướng dẫn thiết lập Shizuku lần đầu |
 | `app/.../ui/` | Màn hình trackpad trên điện thoại, bảng cài đặt và giao diện |

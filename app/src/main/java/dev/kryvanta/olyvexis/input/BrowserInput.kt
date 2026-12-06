@@ -33,6 +33,8 @@ class BrowserInput(
     @Volatile private var width: Int,
     @Volatile private var height: Int,
     private val onResizeRequested: ((Int, Int) -> Unit)? = null,
+    private val onRemoteClipboard: ((String) -> Unit)? = null,
+    private val onQuickAction: ((String) -> Unit)? = null,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val queue = Channel<suspend () -> Unit>(Channel.UNLIMITED)
@@ -68,6 +70,12 @@ class BrowserInput(
                 val w = msg.optInt("w")
                 val h = msg.optInt("h")
                 if (w > 0 && h > 0) onResizeRequested?.invoke(w, h)
+            }
+            "clip" -> msg.optString("text").takeIf { it.isNotEmpty() }?.let { text ->
+                onRemoteClipboard?.invoke(text)
+            }
+            "action" -> msg.optString("name").takeIf { it.isNotEmpty() }?.let { action ->
+                onQuickAction?.invoke(action)
             }
         }
     }
@@ -181,7 +189,7 @@ class BrowserInput(
         if (metaDown || mods and 8 != 0) {
             if (down) {
                 metaUsed = true
-                DesktopController.metaShortcut(keyCode, shift = mods and 1 != 0)
+                DesktopController.metaShortcut(keyCode, shift = mods and 1 != 0, ctrl = mods and 2 != 0)
             }
             return true
         }

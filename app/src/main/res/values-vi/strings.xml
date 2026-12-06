@@ -331,4 +331,21 @@
     <string name="desk_settings_desc_multitasking">Quản lý phím tắt và thao tác nhanh cửa sổ trên desktop.</string>
     <string name="desk_settings_desc_lock">Bảo vệ desktop với khóa nhanh, tự khóa màn hình và lịch sử bảng nhớ tạm.</string>
     <string name="desk_settings_desc_input">Điều chỉnh tốc độ con trỏ, cuộn trang, hướng cuộn và gia tốc chuột.</string>
+    <string name="desk_move_workspace">Chuyển sang Không gian %1$d</string>
+    <string name="desk_app_dpi_compact">Tỷ lệ app: Gọn (85%)</string>
+    <string name="desk_app_dpi_normal">Tỷ lệ app: Chuẩn (100%)</string>
+    <string name="desk_app_dpi_large">Tỷ lệ app: Lớn (125%)</string>
+    <string name="desk_shortcut_workspace">Chuyển không gian làm việc</string>
+    <string name="desk_shortcut_move_workspace">Chuyển cửa sổ sang không gian</string>
+    <string name="desk_layouts_title">Bố cục không gian làm việc</string>
+    <string name="desk_layout_hint">Tên bố cục (ví dụ: Làm việc)</string>
+    <string name="desk_layout_save">Lưu hiện tại</string>
+    <string name="desk_layouts_empty">Mở cửa sổ ở không gian này để lưu bố cục nhanh.</string>
+    <string name="desk_layout_preset">Bố cục</string>
+    <string name="desk_layout_apps_count">%1$d ứng dụng</string>
+    <string name="desk_layout_open">Mở</string>
+    <string name="desk_layout_delete">Xóa</string>
+    <string name="desk_clip_received">Đã nhận clipboard từ trình duyệt</string>
+    <string name="desk_file_received">Đã lưu tệp: %1$s</string>
+    <string name="sheet_laptop_qr_hint">Quét mã QR để mở nhanh trên thiết bị khác</string>
 </resources>

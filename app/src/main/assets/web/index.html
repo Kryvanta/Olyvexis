@@ -8,7 +8,7 @@
     :root {
       color-scheme: dark;
       --bg: #07090e;
-      --glass: rgba(16, 20, 30, 0.84);
+      --glass: rgba(16, 20, 30, 0.88);
       --border: rgba(255, 255, 255, 0.14);
       --accent: #3b82f6;
       --accent-bright: #60a5fa;
@@ -30,7 +30,7 @@
     /* Floating glassmorphic HUD */
     #hud {
       position: fixed; top: 12px; right: 12px; z-index: 20;
-      display: flex; align-items: center; gap: 10px;
+      display: flex; align-items: center; gap: 8px;
       padding: 6px 8px 6px 12px;
       border-radius: 999px;
       background: var(--glass);
@@ -39,7 +39,7 @@
       box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
       font-size: 12px; color: var(--muted);
       transition: opacity 0.25s ease, transform 0.2s ease;
-      opacity: 0.72;
+      opacity: 0.78;
     }
     #hud:hover { opacity: 1; }
     #hud.collapsed #metrics, #hud.collapsed .hud-extra { display: none; }
@@ -60,10 +60,83 @@
       border: 1px solid rgba(255, 255, 255, 0.1);
       background: rgba(255, 255, 255, 0.08);
       color: var(--text); font-size: 12px; font-weight: 500;
-      padding: 5px 11px; border-radius: 999px; cursor: pointer;
+      padding: 5px 10px; border-radius: 999px; cursor: pointer;
       transition: background 0.15s ease, border-color 0.15s ease;
     }
-    .hud-btn:hover { background: rgba(59, 130, 246, 0.35); border-color: rgba(96, 165, 250, 0.6); }
+    .hud-btn:hover, .hud-btn.active {
+      background: rgba(59, 130, 246, 0.35);
+      border-color: rgba(96, 165, 250, 0.6);
+    }
+
+    /* Popover panels (Clipboard & Files) */
+    .glass-panel {
+      position: fixed; top: 56px; right: 12px; z-index: 25;
+      width: 320px; max-height: calc(100vh - 80px);
+      display: none; flex-direction: column; gap: 10px;
+      padding: 14px; border-radius: 16px;
+      background: var(--glass);
+      backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+      border: 1px solid var(--border);
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55);
+      user-select: text;
+    }
+    .glass-panel.open { display: flex; }
+    .panel-head { display: flex; align-items: center; justify-content: space-between; font-size: 13px; font-weight: 600; }
+    .panel-close { background: none; border: 0; color: var(--muted); cursor: pointer; font-size: 16px; padding: 2px 6px; }
+    .panel-close:hover { color: var(--text); }
+    .clip-box {
+      width: 100%; min-height: 74px; resize: vertical;
+      background: rgba(0, 0, 0, 0.4); color: var(--text);
+      border: 1px solid var(--border); border-radius: 10px;
+      padding: 8px 10px; font-family: inherit; font-size: 12.5px;
+    }
+    .panel-row { display: flex; gap: 8px; align-items: center; }
+    .panel-btn {
+      flex: 1; border: 0; border-radius: 10px; padding: 8px 12px;
+      font-size: 12.5px; font-weight: 600; cursor: pointer;
+      background: var(--accent); color: #fff;
+    }
+    .panel-btn.secondary { background: rgba(255, 255, 255, 0.1); color: var(--text); }
+    .panel-btn:hover { filter: brightness(1.1); }
+    .clip-remote {
+      padding: 8px 10px; border-radius: 10px;
+      background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.08);
+      font-size: 12px; color: var(--muted); word-break: break-word;
+      max-height: 96px; overflow-y: auto;
+    }
+    .files-list {
+      display: flex; flex-direction: column; gap: 6px;
+      overflow-y: auto; max-height: 280px;
+    }
+    .file-row {
+      display: flex; align-items: center; gap: 8px;
+      padding: 8px 10px; border-radius: 10px;
+      background: rgba(255, 255, 255, 0.06);
+      font-size: 12px;
+    }
+    .file-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+    .file-size { color: var(--muted); font-variant-numeric: tabular-nums; font-size: 11px; }
+    .file-dl {
+      color: var(--accent-bright); text-decoration: none; font-weight: 600;
+      padding: 3px 7px; border-radius: 6px; background: rgba(59, 130, 246, 0.16);
+    }
+
+    /* Drag and drop overlay + toast */
+    #dropOverlay {
+      position: fixed; inset: 0; z-index: 40; display: none;
+      align-items: center; justify-content: center;
+      background: rgba(10, 18, 34, 0.78);
+      border: 2px dashed var(--accent-bright);
+      font-size: 20px; font-weight: 600; color: var(--text);
+      pointer-events: none;
+    }
+    #dropOverlay.show { display: flex; }
+    #webToast {
+      position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 35;
+      display: none; padding: 9px 16px; border-radius: 999px;
+      background: var(--glass); border: 1px solid var(--border);
+      font-size: 13px; color: var(--text); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+    }
 
     /* Empty screen notice */
     #emptyHint {
@@ -88,13 +161,48 @@
 
   <div id="hud">
     <span id="dot" class="dot"></span>
-    <span id="metrics">Connecting…</span>
+    <span id="metrics">Connecting...</span>
     <button id="httpsBtn" class="hud-btn hud-extra" style="display:none">Enable HTTPS</button>
+    <button id="backBtn" class="hud-btn hud-extra" title="Back">Back</button>
+    <button id="searchBtn" class="hud-btn hud-extra" title="Spotlight">Search</button>
+    <button id="clipBtn" class="hud-btn hud-extra">Clip</button>
+    <button id="filesBtn" class="hud-btn hud-extra">Files</button>
     <button id="fitBtn" class="hud-btn hud-extra">Fit Window</button>
     <button id="fs" class="hud-btn hud-extra">Fullscreen</button>
     <button id="toggleHud" class="hud-btn">▾</button>
   </div>
 
+  <div id="clipPanel" class="glass-panel">
+    <div class="panel-head">
+      <span id="clipTitle">Clipboard</span>
+      <button id="clipClose" class="panel-close" type="button">x</button>
+    </div>
+    <textarea id="clipInput" class="clip-box" placeholder="Paste text to send to phone..."></textarea>
+    <div class="panel-row">
+      <button id="clipSendBtn" class="panel-btn" type="button">Send to phone</button>
+    </div>
+    <div id="clipRemoteLabel" style="font-size:11.5px;color:var(--muted)">From phone:</div>
+    <div id="clipRemoteText" class="clip-remote">-</div>
+    <div class="panel-row">
+      <button id="clipCopyBtn" class="panel-btn secondary" type="button">Copy from phone</button>
+    </div>
+  </div>
+
+  <div id="filesPanel" class="glass-panel">
+    <div class="panel-head">
+      <span id="filesTitle">Files</span>
+      <button id="filesClose" class="panel-close" type="button">x</button>
+    </div>
+    <div class="panel-row">
+      <button id="uploadPickBtn" class="panel-btn" type="button">Upload file</button>
+      <button id="filesRefreshBtn" class="panel-btn secondary" type="button">Refresh</button>
+      <input id="uploadInput" type="file" multiple style="display:none">
+    </div>
+    <div id="filesList" class="files-list"></div>
+  </div>
+
+  <div id="dropOverlay">Drop files to send to phone</div>
+  <div id="webToast"></div>
   <div id="emptyHint">Connected. Open an app on your phone or from the taskbar.</div>
   <textarea id="kbd" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
 
@@ -104,42 +212,95 @@
   <script>
     const IS_VI = (navigator.language || '').toLowerCase().startsWith('vi');
     const T = IS_VI ? {
-      connecting: 'Đang kết nối…',
-      connectedWait: 'Đã kết nối, chờ hình…',
+      connecting: 'Đang kết nối...',
+      connectedWait: 'Đã kết nối, chờ hình...',
       disconnected: 'Không thể kết nối lại. Hãy kiểm tra phiên phát trên điện thoại.',
       retry: 'Thử lại',
-      reconnecting: code => `Mất kết nối (${code}). Đang kết nối lại…`,
+      reconnecting: code => `Mất kết nối (${code}). Đang kết nối lại...`,
       noDecoder: 'Trình duyệt không hỗ trợ WebCodecs hoặc MSE.',
       httpsBtn: 'Bật HTTPS',
+      backBtn: 'Quay lại',
+      searchBtn: 'Tìm kiếm',
+      clipBtn: 'Clipboard',
+      filesBtn: 'Tệp',
       fitBtn: 'Khớp cửa sổ',
       fsBtn: 'Toàn màn hình',
       emptyHint: 'Đã kết nối. Hãy mở một ứng dụng trên điện thoại hoặc từ thanh tác vụ.',
       decodeError: 'Lỗi giải mã',
       noSps: 'Thiếu SPS',
       mseError: 'Lỗi MSE',
+      clipTitle: 'Đồng bộ Clipboard',
+      clipPlaceholder: 'Dán chữ để gửi sang điện thoại...',
+      clipSend: 'Gửi sang điện thoại',
+      clipFromPhone: 'Từ điện thoại:',
+      clipCopy: 'Chép từ điện thoại',
+      clipSentToast: 'Đã gửi clipboard sang điện thoại',
+      clipCopiedToast: 'Đã chép clipboard điện thoại',
+      filesTitle: 'Truyền tệp qua LAN',
+      uploadBtn: 'Tải tệp lên',
+      refreshBtn: 'Làm mới',
+      downloadBtn: 'Tải về',
+      filesEmpty: 'Chưa có tệp nào. Kéo thả tệp vào màn hình để gửi.',
+      dropHint: 'Thả tệp vào đây để gửi sang điện thoại',
+      uploading: (name, pct) => `Đang gửi ${name} (${pct}%)...`,
+      uploaded: name => `Đã gửi xong: ${name}`,
+      uploadFail: name => `Gửi lỗi: ${name}`,
     } : {
-      connecting: 'Connecting…',
-      connectedWait: 'Connected, waiting for video…',
+      connecting: 'Connecting...',
+      connectedWait: 'Connected, waiting for video...',
       disconnected: 'Could not reconnect. Check streaming on your phone.',
       retry: 'Retry',
-      reconnecting: code => `Disconnected (${code}). Reconnecting…`,
+      reconnecting: code => `Disconnected (${code}). Reconnecting...`,
       noDecoder: 'This browser does not support WebCodecs or MSE.',
       httpsBtn: 'Enable HTTPS',
+      backBtn: 'Back',
+      searchBtn: 'Search',
+      clipBtn: 'Clip',
+      filesBtn: 'Files',
       fitBtn: 'Fit Window',
       fsBtn: 'Fullscreen',
       emptyHint: 'Connected. Open an app on your phone or from the taskbar.',
       decodeError: 'Decode error',
       noSps: 'Missing SPS',
       mseError: 'MSE error',
+      clipTitle: 'Clipboard Sync',
+      clipPlaceholder: 'Paste text to send to phone...',
+      clipSend: 'Send to phone',
+      clipFromPhone: 'From phone:',
+      clipCopy: 'Copy from phone',
+      clipSentToast: 'Sent clipboard to phone',
+      clipCopiedToast: 'Copied phone clipboard',
+      filesTitle: 'LAN File Transfer',
+      uploadBtn: 'Upload file',
+      refreshBtn: 'Refresh',
+      downloadBtn: 'Download',
+      filesEmpty: 'No files yet. Drag and drop a file onto the screen to send.',
+      dropHint: 'Drop files to send to phone',
+      uploading: (name, pct) => `Uploading ${name} (${pct}%)...`,
+      uploaded: name => `Uploaded: ${name}`,
+      uploadFail: name => `Upload failed: ${name}`,
     };
 
     document.documentElement.lang = IS_VI ? 'vi' : 'en';
     document.getElementById('httpsBtn').textContent = T.httpsBtn;
+    document.getElementById('backBtn').textContent = T.backBtn;
+    document.getElementById('searchBtn').textContent = T.searchBtn;
+    document.getElementById('clipBtn').textContent = T.clipBtn;
+    document.getElementById('filesBtn').textContent = T.filesBtn;
     document.getElementById('fitBtn').textContent = T.fitBtn;
     document.getElementById('fs').textContent = T.fsBtn;
     document.getElementById('emptyHint').textContent = T.emptyHint;
     document.getElementById('retryBtn').textContent = T.retry;
     document.getElementById('metrics').textContent = T.connecting;
+    document.getElementById('clipTitle').textContent = T.clipTitle;
+    document.getElementById('clipInput').placeholder = T.clipPlaceholder;
+    document.getElementById('clipSendBtn').textContent = T.clipSend;
+    document.getElementById('clipRemoteLabel').textContent = T.clipFromPhone;
+    document.getElementById('clipCopyBtn').textContent = T.clipCopy;
+    document.getElementById('filesTitle').textContent = T.filesTitle;
+    document.getElementById('uploadPickBtn').textContent = T.uploadBtn;
+    document.getElementById('filesRefreshBtn').textContent = T.refreshBtn;
+    document.getElementById('dropOverlay').textContent = T.dropHint;
 
     const canvas = document.getElementById('screen');
     const ctx = canvas.getContext('2d');
@@ -148,6 +309,13 @@
     const hudEl = document.getElementById('hud');
     const emptyHintEl = document.getElementById('emptyHint');
     const retryBox = document.getElementById('retry');
+    const clipPanel = document.getElementById('clipPanel');
+    const filesPanel = document.getElementById('filesPanel');
+    const clipInput = document.getElementById('clipInput');
+    const clipRemoteText = document.getElementById('clipRemoteText');
+    const filesListEl = document.getElementById('filesList');
+    const dropOverlay = document.getElementById('dropOverlay');
+    const webToast = document.getElementById('webToast');
 
     const FLAG_KEY = 2;
 
@@ -158,6 +326,15 @@
     let screenInfo = null;
     let frames = 0, fps = 0, bytes = 0, kbps = 0, dropped = 0, rttMs = null;
     let lastError = '';
+    let latestPhoneClip = '';
+    let toastTimer = 0;
+
+    function showToast(msg) {
+      webToast.textContent = msg;
+      webToast.style.display = 'block';
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { webToast.style.display = 'none'; }, 2800);
+    }
 
     function setStatus(text, ok = null) {
       metricsEl.textContent = text;
@@ -165,7 +342,7 @@
     }
 
     function renderStatus() {
-      const size = screenInfo ? `${screenInfo.width}×${screenInfo.height}` : '?';
+      const size = screenInfo ? `${screenInfo.width}x${screenInfo.height}` : '?';
       const rate = kbps >= 1000 ? `${(kbps / 1000).toFixed(1)} Mbps` : `${kbps} kbps`;
       const pingText = rttMs !== null ? ` · ${rttMs} ms` : '';
       const errText = lastError ? ` · ${lastError}` : '';
@@ -307,6 +484,12 @@
         renderStatus();
       } else if (msg.type === 'pong' && typeof msg.ts === 'number') {
         rttMs = Math.max(0, Date.now() - msg.ts);
+      } else if (msg.type === 'clip' && typeof msg.text === 'string') {
+        latestPhoneClip = msg.text;
+        clipRemoteText.textContent = msg.text;
+        if (navigator.clipboard && navigator.clipboard.writeText && document.hasFocus()) {
+          navigator.clipboard.writeText(msg.text).catch(() => {});
+        }
       }
     }
 
@@ -426,6 +609,7 @@
     window.addEventListener('blur', cancelPointer);
     document.addEventListener('contextmenu', e => e.preventDefault());
     document.addEventListener('wheel', e => {
+      if (clipPanel.contains(e.target) || filesPanel.contains(e.target)) return;
       e.preventDefault();
       const p = toDesktop(e);
       const k = e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? 400 : 1;
@@ -483,7 +667,144 @@
       heldModifiers.clear();
     });
 
+    // Clipboard panel
+    function toggleClipPanel(force) {
+      const open = force !== undefined ? force : !clipPanel.classList.contains('open');
+      filesPanel.classList.remove('open');
+      clipPanel.classList.toggle('open', open);
+      document.getElementById('clipBtn').classList.toggle('active', open);
+      document.getElementById('filesBtn').classList.remove('active');
+      if (open && navigator.clipboard && navigator.clipboard.readText) {
+        navigator.clipboard.readText().then(txt => { if (txt && !clipInput.value) clipInput.value = txt; }).catch(() => {});
+      }
+      if (!open) kbd.focus({ preventScroll: true });
+    }
+    document.getElementById('clipBtn').addEventListener('click', () => toggleClipPanel());
+    document.getElementById('clipClose').addEventListener('click', () => toggleClipPanel(false));
+    document.getElementById('clipSendBtn').addEventListener('click', () => {
+      const text = clipInput.value.trim();
+      if (!text) return;
+      send({ t: 'clip', text });
+      showToast(T.clipSentToast);
+    });
+    document.getElementById('clipCopyBtn').addEventListener('click', () => {
+      if (!latestPhoneClip) return;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(latestPhoneClip).then(() => showToast(T.clipCopiedToast)).catch(() => {});
+      }
+    });
+
+    // Files panel & Drag-and-Drop upload
+    function formatSize(n) {
+      if (n < 1024) return `${n} B`;
+      if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+      return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+    }
+    async function refreshFiles() {
+      try {
+        const res = await fetch('/api/files');
+        const list = await res.json();
+        filesListEl.innerHTML = '';
+        if (!list.length) {
+          const empty = document.createElement('div');
+          empty.style.cssText = 'color:var(--muted);font-size:12px;padding:6px 0';
+          empty.textContent = T.filesEmpty;
+          filesListEl.appendChild(empty);
+          return;
+        }
+        for (const item of list) {
+          const row = document.createElement('div');
+          row.className = 'file-row';
+          const name = document.createElement('span');
+          name.className = 'file-name';
+          name.textContent = item.name;
+          const size = document.createElement('span');
+          size.className = 'file-size';
+          size.textContent = formatSize(item.size);
+          const dl = document.createElement('a');
+          dl.className = 'file-dl';
+          dl.href = `/api/download?name=${encodeURIComponent(item.name)}`;
+          dl.download = item.name;
+          dl.textContent = T.downloadBtn;
+          row.append(name, size, dl);
+          filesListEl.appendChild(row);
+        }
+      } catch (_) {}
+    }
+    function uploadFile(file) {
+      return new Promise(resolve => {
+        const xhr = new XMLHttpRequest();
+        xhr.open('POST', `/api/upload?name=${encodeURIComponent(file.name)}`);
+        xhr.upload.onprogress = ev => {
+          if (ev.lengthComputable) {
+            showToast(T.uploading(file.name, Math.round(ev.loaded * 100 / ev.total)));
+          }
+        };
+        xhr.onload = () => {
+          showToast(xhr.status === 200 ? T.uploaded(file.name) : T.uploadFail(file.name));
+          refreshFiles();
+          resolve();
+        };
+        xhr.onerror = () => {
+          showToast(T.uploadFail(file.name));
+          resolve();
+        };
+        xhr.send(file);
+      });
+    }
+    async function uploadFiles(fileList) {
+      for (const f of Array.from(fileList)) await uploadFile(f);
+    }
+
+    function toggleFilesPanel(force) {
+      const open = force !== undefined ? force : !filesPanel.classList.contains('open');
+      clipPanel.classList.remove('open');
+      filesPanel.classList.toggle('open', open);
+      document.getElementById('filesBtn').classList.toggle('active', open);
+      document.getElementById('clipBtn').classList.remove('active');
+      if (open) refreshFiles();
+      else kbd.focus({ preventScroll: true });
+    }
+    document.getElementById('filesBtn').addEventListener('click', () => toggleFilesPanel());
+    document.getElementById('filesClose').addEventListener('click', () => toggleFilesPanel(false));
+    document.getElementById('filesRefreshBtn').addEventListener('click', refreshFiles);
+    const uploadInput = document.getElementById('uploadInput');
+    document.getElementById('uploadPickBtn').addEventListener('click', () => uploadInput.click());
+    uploadInput.addEventListener('change', () => {
+      if (uploadInput.files?.length) uploadFiles(uploadInput.files);
+      uploadInput.value = '';
+    });
+
+    let dragDepth = 0;
+    window.addEventListener('dragenter', e => {
+      if (e.dataTransfer?.types?.includes('Files')) {
+        dragDepth++;
+        dropOverlay.classList.add('show');
+      }
+    });
+    window.addEventListener('dragover', e => {
+      if (e.dataTransfer?.types?.includes('Files')) e.preventDefault();
+    });
+    window.addEventListener('dragleave', () => {
+      dragDepth = Math.max(0, dragDepth - 1);
+      if (dragDepth === 0) dropOverlay.classList.remove('show');
+    });
+    window.addEventListener('drop', e => {
+      e.preventDefault();
+      dragDepth = 0;
+      dropOverlay.classList.remove('show');
+      if (e.dataTransfer?.files?.length) uploadFiles(e.dataTransfer.files);
+    });
+
     const httpsBtn = document.getElementById('httpsBtn');
+    document.getElementById('backBtn').addEventListener('click', () => {
+      send({ t: 'action', name: 'back' });
+      kbd.focus({ preventScroll: true });
+    });
+    document.getElementById('searchBtn').addEventListener('click', () => {
+      send({ t: 'action', name: 'spotlight' });
+      kbd.focus({ preventScroll: true });
+    });
 
     document.getElementById('fitBtn').addEventListener('click', () => {
       const w = Math.round(window.innerWidth);

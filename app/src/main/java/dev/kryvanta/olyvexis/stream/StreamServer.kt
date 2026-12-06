@@ -40,6 +40,9 @@ class StreamServer(
     private val onKeyFrameNeeded: () -> Unit,
     private val onClientsChanged: (Int) -> Unit,
     private val onClientMessage: (String) -> Unit = {},
+    private val onListFiles: (() -> String)? = null,
+    private val onDownloadFile: ((String) -> java.io.File?)? = null,
+    private val onUploadFile: ((String, Long, InputStream) -> Result<String>)? = null,
 ) {
     companion object {
         const val DEFAULT_PORT = 8765
@@ -207,6 +210,15 @@ class StreamServer(
         if (needKey) onKeyFrameNeeded()
     }
 
+    fun broadcastText(json: String) {
+        val frame = WebSocket.frame(WebSocket.OP_TEXT, json.toByteArray())
+        synchronized(lock) {
+            for (client in clients) {
+                client.queue.offer(frame)
+            }
+        }
+    }
+
     private fun handle(socket: Socket) {
         if (!handshakeSlots.tryAcquire()) return
         var handshakeHeld = true
@@ -225,7 +237,30 @@ class StreamServer(
                     handshakeHeld = false
                 }
             } else {
-                serveFile(output, request)
+                val releaseHandshake = {
+                    deadline?.cancel(false)
+                    if (handshakeHeld) {
+                        handshakeSlots.release()
+                        handshakeHeld = false
+                    }
+                }
+                when {
+                    request.path == "/api/files" && request.method == "GET" -> {
+                        val json = onListFiles?.invoke() ?: "[]"
+                        sendBytes(output, 200, "OK", "application/json; charset=utf-8", json.toByteArray())
+                    }
+                    request.path == "/api/download" && request.method == "GET" -> {
+                        releaseHandshake()
+                        socket.soTimeout = 15_000
+                        serveDownload(output, queryParam(request.query, "name"))
+                    }
+                    request.path == "/api/upload" && request.method == "POST" -> {
+                        releaseHandshake()
+                        socket.soTimeout = 15_000
+                        serveUpload(input, output, request)
+                    }
+                    else -> serveFile(output, request)
+                }
                 socket.close()
             }
         } catch (e: Exception) {
@@ -286,6 +321,75 @@ class StreamServer(
         }
     }
 
+    private fun sendBytes(output: OutputStream, status: Int, reason: String, contentType: String, body: ByteArray) {
+        val header = "HTTP/1.1 $status $reason\r\nContent-Type: $contentType\r\nContent-Length: ${body.size}\r\n" +
+            "Cache-Control: no-store\r\nConnection: close\r\n\r\n"
+        output.write(header.toByteArray())
+        output.write(body)
+        output.flush()
+    }
+
+    private fun serveDownload(output: OutputStream, rawName: String?) {
+        val file = rawName?.let { onDownloadFile?.invoke(it) }
+        if (file == null || !file.isFile) {
+            sendBytes(output, 404, "Not Found", "text/plain; charset=utf-8", "Not found".toByteArray())
+            return
+        }
+        val safeHeaderName = file.name.replace('"', '_')
+        val header = "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\n" +
+            "Content-Disposition: attachment; filename=\"$safeHeaderName\"\r\n" +
+            "Content-Length: ${file.length()}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n"
+        output.write(header.toByteArray())
+        file.inputStream().use { inp ->
+            val buf = ByteArray(32 * 1024)
+            while (true) {
+                val n = inp.read(buf)
+                if (n < 0) break
+                output.write(buf, 0, n)
+            }
+        }
+        output.flush()
+    }
+
+    private fun serveUpload(input: InputStream, output: OutputStream, request: Request) {
+        val handler = onUploadFile
+        if (handler == null) {
+            sendBytes(output, 501, "Not Implemented", "application/json", """{"ok":false,"error":"disabled"}""".toByteArray())
+            return
+        }
+        val rawName = queryParam(request.query, "name") ?: "upload.bin"
+        val contentLength = request.headers["content-length"]?.toLongOrNull()
+        if (contentLength == null || contentLength < 0) {
+            sendBytes(output, 400, "Bad Request", "application/json", """{"ok":false,"error":"missing content-length"}""".toByteArray())
+            return
+        }
+        if (contentLength > FileTransferStore.MAX_UPLOAD_BYTES) {
+            sendBytes(output, 413, "Payload Too Large", "application/json", """{"ok":false,"error":"too large"}""".toByteArray())
+            return
+        }
+        handler(rawName, contentLength, input).fold(
+            onSuccess = { savedName ->
+                val body = org.json.JSONObject().put("ok", true).put("name", savedName).toString().toByteArray()
+                sendBytes(output, 200, "OK", "application/json; charset=utf-8", body)
+            },
+            onFailure = { e ->
+                val body = org.json.JSONObject().put("ok", false).put("error", e.message ?: "upload failed").toString().toByteArray()
+                sendBytes(output, 400, "Bad Request", "application/json; charset=utf-8", body)
+            },
+        )
+    }
+
+    private fun queryParam(query: String, key: String): String? {
+        if (query.isEmpty()) return null
+        for (pair in query.split('&')) {
+            val eq = pair.indexOf('=')
+            if (eq > 0 && pair.substring(0, eq) == key) {
+                return pair.substring(eq + 1)
+            }
+        }
+        return null
+    }
+
     private fun serveFile(output: OutputStream, request: Request) {
         val name = request.path.trimStart('/').ifEmpty { "index.html" }
         // Block path traversal outside the web assets directory.
@@ -313,6 +417,7 @@ class StreamServer(
     private class Request(
         val method: String,
         val path: String,
+        val query: String,
         val headers: Map<String, String>,
     )
 
@@ -338,8 +443,9 @@ class StreamServer(
         if (parts.size < 2) return null
         val target = parts[1]
         val path = target.substringBefore('?')
+        val query = target.substringAfter('?', "")
         val headers = lines.drop(1).associate { it.substringBefore(':').trim().lowercase() to it.substringAfter(':').trim() }
-        return Request(parts[0], path, headers)
+        return Request(parts[0], path, query, headers)
     }
 
     private inner class Client(
