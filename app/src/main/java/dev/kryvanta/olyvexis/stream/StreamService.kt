@@ -53,6 +53,13 @@ class StreamService : Service() {
             .createWifiLock(WifiManager.WIFI_MODE_FULL_LOW_LATENCY, "Olyvexis:wifi")
     }
 
+    override fun onCreate() {
+        super.onCreate()
+        getSystemService(NotificationManager::class.java).createNotificationChannel(
+            NotificationChannel(CHANNEL_ID, getString(R.string.stream_channel_name), NotificationManager.IMPORTANCE_LOW),
+        )
+    }
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     // The wake lock lasts as long as the stream, which has no fixed length; onDestroy releases it.
@@ -148,10 +155,6 @@ class StreamService : Service() {
     }
 
     private fun notification(text: String): Notification {
-        val nm = getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(
-            NotificationChannel(CHANNEL_ID, getString(R.string.stream_channel_name), NotificationManager.IMPORTANCE_LOW),
-        )
         val open = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
         )
@@ -175,10 +178,6 @@ class StreamService : Service() {
 
         fun start(context: Context) {
             context.startForegroundService(Intent(context, StreamService::class.java))
-        }
-
-        fun stop(context: Context) {
-            context.startService(Intent(context, StreamService::class.java).setAction(ACTION_STOP))
         }
     }
 }

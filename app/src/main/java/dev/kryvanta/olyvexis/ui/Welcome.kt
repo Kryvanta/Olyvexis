@@ -49,7 +49,7 @@ object Welcome {
     fun markSeen(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("seen", true).apply()
 }
 
-private enum class Mark { Check, Number, Cannot, Caveat }
+private enum class Mark { Check, Number, Caveat }
 
 private class WelcomePage(
     val icon: ImageVector,
@@ -184,7 +184,6 @@ private fun MarkIcon(mark: Mark, index: Int) {
     val (bg, label) = when (mark) {
         Mark.Check -> Phone.accent to "✓"
         Mark.Number -> Phone.accent to "${index + 1}"
-        Mark.Cannot -> Phone.orange to "✕"
         Mark.Caveat -> DeskColors.SurfaceInteractive to "i"
     }
     Box(

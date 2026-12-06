@@ -24,12 +24,7 @@ import javax.net.ssl.SSLContext
  */
 object SelfSignedTls {
 
-    data class Bundle(
-        val sslContext: SSLContext,
-        val certificate: X509Certificate,
-    )
-
-    fun create(ips: List<String>): Bundle {
+    fun create(ips: List<String>): SSLContext {
         val kpg = KeyPairGenerator.getInstance("EC").apply {
             initialize(ECGenParameterSpec("secp256r1"), SecureRandom())
         }
@@ -97,7 +92,7 @@ object SelfSignedTls {
         val ctx = SSLContext.getInstance("TLS").apply {
             init(kmf.keyManagers, null, SecureRandom())
         }
-        return Bundle(ctx, cert)
+        return ctx
     }
 
     // ---------------------------------------------------------------- ASN.1 DER helpers

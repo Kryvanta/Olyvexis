@@ -173,40 +173,50 @@ object UpdateChecker {
             val error = withContext(Dispatchers.IO) {
                 runCatching {
                     var url = URL(apkUrl)
-                    var conn: HttpURLConnection
-                    // GitHub redirects release downloads to its CDN.
-                    var hops = 0
-                    while (true) {
-                        conn = (url.openConnection() as HttpURLConnection).apply {
-                            connectTimeout = 15_000
-                            readTimeout = 30_000
-                            instanceFollowRedirects = false
-                            setRequestProperty("User-Agent", "Olyvexis")
+                    var conn: HttpURLConnection? = null
+                    try {
+                        // GitHub redirects release downloads to its CDN.
+                        var hops = 0
+                        while (true) {
+                            conn = (url.openConnection() as HttpURLConnection).apply {
+                                connectTimeout = 15_000
+                                readTimeout = 30_000
+                                instanceFollowRedirects = false
+                                setRequestProperty("User-Agent", "Olyvexis")
+                            }
+                            val code = conn.responseCode
+                            if (code in 300..399 && hops++ < 5) {
+                                val location = conn.getHeaderField("Location") ?: error("Missing redirect Location")
+                                val nextUrl = URL(url, location)
+                                require(nextUrl.protocol.equals("https", ignoreCase = true)) {
+                                    "Refusing non-HTTPS redirect"
+                                }
+                                conn.disconnect()
+                                conn = null
+                                url = nextUrl
+                                continue
+                            }
+                            if (code != 200) error("HTTP $code")
+                            break
                         }
-                        val code = conn.responseCode
-                        if (code in 300..399 && hops++ < 5) {
-                            url = URL(url, conn.getHeaderField("Location"))
-                            conn.disconnect()
-                            continue
-                        }
-                        if (code != 200) error("HTTP $code")
-                        break
-                    }
-                    val total = conn.contentLengthLong
-                    conn.inputStream.use { input ->
-                        file.outputStream().use { out ->
-                            val buf = ByteArray(64 * 1024)
-                            var done = 0L
-                            while (true) {
-                                val n = input.read(buf)
-                                if (n < 0) break
-                                out.write(buf, 0, n)
-                                done += n
-                                if (total > 0) _step.value = Step.Downloading(done.toFloat() / total)
+                        val activeConn = checkNotNull(conn)
+                        val total = activeConn.contentLengthLong
+                        activeConn.inputStream.use { input ->
+                            file.outputStream().use { out ->
+                                val buf = ByteArray(64 * 1024)
+                                var done = 0L
+                                while (true) {
+                                    val n = input.read(buf)
+                                    if (n < 0) break
+                                    out.write(buf, 0, n)
+                                    done += n
+                                    if (total > 0) _step.value = Step.Downloading(done.toFloat() / total)
+                                }
                             }
                         }
+                    } finally {
+                        conn?.disconnect()
                     }
-                    conn.disconnect()
                 }.exceptionOrNull()
             }
             if (error != null) {

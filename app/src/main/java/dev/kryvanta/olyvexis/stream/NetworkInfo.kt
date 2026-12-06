@@ -3,6 +3,7 @@ package dev.kryvanta.olyvexis.stream
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.util.Log
 import java.net.Inet4Address
 import java.net.NetworkInterface
 
@@ -36,7 +37,7 @@ object NetworkInfo {
                 .flatMap { it.inetAddresses.toList() }
                 .filter { it is Inet4Address && it.isSiteLocalAddress }
                 .forEach { result += it.hostAddress!! }
-        }
+        }.onFailure { Log.w("Olyvexis/Net", "Could not enumerate local interfaces", it) }
         return result.toList()
     }
 }

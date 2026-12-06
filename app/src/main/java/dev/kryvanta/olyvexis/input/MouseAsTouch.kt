@@ -26,6 +26,17 @@ internal class MouseAsTouch(
     private var y = 0f
     private var finger = Finger.None
     private var release: Job? = null
+    private val fingerProps = arrayOf(
+        MotionEvent.PointerProperties().apply {
+            id = 0
+            toolType = MotionEvent.TOOL_TYPE_FINGER
+        },
+    )
+    private val fingerCoords = arrayOf(
+        MotionEvent.PointerCoords().apply {
+            size = 1f
+        },
+    )
 
     private enum class Finger { None, Drag, LongPress, Wheel }
 
@@ -120,20 +131,15 @@ internal class MouseAsTouch(
     }
 
     private fun emit(action: Int) {
-        val props = MotionEvent.PointerProperties().apply {
-            id = 0
-            toolType = MotionEvent.TOOL_TYPE_FINGER
-        }
-        val coords = MotionEvent.PointerCoords().apply {
+        fingerCoords[0].apply {
             this.x = this@MouseAsTouch.x
             this.y = this@MouseAsTouch.y
             pressure = if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) 0f else 1f
-            size = 1f
         }
         send(
             display,
             MotionEvent.obtain(
-                downTime, SystemClock.uptimeMillis(), action, 1, arrayOf(props), arrayOf(coords),
+                downTime, SystemClock.uptimeMillis(), action, 1, fingerProps, fingerCoords,
                 0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0,
             ),
         )

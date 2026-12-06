@@ -150,8 +150,24 @@ object DesktopController {
 
     var desktopWidth = 1280
     var desktopHeight = 720
+    @Volatile private var lastInteractionMs = System.currentTimeMillis()
+
+    fun touchInteraction() {
+        lastInteractionMs = System.currentTimeMillis()
+    }
 
     init {
+        scope.launch {
+            while (true) {
+                delay(30_000L)
+                val idleMinutes = lockIdleMinutes.value
+                if (idleMinutes > 0 && !lockOpen.value && _windows.value.isNotEmpty() &&
+                    System.currentTimeMillis() - lastInteractionMs >= idleMinutes * 60_000L
+                ) {
+                    lockDesktop()
+                }
+            }
+        }
         scope.launch(Dispatchers.IO) {
             for ((displayId, event) in inputQueue) {
                 runCatching {
@@ -202,18 +218,19 @@ object DesktopController {
         prefs?.edit()?.putString("sticky_note_text", text)?.apply()
     }
 
+    fun toggleOverlay(flag: kotlinx.coroutines.flow.MutableStateFlow<Boolean>) {
+        val next = !flag.value
+        closeOverlays()
+        flag.value = next
+    }
+
     /** Meta + [keyCode] (hardware keyboard on the desktop, or a laptop's keyboard in the browser). */
     fun metaShortcut(keyCode: Int, shift: Boolean, ctrl: Boolean = false) {
         val top = topWindow()
-        fun toggle(flag: MutableStateFlow<Boolean>) {
-            val next = !flag.value
-            closeOverlays()
-            flag.value = next
-        }
         when (keyCode) {
-            KeyEvent.KEYCODE_SPACE -> toggle(spotlightOpen)
-            KeyEvent.KEYCODE_SLASH -> toggle(shortcutsOpen)
-            KeyEvent.KEYCODE_V -> if (shift) toggle(clipboardOpen)
+            KeyEvent.KEYCODE_SPACE -> toggleOverlay(spotlightOpen)
+            KeyEvent.KEYCODE_SLASH -> toggleOverlay(shortcutsOpen)
+            KeyEvent.KEYCODE_V -> if (shift) toggleOverlay(clipboardOpen)
             KeyEvent.KEYCODE_L -> lockDesktop()
             KeyEvent.KEYCODE_S -> if (shift) ScreenCapture.screenshot()
             KeyEvent.KEYCODE_R -> if (shift) ScreenCapture.toggleRecording()
@@ -378,6 +395,10 @@ object DesktopController {
         prefs?.edit()?.putBoolean("auto_hide_taskbar", next)?.apply()
     }
 
+    fun hasOpenOverlay(): Boolean =
+        drawerOpen.value || spotlightOpen.value || shortcutsOpen.value || settingsOpen.value ||
+            clipboardOpen.value || contextMenu.value != null || quickPanelOpen.value
+
     fun closeOverlays() {
         drawerOpen.value = false
         spotlightOpen.value = false
@@ -483,6 +504,7 @@ object DesktopController {
     fun setLockIdleMinutes(minutes: Int) {
         val m = minutes.coerceAtLeast(0)
         lockIdleMinutes.value = m
+        lastInteractionMs = System.currentTimeMillis()
         prefs?.edit()?.putInt("lock_idle_minutes", m)?.apply()
     }
 
@@ -933,12 +955,9 @@ object DesktopController {
         enqueue(state.displayId, event)
     }
 
-    fun forwardToDisplay(displayId: Int, event: MotionEvent) {
-        enqueue(displayId, MotionEvent.obtain(event))
-    }
-
     /** The input loop in init owns [event] from here on and recycles it after injecting. */
     private fun enqueue(displayId: Int, event: android.view.InputEvent) {
+        touchInteraction()
         inputQueue.trySend(displayId to event)
     }
 

@@ -513,29 +513,11 @@ internal fun Desktop() {
                     drawerOpen = drawerOpen,
                     spotlightOpen = spotlightOpen,
                     quickPanelOpen = quickPanelOpen,
-                    onApps = {
-                        DesktopController.quickPanelOpen.value = false
-                        DesktopController.spotlightOpen.value = false
-                        DesktopController.settingsOpen.value = false
-                        DesktopController.clipboardOpen.value = false
-                        DesktopController.drawerOpen.value = !drawerOpen
-                    },
-                    onSpotlight = {
-                        DesktopController.quickPanelOpen.value = false
-                        DesktopController.drawerOpen.value = false
-                        DesktopController.settingsOpen.value = false
-                        DesktopController.clipboardOpen.value = false
-                        DesktopController.spotlightOpen.value = !spotlightOpen
-                    },
+                    onApps = { DesktopController.toggleOverlay(DesktopController.drawerOpen) },
+                    onSpotlight = { DesktopController.toggleOverlay(DesktopController.spotlightOpen) },
                     onCycleWindows = { DesktopController.cycle() },
                     onShowDesktop = { DesktopController.minimizeAll() },
-                    onToggleQuickPanel = {
-                        DesktopController.drawerOpen.value = false
-                        DesktopController.spotlightOpen.value = false
-                        DesktopController.settingsOpen.value = false
-                        DesktopController.clipboardOpen.value = false
-                        DesktopController.quickPanelOpen.value = !quickPanelOpen
-                    },
+                    onToggleQuickPanel = { DesktopController.toggleOverlay(DesktopController.quickPanelOpen) },
                     onItemContextMenu = { app, w, gx, gy ->
                         val pkg = app.component.packageName
                         val pinnedNow = repository.isPinned(pkg)
@@ -1125,9 +1107,11 @@ private fun SystemTray(active: Boolean, onClick: () -> Unit) {
             Spacer(Modifier.width(4.dp))
             Text("${battery.first}%", color = DexTheme.text, fontSize = 12.sp)
         }
+        val timeFmt = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
+        val dateFmt = remember { SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()) }
         Column(horizontalAlignment = Alignment.End) {
-            Text(SimpleDateFormat("HH:mm", Locale.getDefault()).format(now), color = DexTheme.text, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-            Text(SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()).format(now), color = DexTheme.textDim, fontSize = 11.sp)
+            Text(timeFmt.format(now), color = DexTheme.text, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+            Text(dateFmt.format(now), color = DexTheme.textDim, fontSize = 11.sp)
         }
     }
 }
@@ -1167,15 +1151,17 @@ private fun QuickPanel(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
+        val timeFmt = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
+        val dateFmt = remember { SimpleDateFormat("EEEE, dd MMMM yyyy", Locale.getDefault()) }
         Column {
             Text(
-                SimpleDateFormat("HH:mm", Locale.getDefault()).format(now),
+                timeFmt.format(now),
                 color = DexTheme.text,
                 fontSize = 26.sp,
                 fontWeight = FontWeight.Bold,
             )
             Text(
-                SimpleDateFormat("EEEE, dd MMMM yyyy", Locale.getDefault()).format(now),
+                dateFmt.format(now),
                 color = DexTheme.textDim,
                 fontSize = 12.sp,
             )
@@ -1630,7 +1616,6 @@ private fun WindowFrame(window: AppWindow) {
     var shown by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { shown = true }
     val appear by animateFloatAsState(if (shown) 1f else 0f, tween(160), label = "appear")
-    var dragPointer by remember { mutableStateOf<Offset?>(null) }
     val edge = 12
     val focusManager = LocalFocusManager.current
 
@@ -1674,7 +1659,6 @@ private fun WindowFrame(window: AppWindow) {
                         onDragEnd = {
                             val snap = DesktopController.snapPreview.value
                             DesktopController.snapPreview.value = null
-                            dragPointer = null
                             if (snap != null) {
                                 DesktopController.snap(window.id, snap)
                             } else {
@@ -1683,13 +1667,11 @@ private fun WindowFrame(window: AppWindow) {
                         },
                         onDragCancel = {
                             DesktopController.snapPreview.value = null
-                            dragPointer = null
                         },
                     ) { change, drag ->
                         change.consume()
                         val current = DesktopController.windows.value.firstOrNull { it.id == window.id } ?: window
                         val p = Offset(current.x + change.position.x, current.y + change.position.y)
-                        dragPointer = p
                         val corner = 80
                         val bottomLimit = DesktopController.desktopHeight - DesktopController.TASKBAR - corner
                         DesktopController.snapPreview.value = when {

@@ -4,22 +4,23 @@ import android.annotation.SuppressLint
 import android.content.AttributionSource
 import android.content.Context
 import android.content.ContextWrapper
-import android.os.Build
 import android.os.Process
 
 /**
- * Fake Context for the shell process: system services verify that the package name matches the
- * caller UID (e.g. DisplayManagerService.createVirtualDisplay), so it must be `com.android.shell`.
- * Same pattern as scrcpy's FakeContext.
+ * Fake Context for the Shizuku UserService process: system services verify that the package name
+ * matches the caller UID (e.g. DisplayManagerService.createVirtualDisplay), so UID 2000 uses
+ * `com.android.shell` and UID 0 (Root Shizuku) uses `android`.
  */
 class ShellContext(base: Context) : ContextWrapper(base) {
-    override fun getPackageName() = SHELL_PACKAGE
+    private val effectivePackageName = packageNameForUid(Process.myUid())
 
-    override fun getOpPackageName() = SHELL_PACKAGE
+    override fun getPackageName() = effectivePackageName
+
+    override fun getOpPackageName() = effectivePackageName
 
     @SuppressLint("NewApi")
     override fun getAttributionSource(): AttributionSource =
-        AttributionSource.Builder(Process.myUid()).setPackageName(SHELL_PACKAGE).build()
+        AttributionSource.Builder(Process.myUid()).setPackageName(effectivePackageName).build()
 
     override fun getDeviceId() = 0 // Context.DEVICE_ID_DEFAULT
 
@@ -27,7 +28,9 @@ class ShellContext(base: Context) : ContextWrapper(base) {
 
     companion object {
         const val SHELL_PACKAGE = "com.android.shell"
+        const val ROOT_PACKAGE = "android"
 
-        fun supportsAttribution() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+        fun packageNameForUid(uid: Int): String =
+            if (uid == 0) ROOT_PACKAGE else SHELL_PACKAGE
     }
 }

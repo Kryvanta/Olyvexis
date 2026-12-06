@@ -45,12 +45,8 @@ object GamepadInput {
             KeyEvent.KEYCODE_BUTTON_A -> ActiveInput.handle(InputEvent.Button(MouseButton.Primary, down))
             KeyEvent.KEYCODE_BUTTON_X -> ActiveInput.handle(InputEvent.Button(MouseButton.Secondary, down))
             KeyEvent.KEYCODE_BUTTON_B -> ActiveInput.handle(InputEvent.Key(KeyEvent.KEYCODE_BACK, down, 0))
-            KeyEvent.KEYCODE_BUTTON_START -> if (down) DesktopController.drawerOpen.value = !DesktopController.drawerOpen.value
-            KeyEvent.KEYCODE_BUTTON_SELECT -> if (down) {
-                val next = !DesktopController.spotlightOpen.value
-                DesktopController.closeOverlays()
-                DesktopController.spotlightOpen.value = next
-            }
+            KeyEvent.KEYCODE_BUTTON_START -> if (down) DesktopController.toggleOverlay(DesktopController.drawerOpen)
+            KeyEvent.KEYCODE_BUTTON_SELECT -> if (down) DesktopController.toggleOverlay(DesktopController.spotlightOpen)
             KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT ->
                 ActiveInput.handle(InputEvent.Key(event.keyCode, down, 0))
             else -> return false
@@ -69,15 +65,18 @@ object GamepadInput {
         ly = event.getAxisValue(MotionEvent.AXIS_Y)
         rx = event.getAxisValue(MotionEvent.AXIS_Z)
         ry = event.getAxisValue(MotionEvent.AXIS_RZ)
-        // Steady movement only while a stick is held off-centre.
+        // Steady movement only while a stick is held off-centre and an input session is active.
         if (moving() && mover?.isActive != true) {
             mover = scope.launch {
-                while (isActive && moving()) {
+                while (isActive && ActiveInput.current != null && moving()) {
                     if (abs(lx) > 0.12f || abs(ly) > 0.12f) {
                         ActiveInput.handle(InputEvent.PointerMove(lx * abs(lx) * 18f, ly * abs(ly) * 18f))
                     }
                     if (abs(rx) > 0.15f || abs(ry) > 0.15f) ActiveInput.handle(InputEvent.Scroll(-rx * 6f, -ry * 6f))
                     delay(16)
+                }
+                if (ActiveInput.current == null) {
+                    lx = 0f; ly = 0f; rx = 0f; ry = 0f
                 }
             }
         }

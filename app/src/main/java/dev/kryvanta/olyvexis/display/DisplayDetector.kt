@@ -75,9 +75,10 @@ class DisplayDetector(context: Context) {
     }
 
     private fun typeOf(display: Display): Int? =
-        runCatching { Display::class.java.getMethod("getType").invoke(display) as Int }.getOrNull()
+        runCatching { getTypeMethod?.invoke(display) as Int }.getOrNull()
 
     private companion object {
+        val getTypeMethod = runCatching { Display::class.java.getMethod("getType") }.getOrNull()
         // Display.TYPE_* (hidden)
         const val TYPE_EXTERNAL = 2
         const val TYPE_WIFI = 3

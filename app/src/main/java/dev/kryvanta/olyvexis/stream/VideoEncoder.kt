@@ -31,16 +31,21 @@ class VideoEncoder(
     fun prepare(): Surface {
         val codec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
         try {
-            codec.configure(format(withProfile = true), null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
-        } catch (e: Exception) {
-            // Some encoders reject KEY_PROFILE/KEY_LOW_LATENCY: fall back to minimal config.
-            Log.w(TAG, "Full encoder config rejected, trying the minimal one", e)
-            codec.reset()
-            codec.configure(format(withProfile = false), null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+            try {
+                codec.configure(format(withProfile = true), null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+            } catch (e: Exception) {
+                // Some encoders reject KEY_PROFILE/KEY_LOW_LATENCY: fall back to minimal config.
+                Log.w(TAG, "Full encoder config rejected, trying the minimal one", e)
+                codec.reset()
+                codec.configure(format(withProfile = false), null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+            }
+            inputSurface = codec.createInputSurface()
+            this.codec = codec
+            return inputSurface
+        } catch (t: Throwable) {
+            runCatching { codec.release() }
+            throw t
         }
-        inputSurface = codec.createInputSurface()
-        this.codec = codec
-        return inputSurface
     }
 
     private fun format(withProfile: Boolean) =
@@ -68,28 +73,28 @@ class VideoEncoder(
         worker = thread(name = "h264-encoder") {
             val info = MediaCodec.BufferInfo()
             while (running) {
-                val index = try {
-                    codec.dequeueOutputBuffer(info, 100_000)
-                } catch (e: IllegalStateException) {
+                try {
+                    val index = codec.dequeueOutputBuffer(info, 100_000)
+                    if (index < 0) continue
+                    val buffer = codec.getOutputBuffer(index)
+                    if (buffer != null && info.size > 0) {
+                        val data = ByteArray(info.size)
+                        buffer.position(info.offset)
+                        buffer.get(data)
+                        onPacket(
+                            EncodedPacket(
+                                data = data,
+                                ptsUs = info.presentationTimeUs,
+                                isKeyFrame = info.flags and MediaCodec.BUFFER_FLAG_KEY_FRAME != 0,
+                                isConfig = info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG != 0,
+                            ),
+                        )
+                    }
+                    codec.releaseOutputBuffer(index, false)
+                    if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) break
+                } catch (_: IllegalStateException) {
                     break // codec stopped
                 }
-                if (index < 0) continue
-                val buffer = codec.getOutputBuffer(index)
-                if (buffer != null && info.size > 0) {
-                    val data = ByteArray(info.size)
-                    buffer.position(info.offset)
-                    buffer.get(data)
-                    onPacket(
-                        EncodedPacket(
-                            data = data,
-                            ptsUs = info.presentationTimeUs,
-                            isKeyFrame = info.flags and MediaCodec.BUFFER_FLAG_KEY_FRAME != 0,
-                            isConfig = info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG != 0,
-                        ),
-                    )
-                }
-                codec.releaseOutputBuffer(index, false)
-                if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) break
             }
         }
     }
@@ -107,10 +112,10 @@ class VideoEncoder(
         worker = null
         codec?.run {
             runCatching { stop() }
-            release()
+            runCatching { release() }
         }
         codec = null
-        if (::inputSurface.isInitialized) inputSurface.release()
+        if (::inputSurface.isInitialized) runCatching { inputSurface.release() }
     }
 
     companion object {

@@ -3,7 +3,6 @@ package dev.kryvanta.olyvexis.stream
 import android.util.Base64
 import java.io.EOFException
 import java.io.InputStream
-import java.io.OutputStream
 import java.security.MessageDigest
 
 /** Minimal WebSocket (RFC 6455) server helper: handshake, frame write, and browser frame read. */
@@ -28,8 +27,13 @@ object WebSocket {
             "Sec-WebSocket-Accept: ${acceptKey(clientKey)}\r\n\r\n"
 
     /** Build a complete WebSocket frame (server-to-client frames are unmasked). */
-    fun frame(opcode: Int, payload: ByteArray): ByteArray {
-        val len = payload.size
+    fun frame(opcode: Int, payload: ByteArray): ByteArray =
+        frameHeader(opcode, payload.size) { out, off ->
+            System.arraycopy(payload, 0, out, off, payload.size)
+        }
+
+    /** Build a complete WebSocket frame writing [len] payload bytes directly via [writePayload]. */
+    inline fun frameHeader(opcode: Int, len: Int, writePayload: (ByteArray, Int) -> Unit): ByteArray {
         val headerSize = when {
             len < 126 -> 2
             len <= 0xFFFF -> 4
@@ -49,7 +53,7 @@ object WebSocket {
                 for (i in 0 until 8) out[2 + i] = (len.toLong() shr (56 - 8 * i)).toByte()
             }
         }
-        System.arraycopy(payload, 0, out, headerSize, len)
+        writePayload(out, headerSize)
         return out
     }
 
@@ -91,10 +95,5 @@ object WebSocket {
             if (n < 0) throw EOFException()
             off += n
         }
-    }
-
-    fun OutputStream.writeFrame(bytes: ByteArray) {
-        write(bytes)
-        flush()
     }
 }

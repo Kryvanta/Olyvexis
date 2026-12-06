@@ -20,7 +20,6 @@
     <string name="cable_launch_blocked">Android could not open the desktop on this display. Use Laptop to open the desktop in a browser over Wi-Fi.</string>
 
     <!-- Pad buttons & Trackpad -->
-    <string name="btn_apps">Apps</string>
     <string name="btn_display">Display</string>
     <string name="btn_laptop">Laptop</string>
     <string name="btn_settings">Settings</string>
@@ -38,14 +37,10 @@
     <string name="compose_send">Send text</string>
 
     <!-- Sheets -->
-    <string name="sheet_apps_title">Apps</string>
-    <string name="sheet_apps_empty_hint">Connect a display or tap Laptop first, then open apps here as desktop windows.</string>
-    <string name="sheet_apps_search">Search apps</string>
-
     <string name="sheet_laptop_title">Laptop or TV</string>
     <string name="sheet_laptop_desc">Show the desktop in a laptop or TV browser on the same Wi-Fi. Your laptop mouse and keyboard control the desktop.</string>
     <string name="sheet_laptop_start">Start streaming</string>
-    <string name="sheet_laptop_starting">Creating desktop…</string>
+    <string name="sheet_laptop_starting">Creating desktop...</string>
     <string name="sheet_laptop_open_url">Open this address in your laptop browser:</string>
     <string name="sheet_laptop_no_ip">Phone is not connected to Wi-Fi or Hotspot.</string>
     <string name="sheet_laptop_open_access_warning">Anyone on this network can view and control your desktop while streaming is on.</string>
@@ -63,6 +58,8 @@
     <string name="setting_shizuku">Shizuku</string>
     <string name="setting_shizuku_ready">Connected</string>
     <string name="setting_shizuku_not_ready">Not ready</string>
+    <string name="setting_hyperos_unlock">Unlock external display (HyperOS / Root)</string>
+    <string name="setting_hyperos_unlocking">Applying Root display rules...</string>
     <string name="setting_guide">Welcome guide</string>
 
     <string name="sheet_shizuku_title">Shizuku</string>
@@ -87,15 +84,18 @@
     <string name="shizuku_grant">Grant permission</string>
     <string name="shizuku_denied">Permission denied. Open Shizuku > Authorized applications, enable Olyvexis, then return.</string>
     <string name="shizuku_ready_shell">Shizuku connected (shell uid 2000).</string>
-    <string name="shizuku_ready_root">Shizuku is running as root (uid 0). If virtual display creation fails, start Shizuku via Wireless Debugging instead.</string>
+    <string name="shizuku_ready_root">Shizuku connected (root uid 0).</string>
+    <string name="shizuku_start_root">Start Shizuku via Root</string>
+    <string name="shizuku_starting_root">Starting Shizuku...</string>
+    <string name="shizuku_root_failed">Root launch failed. Grant Olyvexis Superuser in KernelSU/Magisk or start Shizuku via Wireless Debugging.</string>
     <string name="shizuku_test_cmd">Run shell test</string>
-    <string name="shizuku_testing">Running…</string>
+    <string name="shizuku_testing">Running...</string>
 
     <!-- Welcome -->
     <string name="welcome_p1_title">Connect a display</string>
     <string name="welcome_p1_l1">Plug your phone into a monitor or TV with a USB-C to HDMI/DisplayPort cable (if supported).</string>
     <string name="welcome_p1_l2">Or tap Laptop: the desktop opens in a laptop or TV browser on the same Wi-Fi.</string>
-    <string name="welcome_p1_l3">If your device has its own desktop mode (Samsung DeX, Honor PC mode…), turn it off before plugging in.</string>
+    <string name="welcome_p1_l3">If your device has its own desktop mode (Samsung DeX, Honor PC mode...), turn it off before plugging in.</string>
     <string name="welcome_p1_l4">The desktop appears on the big screen; your phone becomes the trackpad and keyboard.</string>
 
     <string name="welcome_p2_title">Start Shizuku</string>
@@ -112,7 +112,7 @@
     <string name="welcome_p4_title">Keyboard and mouse</string>
     <string name="welcome_p4_l1">In Laptop mode, your laptop\'s mouse and keyboard control the desktop directly.</string>
     <string name="welcome_p4_l2">Bluetooth or USB-hub keyboards and mice work right away.</string>
-    <string name="welcome_p4_l3">Or type in the bottom field on your phone in any language (Telex, VNI…).</string>
+    <string name="welcome_p4_l3">Or type in the bottom field on your phone in any language (Telex, VNI...).</string>
     <string name="welcome_p4_l4">Meta opens the app drawer, Alt+F4 closes windows, Meta+arrows snap to screen halves.</string>
 
     <string name="welcome_start">Start using Olyvexis</string>
@@ -120,7 +120,7 @@
     <string name="welcome_skip">Skip</string>
 
     <!-- Stream notification & Preview -->
-    <string name="notif_starting">Starting…</string>
+    <string name="notif_starting">Starting...</string>
     <string name="notif_title">Olyvexis is streaming</string>
     <string name="notif_stop">Stop</string>
     <string name="notif_running">Streaming · %1$s</string>
@@ -128,7 +128,7 @@
 
     <!-- Desktop UI -->
     <string name="desk_apps">Apps</string>
-    <string name="desk_search_apps">Search apps…</string>
+    <string name="desk_search_apps">Search apps...</string>
     <string name="desk_recent">Recent</string>
     <string name="desk_all_apps">All apps</string>
     <string name="desk_open_app">Open %1$s</string>
@@ -159,7 +159,7 @@
 
     <!-- Quick Search, Widgets, Shortcuts, Settings & Auto-hide -->
     <string name="desk_search_title">Quick Search</string>
-    <string name="desk_spotlight_hint">Search apps, windows, or calculate (e.g. 12*3+4)…</string>
+    <string name="desk_spotlight_hint">Search apps, windows, or calculate (e.g. 12*3+4)...</string>
     <string name="desk_spotlight_answer">Answer</string>
     <string name="desk_spotlight_copy_hint">Press Enter to copy</string>
     <string name="desk_spotlight_window">Open window</string>
@@ -181,14 +181,9 @@
     <string name="desk_shortcut_close">Close window</string>
     <string name="desk_shortcut_help">Keyboard shortcuts</string>
     <string name="desk_shortcut_esc">Close overlay / menu</string>
-    <string name="desk_settings_title">Desktop Settings</string>
-    <string name="desk_settings_display">Display</string>
-    <string name="desk_settings_desktop">Desktop</string>
     <string name="desk_settings_wallpaper">Wallpaper</string>
     <string name="desk_settings_wallpaper_dynamic">Dynamic</string>
     <string name="desk_settings_brightness">Brightness</string>
-    <string name="desk_settings_input">Trackpad &amp; Input</string>
-    <string name="desk_settings_system">System</string>
     <string name="desk_settings_android">Android System Settings</string>
     <string name="desk_settings_android_desc">Open full device settings in a desktop window</string>
     <string name="desk_settings_open">Open</string>
@@ -198,7 +193,7 @@
     <string name="desk_clipboard_empty">No copied items yet</string>
     <string name="desk_clipboard_clear">Clear</string>
     <string name="desk_note_title">Sticky Note</string>
-    <string name="desk_note_hint">Write a quick note…</string>
+    <string name="desk_note_hint">Write a quick note...</string>
     <string name="desk_lock_action">Lock</string>
     <string name="desk_lock_hint">Click or press Enter to unlock</string>
     <string name="desk_shortcut_clipboard">Clipboard history</string>
@@ -210,7 +205,7 @@
     <string name="desk_widget_start">Start</string>
     <string name="desk_widget_reset">Reset</string>
     <string name="desk_widget_weekdays">M,T,W,T,F,S,S</string>
-    <string name="desk_menu_more">More…</string>
+    <string name="desk_menu_more">More...</string>
 
     <!-- iDesk parity: typing, shortcuts, updates, crash reports -->
     <string name="btn_typing">Typing</string>
@@ -224,16 +219,16 @@
     <string name="setting_reset">Reset to defaults</string>
     <string name="setting_check_updates">Check for updates</string>
     <string name="setting_auto_updates">Check for updates automatically</string>
-    <string name="update_checking">Checking…</string>
+    <string name="update_checking">Checking...</string>
     <string name="update_unreachable">Could not reach GitHub. Try again later.</string>
     <string name="update_available">Olyvexis %1$s is available</string>
     <string name="update_latest">Olyvexis %1$s is the latest version.</string>
     <string name="update_banner_detail">You have %1$s. Your settings stay after updating.</string>
     <string name="update_action">Update</string>
     <string name="update_install">Install Olyvexis %1$s</string>
-    <string name="update_downloading">Downloading… %1$d%%</string>
-    <string name="update_downloading_toast">Downloading Olyvexis %1$s…</string>
-    <string name="update_installing">Opening the installer…</string>
+    <string name="update_downloading">Downloading... %1$d%%</string>
+    <string name="update_downloading_toast">Downloading Olyvexis %1$s...</string>
+    <string name="update_installing">Opening the installer...</string>
     <string name="update_download_failed">Could not download the update: %1$s</string>
     <string name="update_install_failed">Could not open the installer. Allow Olyvexis to install apps, then try again.</string>
     <string name="crash_notice">Olyvexis closed unexpectedly last time. Send the report on GitHub so it can be fixed? You can read it before submitting.</string>
@@ -259,11 +254,11 @@
     <string name="capture_stop_recording">Stop recording</string>
     <string name="capture_saved_screenshot">Screenshot saved to Pictures/Olyvexis</string>
     <string name="capture_saved_recording">Recording saved to Movies/Olyvexis</string>
-    <string name="capture_recording_started">Recording the desktop… (no sound)</string>
+    <string name="capture_recording_started">Recording the desktop... (no sound)</string>
     <string name="capture_failed">Could not capture the screen: %1$s</string>
     <string name="capture_needs_android14">Screenshots and recording need Android 14 or newer.</string>
     <string name="wallpaper_reset_default">Restore default desktop wallpaper</string>
-    <string name="wallpaper_choose_photo">Choose a photo…</string>
+    <string name="wallpaper_choose_photo">Choose a photo...</string>
     <string name="wallpaper_use_photo">Use my photo</string>
     <string name="wallpaper_photo_failed">Could not open that photo.</string>
     <string name="widget_clock">Clock</string>
@@ -299,7 +294,6 @@
     <string name="stream_quality_auto">Auto (1080p)</string>
     <string name="stream_quality_balanced">Balanced (720p)</string>
     <string name="stream_quality_smooth">Smooth (Low)</string>
-    <string name="desk_settings_personalization">Personalization</string>
     <string name="desk_settings_multitasking">Multitasking</string>
     <string name="desk_settings_privacy_lock">Privacy &amp; Lock</string>
     <string name="desk_settings_about">About</string>

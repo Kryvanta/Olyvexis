@@ -33,12 +33,13 @@
 
 ## First-time setup
 
-### 1. Start Shizuku (no root, no PC)
+### 1. Start Shizuku (Non-Root Wireless Debugging or 1-tap Root)
 
 1. Install [Shizuku](https://shizuku.rikka.app/) and enable Developer Options on your phone (`Settings > About phone`, tap **Build number** 7 times).
 2. Connect to Wi-Fi, enable **Wireless debugging** in Developer Options, and open Shizuku.
 3. Tap **Pair** in Shizuku, choose **Pair device with pairing code** in Wireless debugging, and enter the 6-digit code in Shizuku's notification.
 4. Tap **Start** in Shizuku, then open Olyvexis and grant permission. After each phone reboot, open Shizuku and tap **Start** again.
+5. **Root option**: On devices rooted with KernelSU or Magisk, tap **Start Shizuku via Root** directly in the Olyvexis onboarding guide. `ShellContext` supports both UID 2000 (`com.android.shell`) and UID 0 (`android`). On Xiaomi / HyperOS devices, **Settings > Unlock external display (HyperOS / Root)** applies `persist.security.adbinput`, desktop/freeform flags, orientation unlock, and Root `am start --display` fallback (hardware USB 2.0 ports without DP Alt Mode still require Laptop mode or a DisplayLink adapter).
 
 ### 2. Connect a screen or browser
 
@@ -79,6 +80,6 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 ./gradlew assembleDebug lintDebug
 ```
 
-- Push a `v*` tag (for example `v0.2.6`) to build and publish a signed release APK via GitHub Actions.
+- Push a `v*` tag (for example `v0.3.0`) to build and publish a signed release APK via GitHub Actions.
 
 [AGPL-3.0](LICENSE) - Kryvanta - Olyvexis is not affiliated with Google, Shizuku or any device vendor.

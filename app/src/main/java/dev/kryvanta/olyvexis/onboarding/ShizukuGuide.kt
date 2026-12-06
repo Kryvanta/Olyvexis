@@ -5,8 +5,8 @@ import androidx.compose.runtime.setValue
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.provider.Settings
+import android.util.Log
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -28,7 +28,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
@@ -44,6 +43,7 @@ import dev.kryvanta.olyvexis.ui.DeskIcons
 import dev.kryvanta.olyvexis.ui.DeskRadius
 import dev.kryvanta.olyvexis.ui.PrimaryActionButton
 import dev.kryvanta.olyvexis.ui.SecondaryActionButton
+import dev.kryvanta.olyvexis.update.UpdateChecker
 import kotlinx.coroutines.launch
 
 private const val SHIZUKU_PACKAGE = "moe.shizuku.privileged.api"
@@ -115,9 +115,38 @@ fun ShizukuStepContent(state: ShizukuState) {
                     if (isInstalled(context, SHIZUKU_PACKAGE)) {
                         SecondaryActionButton(stringResource(R.string.shizuku_open), onClick = { openShizuku(context) }, modifier = Modifier.weight(1f))
                     } else {
-                        SecondaryActionButton(stringResource(R.string.shizuku_download), onClick = { openUrl(context, SHIZUKU_DOWNLOAD) }, modifier = Modifier.weight(1f))
+                        SecondaryActionButton(stringResource(R.string.shizuku_download), onClick = { UpdateChecker.openUrl(context, SHIZUKU_DOWNLOAD) }, modifier = Modifier.weight(1f))
                     }
                     SecondaryActionButton(stringResource(R.string.shizuku_dev_options), onClick = { openDeveloperOptions(context) }, modifier = Modifier.weight(1f))
+                }
+                val scope = rememberCoroutineScope()
+                var startingRoot by remember { mutableStateOf(false) }
+                var rootMessage by remember { mutableStateOf<String?>(null) }
+
+                if (isInstalled(context, SHIZUKU_PACKAGE)) {
+                    SecondaryActionButton(
+                        text = stringResource(if (startingRoot) R.string.shizuku_starting_root else R.string.shizuku_start_root),
+                        enabled = !startingRoot,
+                        onClick = {
+                            startingRoot = true
+                            rootMessage = null
+                            scope.launch {
+                                val res = ShizukuManager.startShizukuWithRoot(context)
+                                if (!res.isSuccess) {
+                                    rootMessage = res.stderr.ifBlank { res.stdout.ifBlank { context.getString(R.string.shizuku_root_failed) } }
+                                }
+                                startingRoot = false
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                rootMessage?.let { msg ->
+                    Text(
+                        msg,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = DeskColors.Warning,
+                    )
                 }
                 PrimaryActionButton(
                     text = stringResource(R.string.shizuku_recheck),
@@ -129,7 +158,7 @@ fun ShizukuStepContent(state: ShizukuState) {
             ShizukuState.Outdated -> {
                 Text(stringResource(R.string.shizuku_outdated), style = MaterialTheme.typography.bodyMedium)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SecondaryActionButton(stringResource(R.string.shizuku_update), onClick = { openUrl(context, SHIZUKU_DOWNLOAD) }, modifier = Modifier.weight(1f))
+                    SecondaryActionButton(stringResource(R.string.shizuku_update), onClick = { UpdateChecker.openUrl(context, SHIZUKU_DOWNLOAD) }, modifier = Modifier.weight(1f))
                     PrimaryActionButton(stringResource(R.string.shizuku_recheck), icon = DeskIcons.Refresh, onClick = ShizukuManager::refresh, modifier = Modifier.weight(1f))
                 }
             }
@@ -155,25 +184,10 @@ fun ShizukuStepContent(state: ShizukuState) {
             }
             ShizukuState.Ready -> {
                 val isRoot = ShizukuManager.serverUid() == 0
-                if (isRoot) {
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(DeskRadius.Control))
-                            .background(DeskColors.WarningContainer)
-                            .padding(12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Icon(DeskIcons.Warning, contentDescription = null, tint = DeskColors.Warning, modifier = Modifier.size(18.dp))
-                        Text(
-                            stringResource(R.string.shizuku_ready_root),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = DeskColors.TextPrimary,
-                        )
-                    }
-                } else {
-                    Text(stringResource(R.string.shizuku_ready_shell), style = MaterialTheme.typography.bodyMedium)
-                }
+                Text(
+                    stringResource(if (isRoot) R.string.shizuku_ready_root else R.string.shizuku_ready_shell),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
                 ShellTest()
             }
         }
@@ -231,11 +245,7 @@ private fun isInstalled(context: Context, pkg: String) =
 private fun openShizuku(context: Context) {
     val intent = context.packageManager.getLaunchIntentForPackage(SHIZUKU_PACKAGE)
     if (intent != null) context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-    else openUrl(context, SHIZUKU_DOWNLOAD)
-}
-
-private fun openUrl(context: Context, url: String) {
-    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    else UpdateChecker.openUrl(context, SHIZUKU_DOWNLOAD)
 }
 
 private fun openDeveloperOptions(context: Context) {
@@ -244,8 +254,10 @@ private fun openDeveloperOptions(context: Context) {
         try {
             context.startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             return
-        } catch (_: ActivityNotFoundException) {
-        } catch (_: SecurityException) {
+        } catch (e: ActivityNotFoundException) {
+            Log.d("Olyvexis/Guide", "Action $action unavailable", e)
+        } catch (e: SecurityException) {
+            Log.w("Olyvexis/Guide", "Action $action rejected", e)
         }
     }
 }

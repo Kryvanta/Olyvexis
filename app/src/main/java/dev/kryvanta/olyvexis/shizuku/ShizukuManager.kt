@@ -10,12 +10,24 @@ import dev.kryvanta.olyvexis.BuildConfig
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import rikka.shizuku.Shizuku
+import java.io.File
+
+/** Active privilege backend backing Olyvexis. */
+enum class PrivilegeMode {
+    /** Shizuku daemon running as Root (UID 0). */
+    ROOT_SHIZUKU,
+    /** Shizuku daemon running as Shell (UID 2000 via ADB/Wireless Debugging). */
+    ADB_SHIZUKU,
+    /** Shizuku is not ready. */
+    NONE,
+}
 
 /** Shizuku connection state in progression order. */
 enum class ShizukuState {
@@ -46,8 +58,16 @@ object ShizukuManager {
     private const val BIND_TIMEOUT_MS = 10_000L
     const val DEFAULT_COMMAND_TIMEOUT_MS = 15_000L
 
+    private const val SHIZUKU_PACKAGE = "moe.shizuku.privileged.api"
+    private const val ROOT_PROBE_TIMEOUT_MS = 2_000L
+    private const val SU_PATH_PREFIX =
+        "PATH=/product/bin:/apex/com.android.runtime/bin:/system/bin:/system/xbin:/sbin:/debug_ramdisk:\$PATH"
+
     private val _state = MutableStateFlow(ShizukuState.NotRunning)
     val state: StateFlow<ShizukuState> = _state.asStateFlow()
+
+    private val _privilegeMode = MutableStateFlow(PrivilegeMode.NONE)
+    val privilegeMode: StateFlow<PrivilegeMode> = _privilegeMode.asStateFlow()
 
     private val lock = Any()
     private var service: IShellService? = null
@@ -83,6 +103,7 @@ object ShizukuManager {
         synchronized(lock) { service = null }
         failPending(ShizukuException("Shizuku stopped"))
         _state.value = ShizukuState.NotRunning
+        _privilegeMode.value = PrivilegeMode.NONE
     }
     private val permissionResult =
         Shizuku.OnRequestPermissionResultListener { requestCode, _ ->
@@ -107,7 +128,7 @@ object ShizukuManager {
     }
 
     fun refresh() {
-        _state.value = try {
+        val nextState = try {
             when {
                 !Shizuku.pingBinder() -> ShizukuState.NotRunning
                 Shizuku.isPreV11() -> ShizukuState.Outdated
@@ -120,12 +141,73 @@ object ShizukuManager {
             Log.w(TAG, "Could not check Shizuku", e)
             ShizukuState.NotRunning
         }
+        _state.value = nextState
+        _privilegeMode.value = if (nextState == ShizukuState.Ready) {
+            privilegeModeForUid(serverUid())
+        } else {
+            PrivilegeMode.NONE
+        }
+    }
+
+    /** Maps Shizuku server UID to [PrivilegeMode]. Both UID 2000 and UID 0 are supported. */
+    fun privilegeModeForUid(uid: Int?): PrivilegeMode = when (uid) {
+        0 -> PrivilegeMode.ROOT_SHIZUKU
+        null -> PrivilegeMode.NONE
+        else -> PrivilegeMode.ADB_SHIZUKU
+    }
+
+    /** Returns true if this app currently holds Root (su) permission. */
+    fun isRootAvailable(): Boolean {
+        val res = execRoot("id", ROOT_PROBE_TIMEOUT_MS)
+        return res.isSuccess && res.stdout.contains("uid=0")
+    }
+
+    /** Executes a shell command with Root (`su -c`) and timeout protection. */
+    fun execRoot(
+        command: String,
+        timeoutMs: Long = DEFAULT_COMMAND_TIMEOUT_MS,
+    ): ShellResult {
+        val escaped = "'" + command.replace("'", "'\\''") + "'"
+        return ProcessRunner.run(
+            command = arrayOf("/system/bin/sh", "-c", "$SU_PATH_PREFIX exec su -c $escaped"),
+            timeoutMs = timeoutMs,
+            threadPrefix = "olyvexis-root",
+            errorFallback = "Root launch failed",
+        )
+    }
+
+    /**
+     * Starts the Shizuku daemon via Root (`su`) using Shizuku's bundled `libshizuku.so` binary so
+     * rooted devices do not have to re-pair Wireless Debugging after a reboot.
+     */
+    suspend fun startShizukuWithRoot(context: Context): ShellResult = withContext(Dispatchers.IO) {
+        val nativeDir = runCatching {
+            context.packageManager.getApplicationInfo(SHIZUKU_PACKAGE, 0).nativeLibraryDir
+        }.getOrNull() ?: return@withContext ShellResult(
+            ShellResult.EXIT_ERROR,
+            "",
+            "Shizuku app ($SHIZUKU_PACKAGE) is not installed",
+        )
+        val binary = File(nativeDir, "libshizuku.so")
+        if (!binary.exists()) {
+            return@withContext ShellResult(
+                ShellResult.EXIT_ERROR,
+                "",
+                "Shizuku native binary not found at ${binary.absolutePath}",
+            )
+        }
+        val escapedPath = binary.absolutePath.replace("'", "'\\''")
+        val res = execRoot("'$escapedPath'", DEFAULT_COMMAND_TIMEOUT_MS)
+        if (res.isSuccess) {
+            delay(600L)
+            refresh()
+        }
+        res
     }
 
     /**
      * UID Shizuku is running as: 2000 (shell, via Wireless Debugging/USB) or 0 (root).
-     * Olyvexis targets shell; under root, ShellContext's `com.android.shell` package name does not
-     * match UID 0, so the system may reject virtual display creation.
+     * Both UID 2000 (com.android.shell) and UID 0 (android) are handled by [ShellContext].
      */
     fun serverUid(): Int? = runCatching { Shizuku.getUid() }.getOrNull()
 

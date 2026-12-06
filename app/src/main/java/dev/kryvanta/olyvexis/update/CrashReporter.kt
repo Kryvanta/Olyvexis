@@ -37,19 +37,19 @@ object CrashReporter {
         val text = runCatching { file.readText() }.getOrNull()
         file.delete()
         return text?.takeIf { it.isNotBlank() }?.let {
-            if (it.length > MAX_REPORT) it.take(MAX_REPORT) + "\n…" else it
+            if (it.length > MAX_REPORT) it.take(MAX_REPORT) + "\n..." else it
         }
     }
 
     val device: String
-        get() = "${Build.MANUFACTURER} ${Build.MODEL} (${Build.DEVICE}) · Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})"
+        get() = "${Build.MANUFACTURER} ${Build.MODEL} (${Build.DEVICE}) - Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})"
 
     /** A new GitHub issue, filled in with the crash report, the device and the version. */
     fun issueUrl(report: String): String {
-        val short = if (report.length > MAX_IN_URL) report.take(MAX_IN_URL) + "\n…" else report
+        val short = if (report.length > MAX_IN_URL) report.take(MAX_IN_URL) + "\n..." else report
         val firstLine = report.lineSequence().firstOrNull { it.startsWith("Exception:") }
             ?.removePrefix("Exception:")?.trim()?.take(80)
-        val title = "[Crash] Olyvexis ${BuildConfig.VERSION_NAME}" + (firstLine?.let { " · $it" } ?: "")
+        val title = "[Crash] Olyvexis ${BuildConfig.VERSION_NAME}" + (firstLine?.let { " - $it" } ?: "")
         val body = """
             |**Olyvexis:** ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})
             |**Thiết bị / Device:** $device

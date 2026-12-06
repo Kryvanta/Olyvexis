@@ -54,6 +54,7 @@ object ScreenCapture {
     private val _recording = MutableStateFlow(false)
     val recording = _recording.asStateFlow()
     private var recorder: Recorder? = null
+    private var recordingBusy = false
 
     val supported: Boolean get() = Build.VERSION.SDK_INT >= 34
 
@@ -70,29 +71,40 @@ object ScreenCapture {
     }
 
     fun toggleRecording() {
+        if (recordingBusy) return
         if (_recording.value) {
             val r = recorder ?: return
             recorder = null
             _recording.value = false
+            recordingBusy = true
             scope.launch {
-                runCatching { withContext(Dispatchers.IO) { r.stop() } }
-                    .onSuccess { DesktopController.showToast(app.getString(R.string.capture_saved_recording)) }
-                    .onFailure { DesktopController.showToast(app.getString(R.string.capture_failed, it.message ?: "")) }
+                try {
+                    runCatching { withContext(Dispatchers.IO) { r.stop() } }
+                        .onSuccess { DesktopController.showToast(app.getString(R.string.capture_saved_recording)) }
+                        .onFailure { DesktopController.showToast(app.getString(R.string.capture_failed, it.message ?: "")) }
+                } finally {
+                    recordingBusy = false
+                }
             }
             return
         }
         if (!checkReady(app)) return
+        recordingBusy = true
         scope.launch {
-            runCatching { withContext(Dispatchers.IO) { Recorder().also { it.start() } } }
-                .onSuccess {
-                    recorder = it
-                    _recording.value = true
-                    DesktopController.showToast(app.getString(R.string.capture_recording_started))
-                }
-                .onFailure {
-                    Log.w(TAG, "Recording failed", it)
-                    DesktopController.showToast(app.getString(R.string.capture_failed, it.message ?: it.javaClass.simpleName))
-                }
+            try {
+                runCatching { withContext(Dispatchers.IO) { Recorder().also { it.start() } } }
+                    .onSuccess {
+                        recorder = it
+                        _recording.value = true
+                        DesktopController.showToast(app.getString(R.string.capture_recording_started))
+                    }
+                    .onFailure {
+                        Log.w(TAG, "Recording failed", it)
+                        DesktopController.showToast(app.getString(R.string.capture_failed, it.message ?: it.javaClass.simpleName))
+                    }
+            } finally {
+                recordingBusy = false
+            }
         }
     }
 
@@ -130,16 +142,27 @@ object ScreenCapture {
                     val rowPadding = plane.rowStride - plane.pixelStride * w
                     val padded = Bitmap.createBitmap(w + rowPadding / plane.pixelStride, h, Bitmap.Config.ARGB_8888)
                     padded.copyPixelsFromBuffer(plane.buffer)
-                    frame.complete(if (padded.width == w) padded else Bitmap.createBitmap(padded, 0, 0, w, h))
+                    val cropped = if (padded.width == w) {
+                        padded
+                    } else {
+                        Bitmap.createBitmap(padded, 0, 0, w, h).also { padded.recycle() }
+                    }
+                    if (!frame.complete(cropped)) {
+                        cropped.recycle()
+                    }
                 } finally {
                     image.close()
                 }
             }, Handler(thread.looper))
             mirrorId = mirror(w, h, reader.surface)
             val bitmap = withTimeout(4000) { frame.await() }
-            val uri = insert(context, MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "Olyvexis ${stamp()}.png", "image/png", Environment.DIRECTORY_PICTURES)
-            context.contentResolver.openOutputStream(uri)!!.use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
-            publish(context, uri)
+            try {
+                val uri = insert(context, MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "Olyvexis ${stamp()}.png", "image/png", Environment.DIRECTORY_PICTURES)
+                context.contentResolver.openOutputStream(uri)!!.use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                publish(context, uri)
+            } finally {
+                bitmap.recycle()
+            }
         } finally {
             if (mirrorId >= 0) runCatching { ShizukuManager.withShell { it.releaseVirtualDisplay(mirrorId) } }
             reader.close()
@@ -152,33 +175,52 @@ object ScreenCapture {
 
     private class Recorder {
         private val codec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
-        private lateinit var muxer: MediaMuxer
-        private lateinit var uri: Uri
+        private var inputSurface: Surface? = null
+        private var muxer: MediaMuxer? = null
+        private var uri: Uri? = null
         private var mirrorId = -1
         private var drain: Thread? = null
         @Volatile private var track = -1
 
         suspend fun start() {
-            val (w, h) = size()
-            val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, w, h).apply {
-                setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
-                setInteger(MediaFormat.KEY_BIT_RATE, 8_000_000)
-                setInteger(MediaFormat.KEY_FRAME_RATE, 30)
-                setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2)
-                // Repeat the last frame when the desktop is still, so the video keeps its length.
-                setLong(MediaFormat.KEY_REPEAT_PREVIOUS_FRAME_AFTER, 100_000)
+            var fd: android.os.ParcelFileDescriptor? = null
+            try {
+                val (w, h) = size()
+                val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, w, h).apply {
+                    setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
+                    setInteger(MediaFormat.KEY_BIT_RATE, 8_000_000)
+                    setInteger(MediaFormat.KEY_FRAME_RATE, 30)
+                    setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2)
+                    // Repeat the last frame when the desktop is still, so the video keeps its length.
+                    setLong(MediaFormat.KEY_REPEAT_PREVIOUS_FRAME_AFTER, 100_000)
+                }
+                codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+                val input = codec.createInputSurface().also { inputSurface = it }
+                val pendingUri = insert(app, MediaStore.Video.Media.EXTERNAL_CONTENT_URI, "Olyvexis ${stamp()}.mp4", "video/mp4", Environment.DIRECTORY_MOVIES)
+                uri = pendingUri
+                val pfd = app.contentResolver.openFileDescriptor(pendingUri, "rw")
+                    ?: error("Could not open recording file descriptor")
+                fd = pfd
+                val m = MediaMuxer(pfd.fileDescriptor, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4).also { muxer = it }
+                codec.start()
+                mirrorId = mirror(w, h, input)
+                drain = Thread({ drainLoop(pfd, m) }, "olyvexis-rec").apply { start() }
+            } catch (t: Throwable) {
+                if (mirrorId >= 0) runCatching { ShizukuManager.withShell { it.releaseVirtualDisplay(mirrorId) } }
+                runCatching { codec.stop() }
+                runCatching { codec.release() }
+                runCatching { inputSurface?.release() }
+                inputSurface = null
+                runCatching { muxer?.release() }
+                muxer = null
+                runCatching { fd?.close() }
+                uri?.let { runCatching { app.contentResolver.delete(it, null, null) } }
+                uri = null
+                throw t
             }
-            codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
-            val input = codec.createInputSurface()
-            uri = insert(app, MediaStore.Video.Media.EXTERNAL_CONTENT_URI, "Olyvexis ${stamp()}.mp4", "video/mp4", Environment.DIRECTORY_MOVIES)
-            val fd = app.contentResolver.openFileDescriptor(uri, "rw")!!
-            muxer = MediaMuxer(fd.fileDescriptor, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
-            codec.start()
-            mirrorId = mirror(w, h, input)
-            drain = Thread({ drainLoop(fd) }, "olyvexis-rec").apply { start() }
         }
 
-        private fun drainLoop(fd: android.os.ParcelFileDescriptor) {
+        private fun drainLoop(fd: android.os.ParcelFileDescriptor, muxer: MediaMuxer) {
             val info = MediaCodec.BufferInfo()
             try {
                 while (true) {
@@ -211,8 +253,10 @@ object ScreenCapture {
             runCatching { codec.signalEndOfInputStream() }
             drain?.join(5000)
             runCatching { codec.stop() }
-            codec.release()
-            publish(app, uri)
+            runCatching { codec.release() }
+            runCatching { inputSurface?.release() }
+            inputSurface = null
+            uri?.let { publish(app, it) }
         }
     }
 

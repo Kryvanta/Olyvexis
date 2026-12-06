@@ -10,7 +10,6 @@ import dev.kryvanta.olyvexis.desktop.DesktopController
 import dev.kryvanta.olyvexis.desktop.ScreenCapture
 import dev.kryvanta.olyvexis.display.CableSession
 import dev.kryvanta.olyvexis.display.CableState
-import dev.kryvanta.olyvexis.display.DeviceCapabilities
 import dev.kryvanta.olyvexis.display.VirtualDisplayController
 import dev.kryvanta.olyvexis.input.ActiveInput
 import dev.kryvanta.olyvexis.input.BrowserInput
@@ -50,8 +49,6 @@ sealed interface StreamState {
         /** Local IPv4 addresses (Wi-Fi, hotspot, USB tethering). Empty if none. */
         val ips: List<String>,
         val clients: Int,
-        /** Whether system freeform is supported (informational; Olyvexis draws its own windows). */
-        val freeform: Boolean,
         /** Active encoder frame rate (60, or 30 if the encoder cannot sustain 60). */
         val frameRate: Int,
         val httpsPort: Int?,
@@ -104,10 +101,8 @@ object StreamSession {
     private var encoder: VideoEncoder? = null
     private var server: StreamServer? = null
     private var display: VirtualDisplayController? = null
-    private var capabilities: DeviceCapabilities? = null
     private var input: BrowserInput? = null
     private var mdns: MdnsAdvertiser? = null
-    private var fileStore: FileTransferStore? = null
     private var appContext: Context? = null
 
     private const val STREAM_SETTINGS_PREFS = "stream_settings"
@@ -149,7 +144,6 @@ object StreamSession {
         _state.value = StreamState.Starting
         try {
             enableResizableActivities(context.applicationContext)
-            val caps = DeviceCapabilities.detect(context).also { capabilities = it }
             val chosen = _quality.value
             val candidates = SIZES.filter { (w, h) -> w <= chosen.maxWidth && h <= chosen.maxHeight }
                 .ifEmpty { listOf(1280 to 720) }
@@ -162,12 +156,12 @@ object StreamSession {
             val surface = enc.prepare()
             val ips = NetworkInfo.localIpv4s(context)
             val tls = runCatching { SelfSignedTls.create(ips) }.onFailure { Log.w(TAG, "Could not create the self-signed TLS certificate", it) }.getOrNull()
-            val files = FileTransferStore(context).also { fileStore = it }
+            val files = FileTransferStore(context)
             val srv = StreamServer(
                 assets = context.assets,
                 width = width,
                 height = height,
-                sslContext = tls?.sslContext,
+                sslContext = tls,
                 onKeyFrameNeeded = {
                     encoder?.requestKeyFrame()
                     DesktopActivity.redraw()
@@ -204,16 +198,8 @@ object StreamSession {
                 onQuickAction = { action ->
                     when (action) {
                         "back" -> DesktopController.topWindow()?.let { DesktopController.sendBack(it.id) }
-                        "spotlight" -> {
-                            val next = !DesktopController.spotlightOpen.value
-                            DesktopController.closeOverlays()
-                            DesktopController.spotlightOpen.value = next
-                        }
-                        "drawer" -> {
-                            val next = !DesktopController.drawerOpen.value
-                            DesktopController.closeOverlays()
-                            DesktopController.drawerOpen.value = next
-                        }
+                        "spotlight" -> DesktopController.toggleOverlay(DesktopController.spotlightOpen)
+                        "drawer" -> DesktopController.toggleOverlay(DesktopController.drawerOpen)
                         "screenshot" -> ScreenCapture.screenshot()
                     }
                 },
@@ -235,7 +221,6 @@ object StreamSession {
                 port = srv.port,
                 ips = ips,
                 clients = 0,
-                freeform = caps.freeform,
                 frameRate = frameRate,
                 httpsPort = srv.httpsPort,
             )
@@ -260,19 +245,22 @@ object StreamSession {
         if (w == cur.width && h == cur.height) return@withLock
         val fps = VideoEncoder.supportedFrameRate(w, h) ?: cur.frameRate
         val bitRate = chosen.bitRate.coerceAtMost(if (w * h >= 1920 * 1080) 12_000_000 else 8_000_000)
+        var newEnc: VideoEncoder? = null
         try {
-            val newEnc = VideoEncoder(w, h, bitRate = bitRate, frameRate = fps)
-            val newSurface = newEnc.prepare()
+            val enc = VideoEncoder(w, h, bitRate = bitRate, frameRate = fps).also { newEnc = it }
+            val newSurface = enc.prepare()
             vd.setSurface(newSurface)
             vd.resize(w, h, DPI)
             encoder?.stop()
-            encoder = newEnc
+            encoder = enc
+            newEnc = null
             input?.updateSize(w, h)
             srv.notifyResized(w, h)
-            newEnc.start(srv::broadcast)
+            enc.start(srv::broadcast)
             _state.update { if (it is StreamState.Running) it.copy(width = w, height = h, frameRate = fps) else it }
             Log.i(TAG, "Desktop resized to ${w}x$h @ $fps fps")
         } catch (e: Exception) {
+            newEnc?.stop()
             Log.w(TAG, "Could not resize to ${w}x$h", e)
         }
     }
@@ -295,7 +283,6 @@ object StreamSession {
         DesktopClipboard.onLocalClipChanged = null
         mdns?.stop()
         mdns = null
-        fileStore = null
         DesktopController.closeAll()
         if (ActiveInput.current === input) ActiveInput.current = null
         input?.close()

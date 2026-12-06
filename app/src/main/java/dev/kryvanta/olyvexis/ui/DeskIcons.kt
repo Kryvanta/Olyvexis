@@ -194,16 +194,6 @@ object DeskIcons {
         }
     }
 
-    val Warning: ImageVector by lazy {
-        icon("Warning") {
-            path(fill = null, stroke = fill, strokeLineWidth = 1.75f, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round) {
-                moveTo(12f, 3f); lineTo(22f, 20f); lineTo(2f, 20f); close()
-                moveTo(12f, 9.5f); verticalLineTo(14f)
-                moveTo(12f, 17f); verticalLineTo(17.2f)
-            }
-        }
-    }
-
     val Info: ImageVector by lazy {
         icon("Info") {
             path(fill = null, stroke = fill, strokeLineWidth = 1.75f, strokeLineCap = StrokeCap.Round) {
@@ -213,19 +203,6 @@ object DeskIcons {
                 arcToRelative(9.5f, 9.5f, 0f, true, true, -19f, 0f)
                 moveTo(12f, 11f); verticalLineTo(16.5f)
                 moveTo(12f, 7.5f); verticalLineTo(7.7f)
-            }
-        }
-    }
-
-    val Checklist: ImageVector by lazy {
-        icon("Checklist") {
-            path(fill = null, stroke = fill, strokeLineWidth = 1.75f, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round) {
-                moveTo(4f, 7f); lineTo(6f, 9f); lineTo(9.5f, 5f)
-                moveTo(12f, 7f); horizontalLineTo(20f)
-                moveTo(4f, 13f); lineTo(6f, 15f); lineTo(9.5f, 11f)
-                moveTo(12f, 13f); horizontalLineTo(20f)
-                moveTo(12f, 19f); horizontalLineTo(20f)
-                moveTo(5f, 19f); horizontalLineTo(8f)
             }
         }
     }
@@ -249,14 +226,6 @@ object DeskIcons {
         icon("ArrowBack") {
             path(fill = null, stroke = fill, strokeLineWidth = 1.75f, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round) {
                 moveTo(15f, 5f); lineTo(8f, 12f); lineTo(15f, 19f)
-            }
-        }
-    }
-
-    val ChevronDown: ImageVector by lazy {
-        icon("ChevronDown") {
-            path(fill = null, stroke = fill, strokeLineWidth = 1.75f, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round) {
-                moveTo(6f, 9f); lineTo(12f, 15f); lineTo(18f, 9f)
             }
         }
     }
@@ -292,14 +261,6 @@ object DeskIcons {
             path(fill = null, stroke = fill, strokeLineWidth = 1.75f, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round) {
                 moveTo(22f, 2f); lineTo(11f, 13f)
                 moveTo(22f, 2f); lineTo(15f, 22f); lineTo(11f, 13f); lineTo(2f, 9f); close()
-            }
-        }
-    }
-
-    val Play: ImageVector by lazy {
-        icon("Play") {
-            path(fill = fill) {
-                moveTo(7f, 4.5f); lineTo(19.5f, 12f); lineTo(7f, 19.5f); close()
             }
         }
     }
@@ -419,14 +380,6 @@ object DeskIcons {
         icon(name) {
             path(fill = null, stroke = fill, strokeLineWidth = width, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round) { d() }
         }
-
-    val Speaker: ImageVector by lazy {
-        stroked("Speaker") {
-            moveTo(4f, 9f); horizontalLineTo(8f); lineTo(13f, 5f); verticalLineTo(19f); lineTo(8f, 15f); horizontalLineTo(4f); close()
-            moveTo(16.5f, 9f); quadTo(18.5f, 12f, 16.5f, 15f)
-            moveTo(19f, 6.5f); quadTo(23f, 12f, 19f, 17.5f)
-        }
-    }
 
     val Mouse: ImageVector by lazy {
         stroked("Mouse") {

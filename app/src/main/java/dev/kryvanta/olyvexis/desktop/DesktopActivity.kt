@@ -24,11 +24,7 @@ import androidx.lifecycle.Lifecycle
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -57,6 +53,13 @@ class DesktopActivity : ComponentActivity() {
     companion object {
         private val pointerHandler = Handler(Looper.getMainLooper())
         private var pointerHost: WeakReference<DesktopActivity>? = null
+        private val reusableProps = arrayOf(
+            MotionEvent.PointerProperties().apply {
+                id = 0
+                toolType = MotionEvent.TOOL_TYPE_MOUSE
+            },
+        )
+        private val reusableCoords = arrayOf(MotionEvent.PointerCoords())
 
         /**
          * Draw one fresh frame. Some encoders (Qualcomm on HONOR) ignore KEY_REPEAT_PREVIOUS_FRAME_AFTER, so a
@@ -80,11 +83,9 @@ class DesktopActivity : ComponentActivity() {
                 if (host.homeDisplayId != displayId || host.isFinishing || host.movedAway() ||
                     !host.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
                 ) return@post
-                val mouse = MotionEvent.PointerProperties().apply {
-                    id = 0
-                    toolType = MotionEvent.TOOL_TYPE_MOUSE
-                }
-                val point = MotionEvent.PointerCoords().apply {
+                DesktopController.touchInteraction()
+                reusableCoords[0].apply {
+                    clear()
                     this.x = x
                     this.y = y
                     pressure = if (buttons != 0) 1f else 0f
@@ -92,7 +93,7 @@ class DesktopActivity : ComponentActivity() {
                     setAxisValue(MotionEvent.AXIS_HSCROLL, hscroll)
                 }
                 val event = MotionEvent.obtain(
-                    downTime, SystemClock.uptimeMillis(), action, 1, arrayOf(mouse), arrayOf(point),
+                    downTime, SystemClock.uptimeMillis(), action, 1, reusableProps, reusableCoords,
                     0, buttons, 1f, 1f, 0, 0, InputDevice.SOURCE_MOUSE, 0,
                 )
                 try {
@@ -229,6 +230,7 @@ class DesktopActivity : ComponentActivity() {
      */
     @SuppressLint("RestrictedApi")
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        DesktopController.touchInteraction()
         if (dev.kryvanta.olyvexis.input.GamepadInput.onKey(event)) return true
         val code = event.keyCode
         val down = event.action == KeyEvent.ACTION_DOWN
@@ -261,11 +263,7 @@ class DesktopActivity : ComponentActivity() {
             DesktopController.cycle()
             return true
         }
-        if (DesktopController.drawerOpen.value || DesktopController.spotlightOpen.value ||
-            DesktopController.shortcutsOpen.value || DesktopController.settingsOpen.value ||
-            DesktopController.clipboardOpen.value || DesktopController.contextMenu.value != null ||
-            DesktopController.quickPanelOpen.value
-        ) {
+        if (DesktopController.hasOpenOverlay()) {
             if (down && code == KeyEvent.KEYCODE_ESCAPE) {
                 DesktopController.closeOverlays()
                 return true
@@ -334,13 +332,15 @@ internal fun AppSurface(window: AppWindow) {
                     override fun onSurfaceTextureUpdated(texture: SurfaceTexture) = Unit
                 }
 
+                val scaleMatrix = Matrix()
                 val forward = { ev: MotionEvent ->
                     if (ev.actionMasked == MotionEvent.ACTION_DOWN) DesktopController.focus(window.id)
                     // View coordinates -> virtual display coordinates (differ during live resize).
                     val current = DesktopController.windows.value.firstOrNull { it.id == window.id }
                     val copy = MotionEvent.obtain(ev)
                     if (current != null && width > 0 && height > 0) {
-                        copy.transform(Matrix().apply { setScale(current.bufferWidth.toFloat() / width, current.bufferHeight.toFloat() / height) })
+                        scaleMatrix.setScale(current.bufferWidth.toFloat() / width, current.bufferHeight.toFloat() / height)
+                        copy.transform(scaleMatrix)
                     }
                     DesktopController.forwardMotion(window.id, copy)
                     copy.recycle()

@@ -82,21 +82,44 @@ object CableSession {
         if (_state.value is CableState.Running) return@withLock
         _state.value = CableState.Starting
         try {
+            // Save original global settings BEFORE applying HyperOS root display rules, otherwise
+            // restoreSettings would persist the unlocked values instead of the user's original ones.
             enableHiddenDesktopMode(context)
+            val hasRoot = withContext(Dispatchers.IO) { ShizukuManager.isRootAvailable() }
+            if (hasRoot && HyperOsDisplayUnlocker.isCurrentDeviceXiaomiOrHyperOs()) {
+                withContext(Dispatchers.IO) {
+                    HyperOsDisplayUnlocker.applyRootExternalDisplayFix(context.packageName, mode.displayId)
+                }
+            }
             val vendor = mode.vendorDesktop ?: vendorDesktopOn(mode.displayId)
             // Launch fullscreen (windowingMode 1): if DeX/OEM desktop mode is active it wraps apps in
             // a floating window; fullscreen lets Olyvexis cover the entire external display.
             val intent = Intent(context, DesktopActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             val component = requireNotNull(intent.component).flattenToShortString()
-            val r = ShizukuManager.runCommand(
-                "am start --display ${mode.displayId} --windowingMode $WINDOWING_MODE_FULLSCREEN -n $component",
-            )
+            val startCmd = "am start --display ${mode.displayId} --windowingMode $WINDOWING_MODE_FULLSCREEN -n $component"
+            val r = ShizukuManager.runCommand(startCmd)
             val output = "${r.stdout} ${r.stderr}".trim()
-            if (output.contains("SecurityException") || output.contains("Permission Denial")) {
-                Log.w(TAG, "Shell launch denied on display #${mode.displayId}: $output")
-                launchFromApp(context, mode.displayId, intent)
-            } else if (!r.isSuccess || output.contains("Error")) {
-                error("Could not open the desktop: $output")
+            if (output.contains("SecurityException") || output.contains("Permission Denial") || !r.isSuccess || output.contains("Error")) {
+                val rootLaunch = if (hasRoot) {
+                    withContext(Dispatchers.IO) {
+                        ShizukuManager.execRoot("am start --display ${mode.displayId} --windowingMode $WINDOWING_MODE_FULLSCREEN --user 0 -n $component")
+                    }
+                } else {
+                    null
+                }
+                if (rootLaunch == null || !rootLaunch.isSuccess) {
+                    if (output.contains("SecurityException") || output.contains("Permission Denial") || !r.isSuccess) {
+                        Log.w(TAG, "Shell/Root launch denied on display #${mode.displayId}: $output")
+                        launchFromApp(context, mode.displayId, intent)
+                    } else {
+                        error("Could not open the desktop: $output")
+                    }
+                }
+            }
+            runCatching {
+                val orientCmd = "wm set-ignore-orientation-request -d ${mode.displayId} true"
+                if (hasRoot) withContext(Dispatchers.IO) { ShizukuManager.execRoot(orientCmd) }
+                else ShizukuManager.runCommand(orientCmd)
             }
             fillDisplay(mode)
             input = BrowserInput(mode.displayId, mode.width, mode.height).also {
@@ -153,6 +176,9 @@ object CableSession {
     }
 
     private const val WINDOWING_MODE_FULLSCREEN = 1
+    private val ROOT_TASK_REGEX = Regex("""RootTask id=\d+ .*displayId=(\d+)""")
+    private val TASK_ID_REGEX = Regex("""taskId=(\d+):""")
+    private val BOUNDS_REGEX = Regex("""bounds=\[(-?\d+),(-?\d+)]\[(-?\d+),(-?\d+)]""")
 
     /**
      * Whether an OEM desktop mode is active on [displayId]. Apps often cannot see DeX's private
@@ -162,7 +188,7 @@ object CableSession {
         val tasks = runCatching { ShizukuManager.runCommand("am stack list").stdout }.getOrDefault("")
         var onDisplay = false
         for (line in tasks.lineSequence()) {
-            val root = Regex("""RootTask id=\d+ .*displayId=(\d+)""").find(line)
+            val root = ROOT_TASK_REGEX.find(line)
             if (root != null) {
                 onDisplay = root.groupValues[1].toInt() == displayId
                 continue
@@ -180,6 +206,8 @@ object CableSession {
         "com.motorola.mobiledesktop" to "Motorola Ready For",
         "com.hihonor.desktop.systemui" to "Honor PC mode",
         "com.huawei.desktop.systemui" to "Huawei PC mode",
+        "com.miui.desktop" to "Xiaomi Desktop",
+        "com.xiaomi.mirror" to "Xiaomi HyperConnect",
     )
 
     /**
@@ -192,8 +220,8 @@ object CableSession {
             val list = ShizukuManager.runCommand("am stack list").stdout
             val line = list.lineSequence().firstOrNull { it.contains("dev.kryvanta.olyvexis/dev.kryvanta.olyvexis.desktop.DesktopActivity") }
                 ?: return@repeat
-            val task = Regex("""taskId=(\d+):""").find(line)?.groupValues?.get(1) ?: return
-            val b = Regex("""bounds=\[(-?\d+),(-?\d+)]\[(-?\d+),(-?\d+)]""").find(line)?.groupValues?.drop(1)?.map { it.toInt() }
+            val task = TASK_ID_REGEX.find(line)?.groupValues?.get(1) ?: return
+            val b = BOUNDS_REGEX.find(line)?.groupValues?.drop(1)?.map { it.toInt() }
             val full = b != null && b[0] <= 0 && b[1] <= 0 && b[2] >= mode.width && b[3] >= mode.height
             if (full) return
             Log.i(TAG, "Desktop is a $b window, stretching it to ${mode.width}x${mode.height}")

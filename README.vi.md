@@ -33,12 +33,13 @@
 
 ## Thiết lập lần đầu
 
-### 1. Bật Shizuku (không root, không cần máy tính)
+### 1. Bật Shizuku (không root qua Gỡ lỗi không dây hoặc 1 chạm bằng Root)
 
 1. Cài [Shizuku](https://shizuku.rikka.app/) và bật Tùy chọn nhà phát triển (`Cài đặt > Giới thiệu về điện thoại`, chạm 7 lần vào **Số hiệu bản dựng**).
 2. Kết nối Wi-Fi, bật **Gỡ lỗi không dây** trong Tùy chọn nhà phát triển, rồi mở Shizuku.
 3. Chọn **Ghép nối** trong Shizuku, chọn **Ghép nối thiết bị bằng mã ghép nối** trong Gỡ lỗi không dây và nhập mã 6 số vào thông báo của Shizuku.
 4. Bấm **Bắt đầu** trong Shizuku, sau đó mở Olyvexis và cấp quyền. Sau mỗi lần khởi động lại máy, cần mở Shizuku và bấm **Bắt đầu** lại.
+5. **Tùy chọn Root**: Trên máy đã root bằng KernelSU hoặc Magisk, có thể bấm **Khởi chạy Shizuku bằng Root** ngay trong hướng dẫn của Olyvexis. `ShellContext` tự động tương thích cả UID 2000 (`com.android.shell`) và UID 0 (`android`). Trên máy Xiaomi / HyperOS, mục **Cài đặt > Mở khóa xuất màn hình ngoài (HyperOS / Root)** giúp bật `persist.security.adbinput`, cờ desktop/freeform, bỏ khóa xoay và fallback `am start --display` bằng Root (lưu ý cổng USB 2.0 không có DP Alt Mode vẫn cần chế độ Laptop hoặc bộ chuyển DisplayLink).
 
 ### 2. Kết nối màn hình hoặc trình duyệt
 
@@ -79,6 +80,6 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 ./gradlew assembleDebug lintDebug
 ```
 
-- Đẩy tag `v*` (ví dụ `v0.2.6`) để GitHub Actions tự build và phát hành APK đã ký.
+- Đẩy tag `v*` (ví dụ `v0.3.0`) để GitHub Actions tự build và phát hành APK đã ký.
 
 [AGPL-3.0](LICENSE) - Kryvanta - Olyvexis không liên quan tới Google, Shizuku hay nhà sản xuất thiết bị nào.

@@ -11,8 +11,8 @@ import kotlinx.coroutines.sync.withLock
  * Virtual display for Wi-Fi mode (similar to scrcpy's `--new-display`).
  *
  * Normal apps cannot create a virtual display that hosts other apps, so creation runs inside
- * [ShellService] (shell UID) with `PUBLIC + TRUSTED + OWN_CONTENT_ONLY + OWN_FOCUS`
- * (see `ShellService.virtualDisplayFlags()`).
+ * [ShellService] (shell UID) with `OWN_CONTENT_ONLY + SUPPORTS_TOUCH + DESTROY_CONTENT_ON_REMOVAL + TRUSTED`
+ * (without `FLAG_PUBLIC`; see `ShellService.virtualDisplayFlags()`).
  *
  * The virtual display is owned by [ShellService]: if that process dies (Shizuku stops or the app
  * is killed), the display is removed along with its hosted apps (`DESTROY_CONTENT_ON_REMOVAL`).
@@ -86,8 +86,8 @@ class VirtualDisplayController {
     }
 
     /**
-     * Launch an app on the virtual display. [freeform]: open as a window; enable only when supported
-     * ([DeviceCapabilities.freeform]), as some ROMs reject or misbehave with unsupported modes.
+     * Launch an app on the virtual display. [freeform]: open as a window when supported
+     * by the device, as some ROMs reject or misbehave with unsupported modes.
      */
     suspend fun launch(component: ComponentName, freeform: Boolean): ShellResult {
         val id = checkNotNull(displayId) { "Virtual display not created" }

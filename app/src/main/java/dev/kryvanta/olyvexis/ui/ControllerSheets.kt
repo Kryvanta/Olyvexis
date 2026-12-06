@@ -37,6 +37,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -56,6 +57,7 @@ import dev.kryvanta.olyvexis.BuildConfig
 import dev.kryvanta.olyvexis.R
 import dev.kryvanta.olyvexis.desktop.DesktopController
 import dev.kryvanta.olyvexis.desktop.desktopShortcutRows
+import dev.kryvanta.olyvexis.display.HyperOsDisplayUnlocker
 import dev.kryvanta.olyvexis.input.InputSettings
 import dev.kryvanta.olyvexis.onboarding.ShizukuStepContent
 import dev.kryvanta.olyvexis.shizuku.ShizukuState
@@ -64,6 +66,7 @@ import dev.kryvanta.olyvexis.stream.StreamQuality
 import dev.kryvanta.olyvexis.stream.StreamSession
 import dev.kryvanta.olyvexis.stream.StreamState
 import dev.kryvanta.olyvexis.update.UpdateChecker
+import kotlinx.coroutines.launch
 
 /* Bottom sheets: dark surface, large title, minimal text. */
 
@@ -335,6 +338,33 @@ fun SettingsSheet(
                     else stringResource(R.string.setting_shizuku_not_ready),
                     color = if (shizuku == ShizukuState.Ready) Phone.green else Phone.orange,
                     fontSize = 13.sp,
+                )
+            }
+            val unlockScope = rememberCoroutineScope()
+            var unlockRunning by remember { mutableStateOf(false) }
+            var unlockStatus by remember { mutableStateOf<String?>(null) }
+            SettingRow(
+                DeskIcons.Usb,
+                stringResource(if (unlockRunning) R.string.setting_hyperos_unlocking else R.string.setting_hyperos_unlock),
+                onClick = {
+                    if (!unlockRunning) {
+                        unlockRunning = true
+                        unlockScope.launch {
+                            val report = HyperOsDisplayUnlocker.applyRootExternalDisplayFix(context.packageName)
+                            unlockStatus = report.summary
+                            unlockRunning = false
+                        }
+                    }
+                },
+            ) {
+                Icon(DeskIcons.ChevronRight, contentDescription = null, tint = Phone.secondary, modifier = Modifier.size(18.dp))
+            }
+            unlockStatus?.let { msg ->
+                Text(
+                    msg,
+                    color = Phone.secondary,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
                 )
             }
             SettingRow(DeskIcons.Mouse, stringResource(R.string.mouse_check_title), onClick = onMouseCheck) {

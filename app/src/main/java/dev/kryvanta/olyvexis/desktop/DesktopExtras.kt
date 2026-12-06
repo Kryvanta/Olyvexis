@@ -100,9 +100,11 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
 
+private val ACCENT_MARKS = Regex("\\p{Mn}+")
+
 internal fun foldAccents(text: String): String =
     Normalizer.normalize(text.lowercase(), Normalizer.Form.NFD)
-        .replace(Regex("\\p{Mn}+"), "")
+        .replace(ACCENT_MARKS, "")
         .replace('đ', 'd')
 
 // ---------------------------------------------------------------- Desktop Widgets (Clock + Calendar)
@@ -130,14 +132,16 @@ internal fun DesktopWidgetsView(modifier: Modifier = Modifier) {
                 .border(1.dp, Color(0x24FFFFFF), RoundedCornerShape(16.dp))
                 .padding(horizontal = 16.dp, vertical = 14.dp),
         ) {
+            val clockFmt = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
+            val dayFmt = remember { SimpleDateFormat("EEEE, dd MMM", Locale.getDefault()) }
             Text(
-                SimpleDateFormat("HH:mm", Locale.getDefault()).format(now),
+                clockFmt.format(now),
                 color = Color.White,
                 fontSize = 34.sp,
                 fontWeight = FontWeight.Bold,
             )
             Text(
-                SimpleDateFormat("EEEE, dd MMM", Locale.getDefault()).format(now),
+                dayFmt.format(now),
                 color = Color(0x99EBEBF5),
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium,
@@ -217,7 +221,8 @@ private fun MonthCalendarWidget(now: Date) {
         Calendar.getInstance().apply { time = now }
     }
     val today = cal.get(Calendar.DAY_OF_MONTH)
-    val monthTitle = SimpleDateFormat("MMMM yyyy", Locale.getDefault()).format(now)
+    val monthFmt = remember { SimpleDateFormat("MMMM yyyy", Locale.getDefault()) }
+    val monthTitle = monthFmt.format(now)
     val firstDayOffset = remember(cal.get(Calendar.YEAR), cal.get(Calendar.MONTH)) {
         val c = cal.clone() as Calendar
         c.set(Calendar.DAY_OF_MONTH, 1)
@@ -1399,7 +1404,7 @@ internal fun DesktopSettingsOverlay(
                                     SettingsSliderRow(
                                         label = stringResource(R.string.setting_scroll),
                                         value = scrollSpeed,
-                                        range = 0.5f..4f,
+                                        range = 0.8f..5f,
                                         valueText = "%.1fx".format(Locale.US, scrollSpeed),
                                         accent = accentBlue,
                                         onChange = { InputSettings.setScrollSpeed(context, it) },
@@ -1796,15 +1801,17 @@ internal fun DesktopLockOverlay(onUnlock: () -> Unit) {
             .pointerInput(Unit) { detectTapGestures { onUnlock() } },
         contentAlignment = Alignment.Center,
     ) {
+        val timeFmt = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
+        val dateFmt = remember { SimpleDateFormat("EEEE, d MMMM", Locale.getDefault()) }
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(
-                SimpleDateFormat("HH:mm", Locale.getDefault()).format(now),
+                timeFmt.format(now),
                 color = Color.White,
                 fontSize = 72.sp,
                 fontWeight = FontWeight.Thin,
             )
             Text(
-                SimpleDateFormat("EEEE, d MMMM", Locale.getDefault()).format(now),
+                dateFmt.format(now),
                 color = Color(0x99EBEBF5),
                 fontSize = 16.sp,
             )

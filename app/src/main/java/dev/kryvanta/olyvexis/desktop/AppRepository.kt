@@ -26,7 +26,6 @@ class AppRepository(private val context: Context) {
                 LaunchableApp(
                     label = it.loadLabel(pm).toString(),
                     component = ComponentName(it.activityInfo.packageName, it.activityInfo.name),
-                    icon = null, // Lazily loaded via AppIcons.
                 )
             }
             .sortedBy { it.label.lowercase() }

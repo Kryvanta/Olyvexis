@@ -168,7 +168,7 @@ fun ControllerScreen(
         if (landscape && phoneScreen != null) {
             phoneScreen()
         } else if (landscape) {
-            TrackpadArea(status, buttons, inputReady, landscape = true, onInput = onInput, modifier = Modifier.fillMaxSize().safeDrawingPadding())
+            TrackpadArea(buttons, inputReady, landscape = true, onInput = onInput, modifier = Modifier.fillMaxSize().safeDrawingPadding())
         } else {
             Column(
                 Modifier
@@ -180,7 +180,7 @@ fun ControllerScreen(
                 Header(status, onMouseCheck)
                 banners.forEach { it() }
                 TrackpadArea(
-                    status, buttons, inputReady, landscape = false, onInput = onInput,
+                    buttons, inputReady, landscape = false, onInput = onInput,
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
@@ -357,7 +357,6 @@ fun ControllerBanner(text: String, color: Color = Phone.orange, action: String? 
 
 @Composable
 private fun TrackpadArea(
-    status: ControllerStatus,
     buttons: List<PadButton>,
     inputReady: Boolean,
     landscape: Boolean,

@@ -14,6 +14,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import org.json.JSONObject
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Browser mouse and keyboard -> desktop display.
@@ -42,7 +43,7 @@ class BrowserInput(
     private var downTime = 0L
     private var pointerX = 0f
     private var pointerY = 0f
-    private val keyDownTimes = HashMap<Int, Long>()
+    private val keyDownTimes = ConcurrentHashMap<Int, Long>()
 
     init {
         scope.launch {
@@ -82,21 +83,16 @@ class BrowserInput(
 
     @Synchronized
     private fun mouse(msg: JSONObject) {
-        if (msg.optString("a") == "cancel") {
-            if (buttons != 0) {
-                val x = pointerX
-                val y = pointerY
-                val dt = downTime
-                buttons = 0
-                pointer(MotionEvent.ACTION_CANCEL, x, y, 0, 0, dt)
-            }
+        val actionName = msg.optString("a")
+        if (actionName == "cancel") {
+            handleMouseCancel()
             return
         }
-        val x = (msg.optDouble("x") * width).toFloat().coerceIn(0f, width - 1f)
-        val y = (msg.optDouble("y") * height).toFloat().coerceIn(0f, height - 1f)
-        if (!x.isFinite() || !y.isFinite()) return
-        pointerX = x
-        pointerY = y
+        val rawX = msg.optDouble("x")
+        val rawY = msg.optDouble("y")
+        if (!rawX.isFinite() || !rawY.isFinite()) return
+        val x = (rawX * width).toFloat().coerceIn(0f, (width - 1).coerceAtLeast(0).toFloat())
+        val y = (rawY * height).toFloat().coerceIn(0f, (height - 1).coerceAtLeast(0).toFloat())
         val newButtons = msg.optInt("b") and (BUTTON_PRIMARY or BUTTON_SECONDARY or BUTTON_TERTIARY)
         val changed = when (msg.optInt("btn")) {
             0 -> BUTTON_PRIMARY
@@ -104,12 +100,28 @@ class BrowserInput(
             2 -> BUTTON_SECONDARY
             else -> 0
         }
-        when (msg.optString("a")) {
+        handleMouse(actionName, x, y, newButtons, changed)
+    }
+
+    @Synchronized
+    private fun handleMouseCancel() {
+        if (buttons != 0) {
+            val x = pointerX
+            val y = pointerY
+            val dt = downTime
+            buttons = 0
+            pointer(MotionEvent.ACTION_CANCEL, x, y, 0, 0, dt)
+        }
+    }
+
+    @Synchronized
+    private fun handleMouse(actionName: String, x: Float, y: Float, newButtons: Int, changed: Int) {
+        pointerX = x
+        pointerY = y
+        when (actionName) {
             "move" -> {
                 val action = if (buttons == 0) MotionEvent.ACTION_HOVER_MOVE else MotionEvent.ACTION_MOVE
-                val b = buttons
-                val dt = downTime
-                pointer(action, x, y, b, 0, dt)
+                pointer(action, x, y, buttons, 0, downTime)
             }
             "down" -> {
                 val first = buttons == 0
@@ -148,11 +160,20 @@ class BrowserInput(
     }
 
     private fun wheel(msg: JSONObject) {
-        val x = (msg.optDouble("x") * width).toFloat()
-        val y = (msg.optDouble("y") * height).toFloat()
+        val rawX = msg.optDouble("x")
+        val rawY = msg.optDouble("y")
+        val dy = msg.optDouble("dy")
+        val dx = msg.optDouble("dx")
+        if (!rawX.isFinite() || !rawY.isFinite() || !dx.isFinite() || !dy.isFinite()) return
+        val x = (rawX * width).toFloat().coerceIn(0f, (width - 1).coerceAtLeast(0).toFloat())
+        val y = (rawY * height).toFloat().coerceIn(0f, (height - 1).coerceAtLeast(0).toFloat())
+        handleWheel(x, y, dx, dy)
+    }
+
+    private fun handleWheel(x: Float, y: Float, dx: Double, dy: Double) {
         // Browser: dy > 0 scrolls down (~100 px per detent). Android: VSCROLL > 0 scrolls up.
-        val v = (-msg.optDouble("dy") / 100.0).toFloat().coerceIn(-10f, 10f)
-        val h = (msg.optDouble("dx") / 100.0).toFloat().coerceIn(-10f, 10f)
+        val v = (-dy / 100.0).toFloat().coerceIn(-10f, 10f)
+        val h = (dx / 100.0).toFloat().coerceIn(-10f, 10f)
         if (v == 0f && h == 0f) return
         pointer(MotionEvent.ACTION_SCROLL, x, y, 0, 0, 0, v, h)
     }
@@ -199,7 +220,7 @@ class BrowserInput(
             }
             return true
         }
-        if (keyCode == KeyEvent.KEYCODE_ESCAPE && (DesktopController.drawerOpen.value || DesktopController.spotlightOpen.value || DesktopController.shortcutsOpen.value || DesktopController.settingsOpen.value || DesktopController.clipboardOpen.value || DesktopController.contextMenu.value != null || DesktopController.quickPanelOpen.value)) {
+        if (keyCode == KeyEvent.KEYCODE_ESCAPE && DesktopController.hasOpenOverlay()) {
             if (down) DesktopController.closeOverlays()
             return true
         }
@@ -237,28 +258,21 @@ class BrowserInput(
     /** Show desktop-drawn cursor (trackpad/wired); browsers draw their own cursor. */
     var drawCursor = false
 
-    private fun mouseAt(action: String, newButtons: Int, changedIndex: Int) {
-        mouse(
-            JSONObject()
-                .put("a", action)
-                .put("x", (cursorX / width).toDouble())
-                .put("y", (cursorY / height).toDouble())
-                .put("b", newButtons)
-                .put("btn", changedIndex),
-        )
+    private fun mouseAt(action: String, newButtons: Int, changedButton: Int) {
+        handleMouse(action, cursorX, cursorY, newButtons, changedButton)
         if (drawCursor) DesktopController.cursor.value = cursorX to cursorY
     }
 
     fun moveBy(dx: Float, dy: Float) {
         cursorX = (cursorX + dx).coerceIn(0f, width - 1f)
         cursorY = (cursorY + dy).coerceIn(0f, height - 1f)
-        mouseAt("move", trackpadButtons, -1)
+        mouseAt("move", trackpadButtons, 0)
     }
 
     fun moveTo(x: Float, y: Float) {
         cursorX = x.coerceIn(0f, width - 1f)
         cursorY = y.coerceIn(0f, height - 1f)
-        mouseAt("move", trackpadButtons, -1)
+        mouseAt("move", trackpadButtons, 0)
     }
 
     fun injectKey(keyCode: Int, pressed: Boolean, metaState: Int = 0) {
@@ -275,23 +289,12 @@ class BrowserInput(
 
     /** [button]: MotionEvent.BUTTON_PRIMARY / SECONDARY / TERTIARY. */
     fun press(button: Int, pressed: Boolean) {
-        val index = when (button) {
-            BUTTON_SECONDARY -> 2
-            BUTTON_TERTIARY -> 1
-            else -> 0
-        }
         trackpadButtons = if (pressed) trackpadButtons or button else trackpadButtons and button.inv()
-        mouseAt(if (pressed) "down" else "up", trackpadButtons, index)
+        mouseAt(if (pressed) "down" else "up", trackpadButtons, button)
     }
 
     fun scrollBy(dx: Float, dy: Float) {
-        wheel(
-            JSONObject()
-                .put("x", (cursorX / width).toDouble())
-                .put("y", (cursorY / height).toDouble())
-                .put("dx", dx.toDouble())
-                .put("dy", dy.toDouble()),
-        )
+        handleWheel(cursorX, cursorY, dx.toDouble(), dy.toDouble())
     }
 
     /** Pinch zoom at the cursor: a two-finger touch on the window under it (iDesk zooms the page the same way). */

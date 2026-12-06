@@ -19,8 +19,6 @@ import android.view.MotionEvent
 import android.view.Surface
 import java.lang.reflect.Method
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.TimeUnit
-import kotlin.concurrent.thread
 import kotlin.system.exitProcess
 
 /**
@@ -132,10 +130,21 @@ class ShellService(context: Context) : IShellService.Stub() {
         }.onFailure { Log.w(TAG, "Could not create ClipboardManager", it) }.getOrNull()
     }
 
+    private val virtualKeyboardMap: KeyCharacterMap by lazy {
+        KeyCharacterMap.load(KeyCharacterMap.VIRTUAL_KEYBOARD)
+    }
+
+    private val mirrorDisplayMethod: Method by lazy {
+        DisplayManager::class.java.getMethod(
+            "createVirtualDisplay",
+            String::class.java, Int::class.javaPrimitiveType, Int::class.javaPrimitiveType,
+            Int::class.javaPrimitiveType, Surface::class.java,
+        )
+    }
+
     override fun injectText(displayId: Int, text: String): Boolean {
         // Type ASCII characters directly via key events.
-        val map = KeyCharacterMap.load(KeyCharacterMap.VIRTUAL_KEYBOARD)
-        val events = map.getEvents(text.toCharArray())
+        val events = virtualKeyboardMap.getEvents(text.toCharArray())
         if (events != null) return events.all { inject(displayId, it) }
         // Non-ASCII characters (e.g. accented Vietnamese): Android no longer allows ACTION_MULTIPLE
         // KeyEvents, so place text on the clipboard and send PASTE (overwrites device clipboard).
@@ -215,12 +224,7 @@ class ShellService(context: Context) : IShellService.Stub() {
      */
     override fun createMirrorDisplay(name: String, width: Int, height: Int, displayIdToMirror: Int, surface: Surface?): Int {
         check(Build.VERSION.SDK_INT >= 34) { "Mirroring needs Android 14 or newer" }
-        val method = DisplayManager::class.java.getMethod(
-            "createVirtualDisplay",
-            String::class.java, Int::class.javaPrimitiveType, Int::class.javaPrimitiveType,
-            Int::class.javaPrimitiveType, Surface::class.java,
-        )
-        val display = method.invoke(null, name, width, height, displayIdToMirror, surface) as? VirtualDisplay
+        val display = mirrorDisplayMethod.invoke(null, name, width, height, displayIdToMirror, surface) as? VirtualDisplay
             ?: throw IllegalStateException("createVirtualDisplay (mirror) returned null")
         val id = display.display.displayId
         displays[id] = display
@@ -297,30 +301,8 @@ class ShellService(context: Context) : IShellService.Stub() {
         return flags
     }
 
-    private fun runShell(command: String, timeoutMs: Long): ShellResult = try {
-        val process = ProcessBuilder("sh", "-c", command).start()
-        process.outputStream.close()
-
-        // Drain stdout and stderr concurrently so the process does not block on a full pipe buffer.
-        var stdout = ""
-        var stderr = ""
-        val outReader = thread(name = "shell-stdout") { stdout = process.inputStream.bufferedReader().readText() }
-        val errReader = thread(name = "shell-stderr") { stderr = process.errorStream.bufferedReader().readText() }
-
-        if (process.waitFor(timeoutMs, TimeUnit.MILLISECONDS)) {
-            outReader.join()
-            errReader.join()
-            ShellResult(process.exitValue(), stdout.trimEnd(), stderr.trimEnd())
-        } else {
-            process.destroyForcibly()
-            outReader.join(500)
-            errReader.join(500)
-            ShellResult(ShellResult.EXIT_TIMEOUT, stdout.trimEnd(), "Timed out after ${timeoutMs} ms")
-        }
-    } catch (e: Exception) {
-        Log.w(TAG, "exec failed: $command", e)
-        ShellResult(ShellResult.EXIT_ERROR, "", e.toString())
-    }
+    private fun runShell(command: String, timeoutMs: Long): ShellResult =
+        ProcessRunner.run(arrayOf("sh", "-c", command), timeoutMs, "shell")
 
     private companion object {
         const val TAG = "Olyvexis/Shell"

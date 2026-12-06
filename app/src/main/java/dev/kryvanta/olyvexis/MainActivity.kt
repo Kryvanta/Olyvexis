@@ -60,7 +60,7 @@ import dev.kryvanta.olyvexis.ui.enterKey
 import kotlinx.coroutines.launch
 
 /**
- * Phone UI (after iDesk): one trackpad controller screen with its buttons (Apps, Display, Typing, Sound, Laptop,
+ * Phone UI for Olyvexis: one trackpad controller screen with its buttons (Apps, Display, Typing, Sound, Laptop,
  * Settings, Keys) and their sheets. Starts the desktop on an external display as soon as one is plugged in.
  */
 class MainActivity : ComponentActivity() {

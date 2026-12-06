@@ -2,7 +2,6 @@ package dev.kryvanta.olyvexis.stream
 
 import android.content.res.AssetManager
 import android.util.Log
-import dev.kryvanta.olyvexis.stream.WebSocket.writeFrame
 import java.io.BufferedInputStream
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
@@ -11,7 +10,6 @@ import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.net.SocketException
-import java.nio.ByteBuffer
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
@@ -57,6 +55,7 @@ class StreamServer(
         private const val HANDSHAKE_TIMEOUT_MS = 5_000
         private const val CLIENT_TIMEOUT_MS = 30_000
         private const val WRITE_TIMEOUT_MS = 10_000L
+        private val PING_TS_REGEX = Regex(""""ts"\s*:\s*(\d+)""")
     }
 
     private var serverSocket: ServerSocket? = null
@@ -82,11 +81,16 @@ class StreamServer(
 
     fun start() {
         stopped = false
+        val socket = try {
+            bindFirstFree(preferredPort, attempts = 10) { ServerSocket() }
+        } catch (t: Throwable) {
+            watchdog.shutdownNow()
+            throw t
+        }
         watchdog.scheduleWithFixedDelay({
             val now = System.nanoTime()
             clients.forEach { if (it.writeStalled(now)) it.close() }
         }, 5, 5, TimeUnit.SECONDS)
-        val socket = bindFirstFree(preferredPort, attempts = 10) { ServerSocket() }
         port = socket.localPort
         serverSocket = socket
         acceptLoop("http-accept", socket)
@@ -186,11 +190,21 @@ class StreamServer(
             config = packet.data
             return
         }
-        val cfg = config
-        val payload = if (packet.isKeyFrame && cfg != null) cfg + packet.data else packet.data
-        val flags = (if (packet.isKeyFrame) FLAG_KEY else 0) or (if (packet.isKeyFrame && cfg != null) FLAG_CONFIG else 0)
-        val message = ByteBuffer.allocate(9 + payload.size).put(flags.toByte()).putLong(packet.ptsUs).put(payload).array()
-        val frame = WebSocket.frame(WebSocket.OP_BINARY, message)
+        if (clients.isEmpty()) return
+        val cfg = if (packet.isKeyFrame) config else null
+        val flags = (if (packet.isKeyFrame) FLAG_KEY else 0) or (if (cfg != null) FLAG_CONFIG else 0)
+        val payloadLen = 9 + (cfg?.size ?: 0) + packet.data.size
+        val frame = WebSocket.frameHeader(WebSocket.OP_BINARY, payloadLen) { out, off ->
+            out[off] = flags.toByte()
+            val pts = packet.ptsUs
+            for (i in 0 until 8) out[off + 1 + i] = (pts ushr (56 - 8 * i)).toByte()
+            var pos = off + 9
+            if (cfg != null) {
+                System.arraycopy(cfg, 0, out, pos, cfg.size)
+                pos += cfg.size
+            }
+            System.arraycopy(packet.data, 0, out, pos, packet.data.size)
+        }
 
         var needKey = false
         synchronized(lock) {
@@ -302,7 +316,7 @@ class StreamServer(
                                 onKeyFrameNeeded()
                             }
                             text.contains("\"ping\"") -> {
-                                val ts = Regex(""""ts"\s*:\s*(\d+)""").find(text)?.groupValues?.get(1) ?: "0"
+                                val ts = PING_TS_REGEX.find(text)?.groupValues?.get(1) ?: "0"
                                 client.queue.offer(WebSocket.frame(WebSocket.OP_TEXT, """{"type":"pong","ts":$ts}""".toByteArray()))
                             }
                             else -> onClientMessage(text)

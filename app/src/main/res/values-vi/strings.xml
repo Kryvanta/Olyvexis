@@ -20,7 +20,6 @@
     <string name="cable_launch_blocked">Android không thể mở desktop trên màn hình này. Chọn Laptop để mở desktop trong trình duyệt qua Wi-Fi.</string>
 
     <!-- Nút điều khiển & Trackpad -->
-    <string name="btn_apps">Ứng dụng</string>
     <string name="btn_display">Màn hình</string>
     <string name="btn_laptop">Laptop</string>
     <string name="btn_settings">Cài đặt</string>
@@ -38,14 +37,10 @@
     <string name="compose_send">Gửi chữ</string>
 
     <!-- Các bảng trượt -->
-    <string name="sheet_apps_title">Ứng dụng</string>
-    <string name="sheet_apps_empty_hint">Nối màn hình hoặc bấm Laptop trước, rồi mở app ở đây: app sẽ mở thành cửa sổ trên desktop.</string>
-    <string name="sheet_apps_search">Tìm ứng dụng</string>
-
     <string name="sheet_laptop_title">Laptop hoặc TV</string>
     <string name="sheet_laptop_desc">Desktop hiện trong trình duyệt của laptop hoặc TV cùng Wi-Fi. Chuột và bàn phím của laptop điều khiển được desktop.</string>
     <string name="sheet_laptop_start">Bắt đầu phát</string>
-    <string name="sheet_laptop_starting">Đang tạo desktop…</string>
+    <string name="sheet_laptop_starting">Đang tạo desktop...</string>
     <string name="sheet_laptop_open_url">Mở địa chỉ này trong trình duyệt của laptop:</string>
     <string name="sheet_laptop_no_ip">Điện thoại chưa nối Wi-Fi hoặc chưa bật điểm phát Wi-Fi.</string>
     <string name="sheet_laptop_open_access_warning">Bất kỳ ai trong mạng này cũng có thể xem và điều khiển desktop khi đang phát.</string>
@@ -63,6 +58,8 @@
     <string name="setting_shizuku">Shizuku</string>
     <string name="setting_shizuku_ready">Đã kết nối</string>
     <string name="setting_shizuku_not_ready">Chưa sẵn sàng</string>
+    <string name="setting_hyperos_unlock">Mở khóa xuất màn hình ngoài (HyperOS / Root)</string>
+    <string name="setting_hyperos_unlocking">Đang áp dụng cấu hình Root...</string>
     <string name="setting_guide">Hướng dẫn</string>
 
     <string name="sheet_shizuku_title">Shizuku</string>
@@ -87,15 +84,18 @@
     <string name="shizuku_grant">Cấp quyền</string>
     <string name="shizuku_denied">Bạn đã từ chối quyền. Mở Shizuku > Ứng dụng được cấp quyền, bật Olyvexis rồi quay lại.</string>
     <string name="shizuku_ready_shell">Đã kết nối Shizuku (shell uid 2000).</string>
-    <string name="shizuku_ready_root">Shizuku đang chạy bằng root (uid 0). Nếu gặp lỗi tạo màn hình ảo, hãy khởi động Shizuku qua Gỡ lỗi không dây.</string>
+    <string name="shizuku_ready_root">Đã kết nối Shizuku (root uid 0).</string>
+    <string name="shizuku_start_root">Khởi chạy Shizuku bằng Root</string>
+    <string name="shizuku_starting_root">Đang khởi chạy Shizuku...</string>
+    <string name="shizuku_root_failed">Không thể chạy qua Root. Hãy cấp quyền Superuser cho Olyvexis trong KernelSU/Magisk hoặc bật qua Gỡ lỗi không dây.</string>
     <string name="shizuku_test_cmd">Chạy thử lệnh</string>
-    <string name="shizuku_testing">Đang chạy…</string>
+    <string name="shizuku_testing">Đang chạy...</string>
 
     <!-- Màn hướng dẫn lần đầu -->
     <string name="welcome_p1_title">Nối màn hình</string>
     <string name="welcome_p1_l1">Cắm điện thoại vào màn hình hoặc TV bằng cáp USB-C sang HDMI/DisplayPort, nếu máy xuất hình được.</string>
     <string name="welcome_p1_l2">Hoặc bấm Laptop: desktop hiện trong trình duyệt của laptop hay TV cùng Wi-Fi.</string>
-    <string name="welcome_p1_l3">Máy có chế độ desktop riêng (Samsung DeX, Honor PC mode…) thì tắt nó đi trước khi cắm cáp.</string>
+    <string name="welcome_p1_l3">Máy có chế độ desktop riêng (Samsung DeX, Honor PC mode...) thì tắt nó đi trước khi cắm cáp.</string>
     <string name="welcome_p1_l4">Desktop hiện trên màn hình lớn; điện thoại thành trackpad và bàn phím.</string>
 
     <string name="welcome_p2_title">Bật Shizuku</string>
@@ -112,7 +112,7 @@
     <string name="welcome_p4_title">Bàn phím và chuột</string>
     <string name="welcome_p4_l1">Dùng laptop: chuột và bàn phím của laptop điều khiển desktop luôn.</string>
     <string name="welcome_p4_l2">Bàn phím, chuột Bluetooth hoặc cắm qua hub dùng được ngay.</string>
-    <string name="welcome_p4_l3">Hoặc gõ ở ô dưới cùng trên điện thoại, mọi ngôn ngữ (Telex, VNI…).</string>
+    <string name="welcome_p4_l3">Hoặc gõ ở ô dưới cùng trên điện thoại, mọi ngôn ngữ (Telex, VNI...).</string>
     <string name="welcome_p4_l4">Meta mở ngăn ứng dụng, Alt+F4 đóng cửa sổ, Meta+mũi tên để ghép nửa màn hình.</string>
 
     <string name="welcome_start">Bắt đầu dùng Olyvexis</string>
@@ -120,7 +120,7 @@
     <string name="welcome_skip">Bỏ qua</string>
 
     <!-- Thông báo phát & Xem trước -->
-    <string name="notif_starting">Đang khởi động…</string>
+    <string name="notif_starting">Đang khởi động...</string>
     <string name="notif_title">Olyvexis đang phát</string>
     <string name="notif_stop">Dừng</string>
     <string name="notif_running">Đang phát · %1$s</string>
@@ -128,7 +128,7 @@
 
     <!-- Giao diện Desktop -->
     <string name="desk_apps">Ứng dụng</string>
-    <string name="desk_search_apps">Tìm ứng dụng (không cần dấu)…</string>
+    <string name="desk_search_apps">Tìm ứng dụng (không cần dấu)...</string>
     <string name="desk_recent">Mở gần đây</string>
     <string name="desk_all_apps">Tất cả ứng dụng</string>
     <string name="desk_open_app">Mở %1$s</string>
@@ -159,7 +159,7 @@
 
     <!-- Tìm kiếm nhanh, Widget, Phím tắt, Cài đặt & Ẩn thanh tác vụ -->
     <string name="desk_search_title">Tìm kiếm nhanh</string>
-    <string name="desk_spotlight_hint">Tìm ứng dụng, cửa sổ hoặc tính toán (vd. 12*3+4)…</string>
+    <string name="desk_spotlight_hint">Tìm ứng dụng, cửa sổ hoặc tính toán (vd. 12*3+4)...</string>
     <string name="desk_spotlight_answer">Kết quả</string>
     <string name="desk_spotlight_copy_hint">Nhấn Enter để sao chép</string>
     <string name="desk_spotlight_window">Cửa sổ đang mở</string>
@@ -181,14 +181,9 @@
     <string name="desk_shortcut_close">Đóng cửa sổ</string>
     <string name="desk_shortcut_help">Bảng phím tắt</string>
     <string name="desk_shortcut_esc">Đóng bảng nổi / Menu</string>
-    <string name="desk_settings_title">Cài đặt Desktop</string>
-    <string name="desk_settings_display">Màn hình</string>
-    <string name="desk_settings_desktop">Desktop</string>
     <string name="desk_settings_wallpaper">Hình nền</string>
     <string name="desk_settings_wallpaper_dynamic">Theo giờ</string>
     <string name="desk_settings_brightness">Độ sáng</string>
-    <string name="desk_settings_input">Trackpad &amp; Nhập liệu</string>
-    <string name="desk_settings_system">Hệ thống</string>
     <string name="desk_settings_android">Cài đặt hệ thống Android</string>
     <string name="desk_settings_android_desc">Mở cài đặt đầy đủ của thiết bị trong một cửa sổ</string>
     <string name="desk_settings_open">Mở</string>
@@ -198,7 +193,7 @@
     <string name="desk_clipboard_empty">Chưa có mục nào được sao chép</string>
     <string name="desk_clipboard_clear">Xoá</string>
     <string name="desk_note_title">Ghi chú nhanh</string>
-    <string name="desk_note_hint">Viết ghi chú nhanh…</string>
+    <string name="desk_note_hint">Viết ghi chú nhanh...</string>
     <string name="desk_lock_action">Khoá màn hình</string>
     <string name="desk_lock_hint">Nhấp chuột hoặc nhấn Enter để mở khoá</string>
     <string name="desk_shortcut_clipboard">Lịch sử Clipboard</string>
@@ -210,7 +205,7 @@
     <string name="desk_widget_start">Bắt đầu</string>
     <string name="desk_widget_reset">Đặt lại</string>
     <string name="desk_widget_weekdays">T2,T3,T4,T5,T6,T7,CN</string>
-    <string name="desk_menu_more">Thêm…</string>
+    <string name="desk_menu_more">Thêm...</string>
 
     <!-- iDesk parity: typing, shortcuts, updates, crash reports -->
     <string name="btn_typing">Gõ phím</string>
@@ -224,16 +219,16 @@
     <string name="setting_reset">Khôi phục mặc định</string>
     <string name="setting_check_updates">Kiểm tra cập nhật</string>
     <string name="setting_auto_updates">Tự kiểm tra cập nhật</string>
-    <string name="update_checking">Đang kiểm tra…</string>
+    <string name="update_checking">Đang kiểm tra...</string>
     <string name="update_unreachable">Không kết nối được GitHub. Thử lại sau.</string>
     <string name="update_available">Đã có Olyvexis %1$s</string>
     <string name="update_latest">Olyvexis %1$s là bản mới nhất.</string>
     <string name="update_banner_detail">Bạn đang dùng %1$s. Cài đặt vẫn được giữ sau khi cập nhật.</string>
     <string name="update_action">Cập nhật</string>
     <string name="update_install">Cài Olyvexis %1$s</string>
-    <string name="update_downloading">Đang tải… %1$d%%</string>
-    <string name="update_downloading_toast">Đang tải Olyvexis %1$s…</string>
-    <string name="update_installing">Đang mở trình cài đặt…</string>
+    <string name="update_downloading">Đang tải... %1$d%%</string>
+    <string name="update_downloading_toast">Đang tải Olyvexis %1$s...</string>
+    <string name="update_installing">Đang mở trình cài đặt...</string>
     <string name="update_download_failed">Không tải được bản cập nhật: %1$s</string>
     <string name="update_install_failed">Không mở được trình cài đặt. Hãy cho phép Olyvexis cài ứng dụng rồi thử lại.</string>
     <string name="crash_notice">Lần trước Olyvexis bị tắt đột ngột. Gửi báo cáo lỗi lên GitHub để được sửa? Bạn có thể xem nội dung trước khi gửi.</string>
@@ -259,11 +254,11 @@
     <string name="capture_stop_recording">Dừng quay</string>
     <string name="capture_saved_screenshot">Đã lưu ảnh vào Pictures/Olyvexis</string>
     <string name="capture_saved_recording">Đã lưu video vào Movies/Olyvexis</string>
-    <string name="capture_recording_started">Đang quay desktop… (không có tiếng)</string>
+    <string name="capture_recording_started">Đang quay desktop... (không có tiếng)</string>
     <string name="capture_failed">Không chụp/quay được màn hình: %1$s</string>
     <string name="capture_needs_android14">Chụp và quay màn hình cần Android 14 trở lên.</string>
     <string name="wallpaper_reset_default">Khôi phục hình nền desktop mặc định</string>
-    <string name="wallpaper_choose_photo">Chọn ảnh…</string>
+    <string name="wallpaper_choose_photo">Chọn ảnh...</string>
     <string name="wallpaper_use_photo">Dùng ảnh của tôi</string>
     <string name="wallpaper_photo_failed">Không mở được ảnh này.</string>
     <string name="widget_clock">Đồng hồ</string>
@@ -299,7 +294,6 @@
     <string name="stream_quality_auto">Tự động (1080p)</string>
     <string name="stream_quality_balanced">Cân bằng (720p)</string>
     <string name="stream_quality_smooth">Mượt (Nhẹ)</string>
-    <string name="desk_settings_personalization">Cá nhân hóa</string>
     <string name="desk_settings_multitasking">Đa nhiệm</string>
     <string name="desk_settings_privacy_lock">Riêng tư &amp; Khóa</string>
     <string name="desk_settings_about">Thông tin</string>

@@ -27,6 +27,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -290,12 +291,12 @@ internal fun EventsWidget() {
             delay(5 * 60_000L)
         }
     }
-    val day = SimpleDateFormat("EEE dd/MM", Locale.getDefault())
-    val time = SimpleDateFormat("HH:mm", Locale.getDefault())
+    val day = remember { SimpleDateFormat("EEE dd/MM", Locale.getDefault()) }
+    val time = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
     WidgetCard {
         Text(stringResource(R.string.widget_events), color = Dim, fontSize = 11.sp)
         if (events.isEmpty()) {
-            Text(note?.let { stringResource(it) } ?: "…", color = Color.White, fontSize = 13.sp)
+            Text(note?.let { stringResource(it) } ?: "...", color = Color.White, fontSize = 13.sp)
         }
         events.forEach { e ->
             Row(verticalAlignment = Alignment.CenterVertically) {

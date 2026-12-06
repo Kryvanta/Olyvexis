@@ -316,10 +316,12 @@
     const filesListEl = document.getElementById('filesList');
     const dropOverlay = document.getElementById('dropOverlay');
     const webToast = document.getElementById('webToast');
+    const httpsBtn = document.getElementById('httpsBtn');
 
     const FLAG_KEY = 2;
 
     let ws = null;
+    let connected = false;
     let decoder = null;
     let pendingFrame = null;
     let pictureReady = false;
@@ -488,7 +490,7 @@
         latestPhoneClip = msg.text;
         clipRemoteText.textContent = msg.text;
         if (navigator.clipboard && navigator.clipboard.writeText && document.hasFocus()) {
-          navigator.clipboard.writeText(msg.text).catch(() => {});
+          navigator.clipboard.writeText(msg.text).catch(err => console.warn('Clipboard sync skipped:', err));
         }
       }
     }
@@ -675,7 +677,7 @@
       document.getElementById('clipBtn').classList.toggle('active', open);
       document.getElementById('filesBtn').classList.remove('active');
       if (open && navigator.clipboard && navigator.clipboard.readText) {
-        navigator.clipboard.readText().then(txt => { if (txt && !clipInput.value) clipInput.value = txt; }).catch(() => {});
+        navigator.clipboard.readText().then(txt => { if (txt && !clipInput.value) clipInput.value = txt; }).catch(err => console.warn('Clipboard read skipped:', err));
       }
       if (!open) kbd.focus({ preventScroll: true });
     }
@@ -690,7 +692,7 @@
     document.getElementById('clipCopyBtn').addEventListener('click', () => {
       if (!latestPhoneClip) return;
       if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(latestPhoneClip).then(() => showToast(T.clipCopiedToast)).catch(() => {});
+        navigator.clipboard.writeText(latestPhoneClip).then(() => showToast(T.clipCopiedToast)).catch(err => console.warn('Clipboard copy failed:', err));
       }
     });
 
@@ -729,7 +731,9 @@
           row.append(name, size, dl);
           filesListEl.appendChild(row);
         }
-      } catch (_) {}
+      } catch (err) {
+        console.warn('Could not load shared files list:', err);
+      }
     }
     function uploadFile(file) {
       return new Promise(resolve => {
@@ -796,7 +800,6 @@
       if (e.dataTransfer?.files?.length) uploadFiles(e.dataTransfer.files);
     });
 
-    const httpsBtn = document.getElementById('httpsBtn');
     document.getElementById('backBtn').addEventListener('click', () => {
       send({ t: 'action', name: 'back' });
       kbd.focus({ preventScroll: true });
@@ -829,7 +832,6 @@
       kbd.focus({ preventScroll: true });
     });
 
-    let connected = false;
     connect();
   </script>
 </body>
