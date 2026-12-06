@@ -209,12 +209,11 @@
     <string name="desk_widget_focus">Hẹn giờ tập trung</string>
     <string name="desk_widget_start">Bắt đầu</string>
     <string name="desk_widget_reset">Đặt lại</string>
+    <string name="desk_widget_weekdays">T2,T3,T4,T5,T6,T7,CN</string>
     <string name="desk_menu_more">Thêm…</string>
 
     <!-- iDesk parity: typing, shortcuts, updates, crash reports -->
     <string name="btn_typing">Gõ phím</string>
-    <string name="btn_sound">Âm thanh</string>
-    <string name="btn_keys">Phím tắt</string>
     <string name="gesture_3f_title">3 ngón</string>
     <string name="gesture_3f_action">Chuyển app</string>
     <string name="compose_paste">Dán chữ đã sao chép</string>

@@ -209,12 +209,11 @@
     <string name="desk_widget_focus">Focus timer</string>
     <string name="desk_widget_start">Start</string>
     <string name="desk_widget_reset">Reset</string>
+    <string name="desk_widget_weekdays">M,T,W,T,F,S,S</string>
     <string name="desk_menu_more">More…</string>
 
     <!-- iDesk parity: typing, shortcuts, updates, crash reports -->
     <string name="btn_typing">Typing</string>
-    <string name="btn_sound">Sound</string>
-    <string name="btn_keys">Keys</string>
     <string name="gesture_3f_title">3 fingers</string>
     <string name="gesture_3f_action">Switch apps</string>
     <string name="compose_paste">Paste copied text</string>

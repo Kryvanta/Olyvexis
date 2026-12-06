@@ -61,7 +61,7 @@ enum class WidgetKind(val title: Int, val defaultOn: Boolean) {
     Month(R.string.widget_month, true),
     Weather(R.string.widget_weather, false),
     Events(R.string.widget_events, false),
-    Focus(R.string.desk_widget_focus, true),
+    Focus(R.string.desk_widget_focus, false),
     Notes(R.string.widget_notes, false),
 }
 

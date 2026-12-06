@@ -224,7 +224,7 @@ private fun MonthCalendarWidget(now: Date) {
         (c.get(Calendar.DAY_OF_WEEK) + 5) % 7 // Monday = 0
     }
     val daysInMonth = cal.getActualMaximum(Calendar.DAY_OF_MONTH)
-    val weekdays = listOf("M", "T", "W", "T", "F", "S", "S")
+    val weekdays = stringResource(R.string.desk_widget_weekdays).split(",")
     val cells = List(firstDayOffset) { 0 } + (1..daysInMonth).toList()
     val rows = cells.chunked(7)
 
