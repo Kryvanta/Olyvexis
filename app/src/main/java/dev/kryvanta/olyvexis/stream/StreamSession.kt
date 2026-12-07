@@ -199,8 +199,6 @@ object StreamSession {
                     when (action) {
                         "back" -> DesktopController.topWindow()?.let { DesktopController.sendBack(it.id) }
                         "spotlight" -> DesktopController.toggleOverlay(DesktopController.spotlightOpen)
-                        "drawer" -> DesktopController.toggleOverlay(DesktopController.drawerOpen)
-                        "screenshot" -> ScreenCapture.screenshot()
                     }
                 },
             ).also { ActiveInput.current = it }
@@ -210,7 +208,7 @@ object StreamSession {
             }
             enc.start(srv::broadcast)
             // Launch desktop UI (taskbar, windows) on the newly created display.
-            val desktop = vd.launch(ComponentName(context, DesktopActivity::class.java), freeform = false)
+            val desktop = vd.launch(ComponentName(context, DesktopActivity::class.java))
             if (!desktop.isSuccess || desktop.stdout.contains("Error")) {
                 error("Could not open the desktop: ${desktop.stdout} ${desktop.stderr}".trim())
             }
@@ -240,8 +238,8 @@ object StreamSession {
         val chosen = _quality.value
         val maxW = if (chosen == StreamQuality.Auto) 2560 else chosen.maxWidth
         val maxH = if (chosen == StreamQuality.Auto) 1600 else chosen.maxHeight
-        val w = requestedWidth.coerceIn(800, maxW) and 1.inv()
-        val h = requestedHeight.coerceIn(500, maxH) and 1.inv()
+        val w = DesktopController.even(requestedWidth.coerceIn(800, maxW))
+        val h = DesktopController.even(requestedHeight.coerceIn(500, maxH))
         if (w == cur.width && h == cur.height) return@withLock
         val fps = VideoEncoder.supportedFrameRate(w, h) ?: cur.frameRate
         val bitRate = chosen.bitRate.coerceAtMost(if (w * h >= 1920 * 1080) 12_000_000 else 8_000_000)

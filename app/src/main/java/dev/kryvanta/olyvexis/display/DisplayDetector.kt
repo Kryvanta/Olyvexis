@@ -23,13 +23,12 @@ class DisplayDetector(context: Context) {
         val displays = displayManager.displays
         val external = displays.firstOrNull { it.displayId != Display.DEFAULT_DISPLAY && isRealExternal(it) }
             ?: return DisplayMode.VirtualOverWifi
-        @Suppress("DEPRECATION")
-        val size = android.graphics.Point().also { external.getRealSize(it) }
+        val mode = external.mode
         return DisplayMode.External(
             displayId = external.displayId,
             name = external.name,
-            width = size.x,
-            height = size.y,
+            width = mode.physicalWidth,
+            height = mode.physicalHeight,
             vendorDesktop = vendorDesktop(displays),
         )
     }

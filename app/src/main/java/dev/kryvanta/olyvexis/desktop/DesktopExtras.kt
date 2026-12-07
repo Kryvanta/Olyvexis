@@ -110,7 +110,7 @@ internal fun foldAccents(text: String): String =
 // ---------------------------------------------------------------- Desktop Widgets (Clock + Calendar)
 
 @Composable
-internal fun DesktopWidgetsView(modifier: Modifier = Modifier) {
+internal fun rememberClockDate(): Date {
     var now by remember { mutableStateOf(Date()) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -118,20 +118,19 @@ internal fun DesktopWidgetsView(modifier: Modifier = Modifier) {
             delay(15_000)
         }
     }
+    return now
+}
+
+@Composable
+internal fun DesktopWidgetsView(modifier: Modifier = Modifier) {
+    val now = rememberClockDate()
     val enabled by WidgetStore.enabled.collectAsState()
     Column(
         modifier = modifier.width(232.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         // Clock widget
-        if (WidgetKind.Clock in enabled) Column(
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .background(Color(0xC71C1C1E))
-                .border(1.dp, Color(0x24FFFFFF), RoundedCornerShape(16.dp))
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-        ) {
+        if (WidgetKind.Clock in enabled) WidgetCard {
             val clockFmt = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
             val dayFmt = remember { SimpleDateFormat("EEEE, dd MMM", Locale.getDefault()) }
             Text(
@@ -167,15 +166,7 @@ private fun FocusTimerWidget() {
         }
         if (remaining == 0) running = false
     }
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(Color(0xC71C1C1E))
-            .border(1.dp, Color(0x24FFFFFF), RoundedCornerShape(16.dp))
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
+    WidgetCard {
         Text(
             stringResource(R.string.desk_widget_focus),
             color = Color(0x99EBEBF5),
@@ -233,15 +224,7 @@ private fun MonthCalendarWidget(now: Date) {
     val cells = List(firstDayOffset) { 0 } + (1..daysInMonth).toList()
     val rows = cells.chunked(7)
 
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(Color(0xC71C1C1E))
-            .border(1.dp, Color(0x24FFFFFF), RoundedCornerShape(16.dp))
-            .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
+    WidgetCard {
         Text(
             monthTitle.replaceFirstChar { it.uppercase() },
             color = Color.White,
@@ -1632,7 +1615,9 @@ internal object DesktopClipboard {
         }.getOrNull()?.trim() ?: return
         if (text.isEmpty() || text.length > 50_000) return
         _items.value = (listOf(text) + _items.value.filterNot { it == text }).take(LIMIT)
-        if (text != lastRemoteText) {
+        if (text == lastRemoteText) {
+            lastRemoteText = null
+        } else {
             onLocalClipChanged?.invoke(text)
         }
     }
@@ -1787,13 +1772,7 @@ internal fun StickyNoteCard(
 
 @Composable
 internal fun DesktopLockOverlay(onUnlock: () -> Unit) {
-    var now by remember { mutableStateOf(Date()) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            now = Date()
-            delay(15_000)
-        }
-    }
+    val now = rememberClockDate()
     Box(
         Modifier
             .fillMaxSize()

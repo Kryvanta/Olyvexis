@@ -1,6 +1,7 @@
 package dev.kryvanta.olyvexis.display
 
 import android.os.Build
+import dev.kryvanta.olyvexis.shizuku.ShellCommands
 import dev.kryvanta.olyvexis.shizuku.ShizukuManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -12,13 +13,6 @@ import kotlinx.coroutines.withContext
  * still require Laptop browser mode or a DisplayLink USB adapter.
  */
 object HyperOsDisplayUnlocker {
-
-    data class UnlockReport(
-        val rootGranted: Boolean,
-        val appliedCount: Int,
-        val totalCount: Int,
-        val summary: String,
-    )
 
     fun isXiaomiOrHyperOs(
         manufacturer: String,
@@ -44,8 +38,8 @@ object HyperOsDisplayUnlocker {
         add("setprop persist.security.adbinput 1")
         add("setprop persist.vendor.display.enable_dp_alt_mode 1")
         add("setprop persist.sys.display.external_enabled 1")
-        add("settings put global force_desktop_mode_on_external_displays 1")
-        add("settings put global force_resizable_activities 1")
+        add(ShellCommands.FORCE_DESKTOP_MODE_ON)
+        add(ShellCommands.FORCE_RESIZABLE_ON)
         add("settings put global enable_non_resizable_multi_window 1")
         add(
             "device_config set_sync_disabled_for_tests persistent && " +
@@ -61,29 +55,15 @@ object HyperOsDisplayUnlocker {
     suspend fun applyRootExternalDisplayFix(
         packageName: String,
         displayId: Int? = null,
-    ): UnlockReport = withContext(Dispatchers.IO) {
+    ): String = withContext(Dispatchers.IO) {
         val cmds = buildUnlockCommands(packageName, displayId)
         if (!ShizukuManager.isRootAvailable()) {
-            return@withContext UnlockReport(
-                rootGranted = false,
-                appliedCount = 0,
-                totalCount = cmds.size,
-                summary = "Root (su) not granted. Enable Olyvexis in KernelSU or Magisk Manager.",
-            )
+            return@withContext "Root (su) not granted. Enable Olyvexis in KernelSU or Magisk Manager."
         }
-        var applied = 0
-        for (cmd in cmds) {
-            if (ShizukuManager.execRoot(cmd, 5_000L).isSuccess) {
-                applied++
-            }
-        }
-        val summary = "Applied $applied/${cmds.size} Root display rules (adbinput, external desktop, phantom killer)."
-        UnlockReport(
-            rootGranted = true,
-            appliedCount = applied,
-            totalCount = cmds.size,
-            summary = summary,
-        )
+        val script = cmds.joinToString("; ") { "($it) && applied=\$((applied + 1))" }
+        val res = ShizukuManager.execRoot("applied=0; $script; echo APPLIED=\$applied", 10_000L)
+        val applied = Regex("""APPLIED=(\d+)""").find(res.stdout)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+        "Applied $applied/${cmds.size} Root display rules (adbinput, external desktop, phantom killer)."
     }
 
     private fun readSystemProperty(key: String): String? = runCatching {

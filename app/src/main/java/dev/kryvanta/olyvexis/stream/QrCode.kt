@@ -11,7 +11,6 @@ object QrCode {
     }
 
     private class Spec(
-        val version: Int,
         val size: Int,
         val dataCodewords: Int,
         val ecPerBlock: Int,
@@ -22,12 +21,12 @@ object QrCode {
     }
 
     private val SPECS = listOf(
-        Spec(1, 21, 19, 7, 1, intArrayOf()),
-        Spec(2, 25, 34, 10, 1, intArrayOf(6, 18)),
-        Spec(3, 29, 55, 15, 1, intArrayOf(6, 22)),
-        Spec(4, 33, 80, 20, 1, intArrayOf(6, 26)),
-        Spec(5, 37, 108, 26, 1, intArrayOf(6, 30)),
-        Spec(6, 41, 136, 18, 2, intArrayOf(6, 34)),
+        Spec(21, 19, 7, 1, intArrayOf()),
+        Spec(25, 34, 10, 1, intArrayOf(6, 18)),
+        Spec(29, 55, 15, 1, intArrayOf(6, 22)),
+        Spec(33, 80, 20, 1, intArrayOf(6, 26)),
+        Spec(37, 108, 26, 1, intArrayOf(6, 30)),
+        Spec(41, 136, 18, 2, intArrayOf(6, 34)),
     )
 
     private val GF_EXP = IntArray(512)
@@ -263,14 +262,14 @@ object QrCode {
             }
         }
         val fmt = formatBits(mask)
-        for (i in 0..5) setFmt(grid, n, 8, i, fmt, 14 - i)
-        setFmt(grid, n, 8, 7, fmt, 8)
+        for (i in 0..5) setFmt(grid, n, 8, i, fmt, i)
+        setFmt(grid, n, 8, 7, fmt, 6)
         setFmt(grid, n, 8, 8, fmt, 7)
-        setFmt(grid, n, 7, 8, fmt, 6)
-        for (i in 0..5) setFmt(grid, n, 5 - i, 8, fmt, 5 - i)
+        setFmt(grid, n, 7, 8, fmt, 8)
+        for (i in 0..5) setFmt(grid, n, 5 - i, 8, fmt, 9 + i)
 
-        for (i in 0..7) setFmt(grid, n, n - 1 - i, 8, fmt, 14 - i)
-        for (i in 0..6) setFmt(grid, n, 8, n - 7 + i, fmt, 6 - i)
+        for (i in 0..7) setFmt(grid, n, n - 1 - i, 8, fmt, i)
+        for (i in 0..6) setFmt(grid, n, 8, n - 7 + i, fmt, 8 + i)
         return grid
     }
 

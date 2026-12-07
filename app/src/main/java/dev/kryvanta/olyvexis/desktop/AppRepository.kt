@@ -9,9 +9,12 @@ import android.util.LruCache
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.graphics.drawable.toBitmap
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.launch
 
 /** App list, icon cache, and pinned apps for the desktop. */
 class AppRepository(private val context: Context) {
@@ -35,7 +38,7 @@ class AppRepository(private val context: Context) {
     fun observeLaunchableApps(): Flow<List<LaunchableApp>> = callbackFlow {
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(ctx: Context?, intent: Intent?) {
-                trySend(launchableApps())
+                launch(Dispatchers.IO) { trySend(launchableApps()) }
             }
         }
         val filter = IntentFilter().apply {
@@ -49,7 +52,7 @@ class AppRepository(private val context: Context) {
         awaitClose {
             runCatching { context.applicationContext.unregisterReceiver(receiver) }
         }
-    }
+    }.flowOn(Dispatchers.IO)
 
     /**
      * Pinned app package names (stored in SharedPreferences; defaults to common apps on first run).

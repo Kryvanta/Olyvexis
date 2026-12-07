@@ -45,7 +45,6 @@ class StreamServer(
     companion object {
         const val DEFAULT_PORT = 8765
         private const val TAG = "Olyvexis/Server"
-        private const val FLAG_CONFIG = 1
         private const val FLAG_KEY = 2
 
         /** Max queued packets per client; when full, drops until the next keyframe. */
@@ -55,7 +54,6 @@ class StreamServer(
         private const val HANDSHAKE_TIMEOUT_MS = 5_000
         private const val CLIENT_TIMEOUT_MS = 30_000
         private const val WRITE_TIMEOUT_MS = 10_000L
-        private val PING_TS_REGEX = Regex(""""ts"\s*:\s*(\d+)""")
     }
 
     private var serverSocket: ServerSocket? = null
@@ -192,7 +190,7 @@ class StreamServer(
         }
         if (clients.isEmpty()) return
         val cfg = if (packet.isKeyFrame) config else null
-        val flags = (if (packet.isKeyFrame) FLAG_KEY else 0) or (if (cfg != null) FLAG_CONFIG else 0)
+        val flags = if (packet.isKeyFrame) FLAG_KEY else 0
         val payloadLen = 9 + (cfg?.size ?: 0) + packet.data.size
         val frame = WebSocket.frameHeader(WebSocket.OP_BINARY, payloadLen) { out, off ->
             out[off] = flags.toByte()
@@ -310,13 +308,14 @@ class StreamServer(
                 when (msg.opcode) {
                     WebSocket.OP_TEXT -> {
                         val text = msg.text
+                        val parsed = runCatching { org.json.JSONObject(text) }.getOrNull()
                         when {
-                            text.contains("\"keyframe\"") -> {
+                            parsed?.optString("type") == "keyframe" -> {
                                 client.waitingForKey = true
                                 onKeyFrameNeeded()
                             }
-                            text.contains("\"ping\"") -> {
-                                val ts = PING_TS_REGEX.find(text)?.groupValues?.get(1) ?: "0"
+                            parsed?.optString("t") == "ping" -> {
+                                val ts = parsed.optLong("ts", 0L)
                                 client.queue.offer(WebSocket.frame(WebSocket.OP_TEXT, """{"type":"pong","ts":$ts}""".toByteArray()))
                             }
                             else -> onClientMessage(text)

@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 
 /** Desktop window. Coordinates and dimensions are in desktop display pixels. */
@@ -77,14 +78,14 @@ object DesktopController {
 
     private val WINDOW_DPI get() = (160 * density).toInt().coerceIn(120, 320)
 
-    private fun even(v: Int): Int = (v and 1.inv()).coerceAtLeast(2)
+    internal fun even(v: Int): Int = (v and 1.inv()).coerceAtLeast(2)
 
     val cursor = MutableStateFlow<Pair<Float, Float>?>(null)
     val finishRequests = MutableStateFlow(0)
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val ids = AtomicInteger(1)
-    private val displays = mutableMapOf<Int, VirtualDisplayController>()
+    private val displays = ConcurrentHashMap<Int, VirtualDisplayController>()
     private var prefs: SharedPreferences? = null
     private var toastJob: Job? = null
     private var switcherJob: Job? = null
@@ -148,8 +149,8 @@ object DesktopController {
     /** Transient toast banner at the top edge of the desktop. */
     val toastMessage = MutableStateFlow<String?>(null)
 
-    var desktopWidth = 1280
-    var desktopHeight = 720
+    @Volatile var desktopWidth = 1280
+    @Volatile var desktopHeight = 720
     @Volatile private var lastInteractionMs = System.currentTimeMillis()
 
     fun touchInteraction() {
@@ -428,9 +429,15 @@ object DesktopController {
     @Volatile var wallpaperPicker: (() -> Unit)? = null
 
     private fun loadPhotoWallpaper(context: Context) {
-        val file = java.io.File(context.filesDir, PHOTO_FILE)
-        photoWallpaper.value = if (file.exists()) android.graphics.BitmapFactory.decodeFile(file.path) else null
-        if (photoWallpaper.value == null && wallpaper.value == WALLPAPER_PHOTO) wallpaper.value = -1
+        val app = context.applicationContext
+        scope.launch(Dispatchers.IO) {
+            val file = java.io.File(app.filesDir, PHOTO_FILE)
+            val bmp = if (file.exists()) android.graphics.BitmapFactory.decodeFile(file.path) else null
+            photoWallpaper.value = bmp
+            if (bmp == null && wallpaper.value == WALLPAPER_PHOTO) {
+                wallpaper.value = DEFAULT_WALLPAPER
+            }
+        }
     }
 
     /** Saves the picked photo, scaled to the desktop, and makes it the wallpaper. */
@@ -606,6 +613,10 @@ object DesktopController {
                 val bh = even(window.height)
                 val dpi = windowDpiFor(window.app.component.packageName)
                 val (displayId, _) = vd.attach(bw, bh, dpi, surface)
+                if (displays[windowId] !== vd) {
+                    vd.release()
+                    return@launch
+                }
                 update(windowId) { it.copy(displayId = displayId, bufferWidth = bw, bufferHeight = bh, error = null) }
                 val r = vd.launchInWindow(window.app.component)
                 if (!r.isSuccess || r.stdout.contains("Error")) {
@@ -682,10 +693,13 @@ object DesktopController {
     }
 
     fun move(windowId: Int, dx: Int, dy: Int) = update(windowId) {
+        val minX = -it.width + 80
+        val maxX = (desktopWidth - 80).coerceAtLeast(minX)
+        val maxY = (desktopHeight - TASKBAR - TITLE_BAR).coerceAtLeast(0)
         it.copy(
             restoreBounds = null,
-            x = (it.x + dx).coerceIn(-it.width + 80, desktopWidth - 80),
-            y = (it.y + dy).coerceIn(0, desktopHeight - TASKBAR - TITLE_BAR),
+            x = (it.x + dx).coerceIn(minX, maxX),
+            y = (it.y + dy).coerceIn(0, maxY),
         )
     }
 
@@ -694,10 +708,12 @@ object DesktopController {
     }
 
     fun resizeFrame(windowId: Int, dw: Int, dh: Int) = update(windowId) {
+        val maxW = desktopWidth.coerceAtLeast(MIN_WIDTH)
+        val maxH = (desktopHeight - TASKBAR - TITLE_BAR).coerceAtLeast(MIN_HEIGHT)
         it.copy(
             restoreBounds = null,
-            width = (it.width + dw).coerceIn(MIN_WIDTH, desktopWidth),
-            height = (it.height + dh).coerceIn(MIN_HEIGHT, desktopHeight - TASKBAR - TITLE_BAR),
+            width = (it.width + dw).coerceIn(MIN_WIDTH, maxW),
+            height = (it.height + dh).coerceIn(MIN_HEIGHT, maxH),
         )
     }
 
@@ -777,8 +793,8 @@ object DesktopController {
             } else {
                 it.copy(
                     x = 0, y = 0,
-                    width = desktopWidth,
-                    height = desktopHeight - TASKBAR - TITLE_BAR,
+                    width = desktopWidth.coerceAtLeast(MIN_WIDTH),
+                    height = (desktopHeight - TASKBAR - TITLE_BAR).coerceAtLeast(MIN_HEIGHT),
                     restoreBounds = listOf(it.x, it.y, it.width, it.height),
                 )
             }
@@ -824,11 +840,13 @@ object DesktopController {
     }
 
     fun resizeFromLeft(windowId: Int, dx: Int, dh: Int) = update(windowId) {
-        val newWidth = (it.width - dx).coerceIn(MIN_WIDTH, desktopWidth)
+        val maxW = desktopWidth.coerceAtLeast(MIN_WIDTH)
+        val maxH = (desktopHeight - TASKBAR - TITLE_BAR).coerceAtLeast(MIN_HEIGHT)
+        val newWidth = (it.width - dx).coerceIn(MIN_WIDTH, maxW)
         it.copy(
             x = it.x + (it.width - newWidth),
             width = newWidth,
-            height = (it.height + dh).coerceIn(MIN_HEIGHT, desktopHeight - TASKBAR - TITLE_BAR),
+            height = (it.height + dh).coerceIn(MIN_HEIGHT, maxH),
             restoreBounds = null,
         )
     }

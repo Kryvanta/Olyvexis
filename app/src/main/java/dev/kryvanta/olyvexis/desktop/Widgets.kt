@@ -235,7 +235,7 @@ private val CardBorder = Color(0x24FFFFFF)
 private val Dim = Color(0x99EBEBF5)
 
 @Composable
-private fun WidgetCard(content: @Composable () -> Unit) {
+internal fun WidgetCard(content: @Composable () -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()

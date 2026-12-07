@@ -16,8 +16,8 @@ import kotlin.concurrent.thread
  * [EncodedPacket.isConfig]; StreamServer prepends it before each keyframe.
  */
 class VideoEncoder(
-    val width: Int,
-    val height: Int,
+    private val width: Int,
+    private val height: Int,
     private val bitRate: Int = 8_000_000,
     private val frameRate: Int = 60,
 ) {

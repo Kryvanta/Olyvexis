@@ -22,6 +22,7 @@ class VirtualDisplayController {
         const val DISPLAY_NAME = "Olyvexis"
     }
 
+    @Volatile
     var displayId: Int? = null
         private set
 
@@ -85,13 +86,10 @@ class VirtualDisplayController {
         ShizukuManager.withShell { it.setVirtualDisplaySurface(id, surface) }
     }
 
-    /**
-     * Launch an app on the virtual display. [freeform]: open as a window when supported
-     * by the device, as some ROMs reject or misbehave with unsupported modes.
-     */
-    suspend fun launch(component: ComponentName, freeform: Boolean): ShellResult {
+    /** Launch an app on the virtual display. */
+    suspend fun launch(component: ComponentName): ShellResult {
         val id = checkNotNull(displayId) { "Virtual display not created" }
-        return ShizukuManager.withShell { it.startActivityOnDisplay(component.flattenToShortString(), id, freeform) }
+        return ShizukuManager.withShell { it.startActivityOnDisplay(component.flattenToShortString(), id) }
     }
 
     /** Launch an app into this virtual display as a window (moving any existing phone task if needed). */

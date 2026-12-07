@@ -465,7 +465,14 @@
         if (!codec) { lastError = T.noSps; return; }
         createDecoder(codec);
       }
-      decoder.decode(new EncodedVideoChunk({ type: key ? 'key' : 'delta', timestamp, data }));
+      try {
+        decoder.decode(new EncodedVideoChunk({ type: key ? 'key' : 'delta', timestamp, data }));
+      } catch (e) {
+        lastError = T.decodeError + ': ' + e.message;
+        try { decoder.close(); } catch (_) {}
+        decoder = null;
+        requestKeyFrame();
+      }
     }
 
     function handleText(msg) {

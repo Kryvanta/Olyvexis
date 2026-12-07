@@ -681,8 +681,7 @@ private suspend fun PointerInputScope.trackpadGestures(
                     // Four-finger tap: the app menu (iDesk), here the app drawer.
                     DesktopController.drawerOpen.value = !DesktopController.drawerOpen.value
                 } else if (maxPointers == 3) {
-                    onInput(InputEvent.Key(KeyEvent.KEYCODE_BACK, true, 0))
-                    onInput(InputEvent.Key(KeyEvent.KEYCODE_BACK, false, 0))
+                    tapKey(onInput, KeyEvent.KEYCODE_BACK)
                 } else {
                     val button = if (maxPointers == 2 || end - start > 500) MouseButton.Secondary else MouseButton.Primary
                     onInput(InputEvent.Button(button, pressed = true))
@@ -695,7 +694,4 @@ private suspend fun PointerInputScope.trackpadGestures(
 }
 
 /** Enter key sent after text when pressing Send on the keyboard. */
-internal fun enterKey(onInput: (InputEvent) -> Unit) {
-    onInput(InputEvent.Key(KeyEvent.KEYCODE_ENTER, true, 0))
-    onInput(InputEvent.Key(KeyEvent.KEYCODE_ENTER, false, 0))
-}
+internal fun enterKey(onInput: (InputEvent) -> Unit) = tapKey(onInput, KeyEvent.KEYCODE_ENTER)

@@ -122,7 +122,7 @@ object ScreenCapture {
         val w = DesktopController.desktopWidth
         val h = DesktopController.desktopHeight
         val scale = minOf(1f, 1920f / maxOf(w, h))
-        return ((w * scale).toInt() and 1.inv()) to ((h * scale).toInt() and 1.inv())
+        return DesktopController.even((w * scale).toInt()) to DesktopController.even((h * scale).toInt())
     }
 
     private suspend fun capture(context: Context) {
@@ -156,10 +156,13 @@ object ScreenCapture {
             }, Handler(thread.looper))
             mirrorId = mirror(w, h, reader.surface)
             val bitmap = withTimeout(4000) { frame.await() }
+            val uri = insert(context, MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "Olyvexis ${stamp()}.png", "image/png", Environment.DIRECTORY_PICTURES)
             try {
-                val uri = insert(context, MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "Olyvexis ${stamp()}.png", "image/png", Environment.DIRECTORY_PICTURES)
                 context.contentResolver.openOutputStream(uri)!!.use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
                 publish(context, uri)
+            } catch (t: Throwable) {
+                runCatching { context.contentResolver.delete(uri, null, null) }
+                throw t
             } finally {
                 bitmap.recycle()
             }
@@ -256,7 +259,11 @@ object ScreenCapture {
             runCatching { codec.release() }
             runCatching { inputSurface?.release() }
             inputSurface = null
-            uri?.let { publish(app, it) }
+            uri?.let { pending ->
+                if (track >= 0) publish(app, pending)
+                else runCatching { app.contentResolver.delete(pending, null, null) }
+            }
+            uri = null
         }
     }
 

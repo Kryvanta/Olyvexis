@@ -82,11 +82,14 @@ object CableSession {
         if (_state.value is CableState.Running) return@withLock
         _state.value = CableState.Starting
         try {
-            // Save original global settings BEFORE applying HyperOS root display rules, otherwise
-            // restoreSettings would persist the unlocked values instead of the user's original ones.
             enableHiddenDesktopMode(context)
-            val hasRoot = withContext(Dispatchers.IO) { ShizukuManager.isRootAvailable() }
-            if (hasRoot && HyperOsDisplayUnlocker.isCurrentDeviceXiaomiOrHyperOs()) {
+            val isXiaomi = HyperOsDisplayUnlocker.isCurrentDeviceXiaomiOrHyperOs()
+            var hasRoot = if (isXiaomi) {
+                withContext(Dispatchers.IO) { ShizukuManager.isRootAvailable() }
+            } else {
+                false
+            }
+            if (hasRoot && isXiaomi) {
                 withContext(Dispatchers.IO) {
                     HyperOsDisplayUnlocker.applyRootExternalDisplayFix(context.packageName, mode.displayId)
                 }
@@ -100,6 +103,9 @@ object CableSession {
             val r = ShizukuManager.runCommand(startCmd)
             val output = "${r.stdout} ${r.stderr}".trim()
             if (output.contains("SecurityException") || output.contains("Permission Denial") || !r.isSuccess || output.contains("Error")) {
+                if (!isXiaomi) {
+                    hasRoot = withContext(Dispatchers.IO) { ShizukuManager.isRootAvailable() }
+                }
                 val rootLaunch = if (hasRoot) {
                     withContext(Dispatchers.IO) {
                         ShizukuManager.execRoot("am start --display ${mode.displayId} --windowingMode $WINDOWING_MODE_FULLSCREEN --user 0 -n $component")
@@ -218,8 +224,10 @@ object CableSession {
         repeat(6) { attempt ->
             delay(if (attempt == 0) 400 else 300)
             val list = ShizukuManager.runCommand("am stack list").stdout
-            val line = list.lineSequence().firstOrNull { it.contains("dev.kryvanta.olyvexis/dev.kryvanta.olyvexis.desktop.DesktopActivity") }
-                ?: return@repeat
+            val line = list.lineSequence().firstOrNull {
+                it.contains("dev.kryvanta.olyvexis/dev.kryvanta.olyvexis.desktop.DesktopActivity") ||
+                    it.contains("dev.kryvanta.olyvexis/.desktop.DesktopActivity")
+            } ?: return@repeat
             val task = TASK_ID_REGEX.find(line)?.groupValues?.get(1) ?: return
             val b = BOUNDS_REGEX.find(line)?.groupValues?.drop(1)?.map { it.toInt() }
             val full = b != null && b[0] <= 0 && b[1] <= 0 && b[2] >= mode.width && b[3] >= mode.height

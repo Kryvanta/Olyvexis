@@ -10,8 +10,6 @@ interface IShellService {
     // Transaction code reserved by Shizuku for service teardown.
     void destroy() = 16777114;
 
-    void exit() = 1;
-
     ShellResult exec(String command, long timeoutMs) = 2;
 
     int createVirtualDisplay(String name, int width, int height, int densityDpi,
@@ -23,7 +21,7 @@ interface IShellService {
 
     void releaseVirtualDisplay(int displayId) = 6;
 
-    ShellResult startActivityOnDisplay(String component, int displayId, boolean freeform) = 7;
+    ShellResult startActivityOnDisplay(String component, int displayId) = 7;
 
     // Move any existing task from phone display to this window display before launching.
     ShellResult launchAppInWindow(String component, int displayId) = 10;

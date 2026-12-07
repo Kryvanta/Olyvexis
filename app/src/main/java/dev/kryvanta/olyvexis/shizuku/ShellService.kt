@@ -171,8 +171,6 @@ class ShellService(context: Context) : IShellService.Stub() {
         exitProcess(0)
     }
 
-    override fun exit() = destroy()
-
     override fun exec(command: String, timeoutMs: Long): ShellResult = runShell(command, timeoutMs)
 
     override fun createVirtualDisplay(
@@ -235,10 +233,9 @@ class ShellService(context: Context) : IShellService.Stub() {
         displays.remove(displayId)?.release()
     }
 
-    override fun startActivityOnDisplay(component: String, displayId: Int, freeform: Boolean): ShellResult {
+    override fun startActivityOnDisplay(component: String, displayId: Int): ShellResult {
         // Use `am start` as shell for consistent behavior across Android 11-17.
-        val mode = if (freeform) " --windowingMode $WINDOWING_MODE_FREEFORM" else ""
-        return runShell("am start --display $displayId$mode -n $component", 10_000)
+        return runShell("am start --display $displayId -n $component", 10_000)
     }
 
     override fun launchAppInWindow(component: String, displayId: Int): ShellResult {
@@ -324,8 +321,5 @@ class ShellService(context: Context) : IShellService.Stub() {
 
         // InputManager.INJECT_INPUT_EVENT_MODE_ASYNC (hidden).
         const val INJECT_MODE_ASYNC = 0
-
-        // WindowConfiguration.WINDOWING_MODE_FREEFORM (hidden).
-        const val WINDOWING_MODE_FREEFORM = 5
     }
 }

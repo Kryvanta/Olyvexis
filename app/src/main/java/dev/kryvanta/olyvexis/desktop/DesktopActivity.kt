@@ -159,6 +159,10 @@ class DesktopActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         homeDisplayId = display?.displayId ?: Display.INVALID_DISPLAY
+        if (homeDisplayId == Display.DEFAULT_DISPLAY) {
+            finish() // never show desktop on the phone screen
+            return
+        }
         ScreenCapture.desktopDisplayId = homeDisplayId
         val picker = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
             if (uri != null) DesktopController.setPhotoWallpaper(this, uri)
@@ -176,10 +180,6 @@ class DesktopActivity : ComponentActivity() {
         }
         DesktopController.wallpaperPicker = {
             picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-        }
-        if (homeDisplayId == Display.DEFAULT_DISPLAY) {
-            finish() // never show desktop on the phone screen
-            return
         }
         getSystemService(DisplayManager::class.java).registerDisplayListener(displayListener, Handler(Looper.getMainLooper()))
         androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)

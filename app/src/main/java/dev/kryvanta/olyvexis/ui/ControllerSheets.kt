@@ -350,8 +350,7 @@ fun SettingsSheet(
                     if (!unlockRunning) {
                         unlockRunning = true
                         unlockScope.launch {
-                            val report = HyperOsDisplayUnlocker.applyRootExternalDisplayFix(context.packageName)
-                            unlockStatus = report.summary
+                            unlockStatus = HyperOsDisplayUnlocker.applyRootExternalDisplayFix(context.packageName)
                             unlockRunning = false
                         }
                     }

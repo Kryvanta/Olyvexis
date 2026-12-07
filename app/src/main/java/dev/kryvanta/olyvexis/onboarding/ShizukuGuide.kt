@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.sp
 import dev.kryvanta.olyvexis.R
 import dev.kryvanta.olyvexis.shizuku.ShizukuException
 import dev.kryvanta.olyvexis.shizuku.ShizukuManager
+import dev.kryvanta.olyvexis.shizuku.ShizukuManager.SHIZUKU_PACKAGE
 import dev.kryvanta.olyvexis.shizuku.ShizukuState
 import dev.kryvanta.olyvexis.ui.DeskColors
 import dev.kryvanta.olyvexis.ui.DeskIcons
@@ -46,7 +47,6 @@ import dev.kryvanta.olyvexis.ui.SecondaryActionButton
 import dev.kryvanta.olyvexis.update.UpdateChecker
 import kotlinx.coroutines.launch
 
-private const val SHIZUKU_PACKAGE = "moe.shizuku.privileged.api"
 private const val SHIZUKU_DOWNLOAD = "https://shizuku.rikka.app/download/"
 
 private val wirelessStepRes = listOf(

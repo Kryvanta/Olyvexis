@@ -19,16 +19,6 @@ import kotlinx.coroutines.withTimeout
 import rikka.shizuku.Shizuku
 import java.io.File
 
-/** Active privilege backend backing Olyvexis. */
-enum class PrivilegeMode {
-    /** Shizuku daemon running as Root (UID 0). */
-    ROOT_SHIZUKU,
-    /** Shizuku daemon running as Shell (UID 2000 via ADB/Wireless Debugging). */
-    ADB_SHIZUKU,
-    /** Shizuku is not ready. */
-    NONE,
-}
-
 /** Shizuku connection state in progression order. */
 enum class ShizukuState {
     /** Shizuku is not installed or its service is not running (no binder). */
@@ -58,16 +48,13 @@ object ShizukuManager {
     private const val BIND_TIMEOUT_MS = 10_000L
     const val DEFAULT_COMMAND_TIMEOUT_MS = 15_000L
 
-    private const val SHIZUKU_PACKAGE = "moe.shizuku.privileged.api"
+    internal const val SHIZUKU_PACKAGE = "moe.shizuku.privileged.api"
     private const val ROOT_PROBE_TIMEOUT_MS = 2_000L
     private const val SU_PATH_PREFIX =
         "PATH=/product/bin:/apex/com.android.runtime/bin:/system/bin:/system/xbin:/sbin:/debug_ramdisk:\$PATH"
 
     private val _state = MutableStateFlow(ShizukuState.NotRunning)
     val state: StateFlow<ShizukuState> = _state.asStateFlow()
-
-    private val _privilegeMode = MutableStateFlow(PrivilegeMode.NONE)
-    val privilegeMode: StateFlow<PrivilegeMode> = _privilegeMode.asStateFlow()
 
     private val lock = Any()
     private var service: IShellService? = null
@@ -103,7 +90,6 @@ object ShizukuManager {
         synchronized(lock) { service = null }
         failPending(ShizukuException("Shizuku stopped"))
         _state.value = ShizukuState.NotRunning
-        _privilegeMode.value = PrivilegeMode.NONE
     }
     private val permissionResult =
         Shizuku.OnRequestPermissionResultListener { requestCode, _ ->
@@ -142,18 +128,6 @@ object ShizukuManager {
             ShizukuState.NotRunning
         }
         _state.value = nextState
-        _privilegeMode.value = if (nextState == ShizukuState.Ready) {
-            privilegeModeForUid(serverUid())
-        } else {
-            PrivilegeMode.NONE
-        }
-    }
-
-    /** Maps Shizuku server UID to [PrivilegeMode]. Both UID 2000 and UID 0 are supported. */
-    fun privilegeModeForUid(uid: Int?): PrivilegeMode = when (uid) {
-        0 -> PrivilegeMode.ROOT_SHIZUKU
-        null -> PrivilegeMode.NONE
-        else -> PrivilegeMode.ADB_SHIZUKU
     }
 
     /** Returns true if this app currently holds Root (su) permission. */
@@ -250,17 +224,21 @@ object ShizukuManager {
         if (_state.value != ShizukuState.Ready) {
             throw ShizukuException("Shizuku is not ready: ${_state.value}")
         }
+        var shouldBind = false
         val deferred = synchronized(lock) {
             service?.takeIf { it.asBinder().pingBinder() }?.let { return it }
             service = null
             pendingService ?: CompletableDeferred<IShellService>().also {
                 pendingService = it
-                try {
-                    Shizuku.bindUserService(userServiceArgs, connection)
-                } catch (e: Exception) {
-                    pendingService = null
-                    throw ShizukuException("Could not bind ShellService", e)
-                }
+                shouldBind = true
+            }
+        }
+        if (shouldBind) {
+            try {
+                Shizuku.bindUserService(userServiceArgs, connection)
+            } catch (e: Exception) {
+                failPending(ShizukuException("Could not bind ShellService", e))
+                throw ShizukuException("Could not bind ShellService", e)
             }
         }
         return try {
@@ -276,4 +254,5 @@ object ShizukuManager {
             pendingService?.completeExceptionally(error)
             pendingService = null
         }
-    }}
+    }
+}

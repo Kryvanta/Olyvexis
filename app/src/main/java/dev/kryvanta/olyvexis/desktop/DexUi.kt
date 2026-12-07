@@ -176,7 +176,6 @@ private fun dynamicWallpaperColors(): List<Color> {
 internal fun Desktop() {
     val context = LocalContext.current
     LaunchedEffect(Unit) {
-        DesktopController.initPrefs(context)
         DesktopClipboard.startListening(context)
     }
 
@@ -208,7 +207,7 @@ internal fun Desktop() {
     val cursor by DesktopController.cursor.collectAsState()
 
     val repository = remember { AppRepository(context) }
-    val apps by remember { repository.observeLaunchableApps() }.collectAsState(initial = remember { repository.launchableApps() })
+    val apps by remember { repository.observeLaunchableApps() }.collectAsState(initial = emptyList())
     val pinned = remember(apps, pinsVersion) { repository.pinnedApps(apps) }
 
     val screenDensity = LocalDensity.current.density
@@ -771,11 +770,6 @@ private fun DesktopShortcuts(
         2 -> 98.dp
         else -> 86.dp
     }
-    val cellStep = when (iconSizeIndex) {
-        0 -> 86
-        2 -> 106
-        else -> 94
-    }
     val rowStep = when (iconSizeIndex) {
         0 -> 88
         2 -> 108
@@ -785,14 +779,19 @@ private fun DesktopShortcuts(
         val rows = (maxHeight.value / rowStep.toFloat()).toInt().coerceAtLeast(1)
         val columns = remember(apps, rows) { apps.chunked(rows) }
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            columns.forEachIndexed { colIndex, colApps ->
+            columns.forEach { colApps ->
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    colApps.forEachIndexed { rowIndex, app ->
+                    colApps.forEach { app ->
                         val source = remember { MutableInteractionSource() }
                         val hovered by source.collectIsHoveredAsState()
+                        var itemOffset by remember { mutableStateOf(IntOffset.Zero) }
                         Column(
                             Modifier
                                 .width(cellWidth)
+                                .onGloballyPositioned { coordinates ->
+                                    val pos = coordinates.positionInRoot()
+                                    itemOffset = IntOffset(pos.x.toInt(), pos.y.toInt())
+                                }
                                 .clip(RoundedCornerShape(12.dp))
                                 .background(if (hovered) Color(0x29FFFFFF) else Color.Transparent)
                                 .border(
@@ -808,7 +807,7 @@ private fun DesktopShortcuts(
                                             if (e.type == PointerEventType.Press) {
                                                 if (e.buttons.isSecondaryPressed) {
                                                     val p = e.changes.first().position
-                                                    onContextMenu(app, 20 + colIndex * cellStep + p.x.toInt(), 20 + rowIndex * rowStep + p.y.toInt())
+                                                    onContextMenu(app, itemOffset.x + p.x.toInt(), itemOffset.y + p.y.toInt())
                                                 } else {
                                                     onOpen(app)
                                                 }
@@ -1133,13 +1132,7 @@ private fun QuickPanel(
     onOpenDesktopSettings: () -> Unit,
     onOpenAndroidSettings: () -> Unit,
 ) {
-    var now by remember { mutableStateOf(Date()) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            now = Date()
-            delay(15_000)
-        }
-    }
+    val now = rememberClockDate()
     Column(
         Modifier
             .width(340.dp)

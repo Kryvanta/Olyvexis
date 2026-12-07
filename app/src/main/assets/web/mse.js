@@ -93,7 +93,8 @@ class MsePlayer {
     const b = this.buffer;
     if (!b || b.updating || this.queue.length === 0) return;
     try {
-      b.appendBuffer(this.queue.shift());
+      b.appendBuffer(this.queue[0]);
+      this.queue.shift();
     } catch (e) {
       if (e.name === 'QuotaExceededError') this.trim(true);
       else this.onError('MSE: ' + e.message);
@@ -125,7 +126,11 @@ class MsePlayer {
   close() {
     try { if (this.source && this.source.readyState === 'open') this.source.endOfStream(); } catch (_) {}
     this.ready = false;
+    this.queue.length = 0;
+    this.held = null;
+    if (this.video) { this.video.removeAttribute('src'); this.video.load(); }
     if (this.url) URL.revokeObjectURL(this.url);
+    this.url = null;
   }
 }
 
