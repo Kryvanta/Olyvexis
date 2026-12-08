@@ -101,6 +101,7 @@ object StreamSession {
     private val audioMutex = Mutex()
     private var encoder: VideoEncoder? = null
     private var audioStreamer: AudioStreamer? = null
+    private var audioConfig: Pair<Int, Int>? = null
     private var server: StreamServer? = null
     private var display: VirtualDisplayController? = null
     private var input: BrowserInput? = null
@@ -228,6 +229,7 @@ object StreamSession {
                 frameRate = frameRate,
                 httpsPort = srv.httpsPort,
             )
+            if (srv.hasAudioDemand()) scope.launch { syncAudio(true) }
             Log.i(TAG, "Session running: display #$id, port ${srv.port}")
         } catch (e: Exception) {
             Log.e(TAG, "Could not start the session", e)
@@ -285,21 +287,32 @@ object StreamSession {
 
     private suspend fun syncAudio(needed: Boolean) = audioMutex.withLock {
         if (needed) {
-            if (audioStreamer != null || _state.value !is StreamState.Running) return@withLock
+            if (server == null || (_state.value !is StreamState.Running && _state.value !is StreamState.Starting)) {
+                return@withLock
+            }
+            if (audioStreamer != null) {
+                audioConfig?.let { (sr, ch) ->
+                    server?.broadcastText("""{"type":"audio","enabled":true,"sampleRate":$sr,"channels":$ch}""")
+                }
+                return@withLock
+            }
             val streamer = AudioStreamer()
             val started = streamer.start { pcm, sr, ch ->
                 server?.broadcastAudio(pcm, sr, ch)
             }
             if (started != null) {
                 audioStreamer = streamer
+                audioConfig = started
                 server?.broadcastText("""{"type":"audio","enabled":true,"sampleRate":${started.first},"channels":${started.second}}""")
             } else {
                 streamer.stop()
+                audioConfig = null
                 server?.broadcastText("""{"type":"audio","enabled":false,"error":"unavailable"}""")
             }
         } else {
             val existing = audioStreamer ?: return@withLock
             audioStreamer = null
+            audioConfig = null
             existing.stop()
             server?.broadcastText("""{"type":"audio","enabled":false}""")
         }
@@ -309,6 +322,7 @@ object StreamSession {
         audioMutex.withLock {
             audioStreamer?.stop()
             audioStreamer = null
+            audioConfig = null
         }
         DesktopClipboard.onLocalClipChanged = null
         mdns?.stop()

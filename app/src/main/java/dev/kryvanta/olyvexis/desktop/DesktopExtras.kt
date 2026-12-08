@@ -306,7 +306,15 @@ internal fun SpotlightOverlay(
     var query by remember { mutableStateOf("") }
     var selectedIndex by remember { mutableIntStateOf(0) }
     val focus = remember { FocusRequester() }
+    val focusManager = LocalFocusManager.current
     val softKeyboard = LocalSoftwareKeyboardController.current
+
+    DisposableEffect(Unit) {
+        onDispose {
+            focusManager.clearFocus()
+            softKeyboard?.hide()
+        }
+    }
 
     LaunchedEffect(Unit) {
         runCatching { focus.requestFocus() }
@@ -322,9 +330,15 @@ internal fun SpotlightOverlay(
         if (selectedIndex >= results.size) selectedIndex = 0
     }
 
+    val dismissAndHide: () -> Unit = {
+        focusManager.clearFocus()
+        softKeyboard?.hide()
+        onDismiss()
+    }
+
     val runSelected: () -> Unit = {
         results.getOrNull(selectedIndex)?.let {
-            onDismiss()
+            dismissAndHide()
             it.action()
         }
     }
@@ -335,7 +349,7 @@ internal fun SpotlightOverlay(
             .fillMaxSize()
             .padding(bottom = taskbar)
             .background(Color(0x55000000))
-            .pointerInput(Unit) { detectTapGestures { onDismiss() } },
+            .pointerInput(Unit) { detectTapGestures { dismissAndHide() } },
         contentAlignment = Alignment.TopCenter,
     ) {
         Column(
@@ -378,7 +392,7 @@ internal fun SpotlightOverlay(
                                 if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                                 when (e.key) {
                                     Key.Enter -> { runSelected(); true }
-                                    Key.Escape -> { onDismiss(); true }
+                                    Key.Escape -> { dismissAndHide(); true }
                                     Key.DirectionDown -> {
                                         if (results.isNotEmpty()) selectedIndex = (selectedIndex + 1) % results.size
                                         true
@@ -420,7 +434,7 @@ internal fun SpotlightOverlay(
                                 )
                                 .hoverable(source)
                                 .clickable(interactionSource = source, indication = null) {
-                                    onDismiss()
+                                    dismissAndHide()
                                     item.action()
                                 }
                                 .padding(horizontal = 12.dp),

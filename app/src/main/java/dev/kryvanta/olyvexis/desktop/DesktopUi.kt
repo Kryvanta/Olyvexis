@@ -62,6 +62,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
@@ -1502,7 +1503,24 @@ private fun AppDrawer(
         recentPackages.mapNotNull { byPkg[it] }.take(LAUNCHER_COLUMNS)
     }
     val focus = remember { FocusRequester() }
+    val focusManager = LocalFocusManager.current
     val softKeyboard = LocalSoftwareKeyboardController.current
+    val hideAndLaunch: (LaunchableApp) -> Unit = { app ->
+        focusManager.clearFocus()
+        softKeyboard?.hide()
+        onLaunch(app)
+    }
+    val hideAndDismiss: () -> Unit = {
+        focusManager.clearFocus()
+        softKeyboard?.hide()
+        onDismiss()
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            focusManager.clearFocus()
+            softKeyboard?.hide()
+        }
+    }
     LaunchedEffect(Unit) {
         runCatching { focus.requestFocus() }
         softKeyboard?.hide()
@@ -1516,7 +1534,7 @@ private fun AppDrawer(
         Modifier
             .fillMaxSize()
             .padding(bottom = taskbar)
-            .pointerInput(Unit) { detectTapGestures { onDismiss() } },
+            .pointerInput(Unit) { detectTapGestures { hideAndDismiss() } },
     ) {
         Column(
             Modifier
@@ -1553,17 +1571,17 @@ private fun AppDrawer(
                         textStyle = TextStyle(color = DesktopTheme.text, fontSize = 13.sp),
                         cursorBrush = SolidColor(DesktopTheme.accent),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
-                        keyboardActions = KeyboardActions(onGo = { shown.firstOrNull()?.let(onLaunch) }),
+                        keyboardActions = KeyboardActions(onGo = { shown.firstOrNull()?.let(hideAndLaunch) }),
                         modifier = Modifier
                             .fillMaxWidth()
                             .focusRequester(focus)
                             .onPreviewKeyEvent { e ->
                                 when {
                                     e.type == KeyEventType.KeyDown && e.key == Key.Enter -> {
-                                        shown.firstOrNull()?.let(onLaunch); true
+                                        shown.firstOrNull()?.let(hideAndLaunch); true
                                     }
                                     e.type == KeyEventType.KeyDown && e.key == Key.Escape -> {
-                                        onDismiss(); true
+                                        hideAndDismiss(); true
                                     }
                                     else -> false
                                 }
@@ -1581,7 +1599,7 @@ private fun AppDrawer(
                 if (query.isBlank() && recentApps.isNotEmpty()) {
                     item(span = { GridItemSpan(LAUNCHER_COLUMNS) }) { LauncherSection(stringResource(R.string.desk_recent)) }
                     items(recentApps, key = { "recent:" + it.component.flattenToString() }) { app ->
-                        LauncherTile(app, isPinned(app.component.packageName), onLaunch, onTogglePin)
+                        LauncherTile(app, isPinned(app.component.packageName), hideAndLaunch, onTogglePin)
                     }
                     item(span = { GridItemSpan(LAUNCHER_COLUMNS) }) { LauncherSection(stringResource(R.string.desk_all_apps)) }
                 }
@@ -1591,7 +1609,7 @@ private fun AppDrawer(
                     }
                 }
                 items(shown, key = { it.component.flattenToString() }) { app ->
-                    LauncherTile(app, isPinned(app.component.packageName), onLaunch, onTogglePin)
+                    LauncherTile(app, isPinned(app.component.packageName), hideAndLaunch, onTogglePin)
                 }
             }
         }

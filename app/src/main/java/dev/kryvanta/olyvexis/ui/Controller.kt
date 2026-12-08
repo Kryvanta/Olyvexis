@@ -55,12 +55,15 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
@@ -153,7 +156,14 @@ fun ControllerScreen(
     // the keyboard does not flip the layout.
     val landscape = LocalConfiguration.current.screenHeightDp < COMPACT_HEIGHT_DP
     val keyboard = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
     var composeFocused by remember { mutableStateOf(false) }
+    val dismissKeyboard: () -> Unit = {
+        if (composeFocused) {
+            focusManager.clearFocus()
+            keyboard?.hide()
+        }
+    }
     // Like iDesk: typing in the compose field ends live typing; ending live typing puts the keyboard away.
     LaunchedEffect(composeFocused) { if (composeFocused) onLiveTypingChange(false) }
     LaunchedEffect(liveTyping) { if (!liveTyping && !composeFocused) keyboard?.hide() }
@@ -168,7 +178,7 @@ fun ControllerScreen(
         if (landscape && phoneScreen != null) {
             phoneScreen()
         } else if (landscape) {
-            TrackpadArea(buttons, inputReady, landscape = true, onInput = onInput, modifier = Modifier.fillMaxSize().safeDrawingPadding())
+            TrackpadArea(buttons, inputReady, landscape = true, onInput = onInput, onTapTrackpad = dismissKeyboard, modifier = Modifier.fillMaxSize().safeDrawingPadding())
         } else {
             Column(
                 Modifier
@@ -180,7 +190,7 @@ fun ControllerScreen(
                 Header(status, onMouseCheck)
                 banners.forEach { it() }
                 TrackpadArea(
-                    buttons, inputReady, landscape = false, onInput = onInput,
+                    buttons, inputReady, landscape = false, onInput = onInput, onTapTrackpad = dismissKeyboard,
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
@@ -311,12 +321,20 @@ private fun LiveTypingCatcher(active: Boolean, onStop: () -> Unit, onInput: (Inp
                     if (i > 0) tapKey(onInput, KeyEvent.KEYCODE_ENTER)
                     if (part.isNotEmpty()) onInput(InputEvent.Text(part))
                 }
+                if (added.contains('\n')) {
+                    keyboard?.hide()
+                    onStop()
+                }
             }
             value = TextFieldValue(SENTINEL, TextRange(SENTINEL.length))
         },
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Send),
-        keyboardActions = KeyboardActions(onSend = { enterKey(onInput) }),
+        keyboardActions = KeyboardActions(onSend = {
+            enterKey(onInput)
+            keyboard?.hide()
+            onStop()
+        }),
         textStyle = TextStyle(color = Color.Transparent),
         modifier = Modifier.size(1.dp).alpha(0f).focusRequester(focus),
     )
@@ -361,6 +379,7 @@ private fun TrackpadArea(
     inputReady: Boolean,
     landscape: Boolean,
     onInput: (InputEvent) -> Unit,
+    onTapTrackpad: () -> Unit = {},
     modifier: Modifier,
 ) {
     val scope = rememberCoroutineScope()
@@ -381,6 +400,15 @@ private fun TrackpadArea(
             Modifier
                 .weight(1f)
                 .fillMaxWidth()
+                .pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            if (awaitPointerEvent(PointerEventPass.Initial).type == PointerEventType.Press) {
+                                onTapTrackpad()
+                            }
+                        }
+                    }
+                }
                 .pointerInput(Unit) { trackpadGestures(scope, haptics, onInput) },
         ) {
             val roomForHint = maxHeight >= if (inputReady) 220.dp else 140.dp
@@ -480,6 +508,14 @@ private fun Gesture(icon: ImageVector, title: String, action: String) {
 private fun ComposeBar(enabled: Boolean, onSend: (String, Boolean) -> Unit, onFocus: (Boolean) -> Unit) {
     var text by remember { mutableStateOf("") }
     val clipboard = LocalClipboardManager.current
+    val focusManager = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    fun submit(enter: Boolean) {
+        onSend(text, enter)
+        text = ""
+        focusManager.clearFocus()
+        keyboard?.hide()
+    }
     Row(
         Modifier
             .fillMaxWidth()
@@ -500,10 +536,7 @@ private fun ComposeBar(enabled: Boolean, onSend: (String, Boolean) -> Unit, onFo
                 textStyle = TextStyle(color = Phone.text, fontSize = 15.sp),
                 cursorBrush = SolidColor(Phone.accent),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                keyboardActions = KeyboardActions(onSend = {
-                    onSend(text, true)
-                    text = ""
-                }),
+                keyboardActions = KeyboardActions(onSend = { submit(true) }),
                 modifier = Modifier.fillMaxWidth().onFocusChanged { onFocus(it.isFocused) },
             )
         }
@@ -523,10 +556,7 @@ private fun ComposeBar(enabled: Boolean, onSend: (String, Boolean) -> Unit, onFo
             Box(
                 Modifier
                     .size(44.dp)
-                    .clickable(enabled = enabled) {
-                        onSend(text, false)
-                        text = ""
-                    },
+                    .clickable(enabled = enabled) { submit(false) },
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(DeskIcons.Send, contentDescription = stringResource(R.string.compose_send), tint = Phone.accent, modifier = Modifier.size(20.dp))

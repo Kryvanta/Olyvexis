@@ -9,8 +9,10 @@ import android.hardware.display.VirtualDisplay
 import android.hardware.input.InputManager
 import android.media.AudioAttributes
 import android.media.AudioFormat
+import android.media.AudioManager
 import android.media.AudioRecord
 import android.media.MediaRecorder
+import android.os.Binder
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -185,75 +187,76 @@ class ShellService(context: Context) : IShellService.Stub() {
     }
 
     override fun startAudioCapture(sampleRate: Int, channels: Int): ParcelFileDescriptor? {
-        stopAudioCapture()
-        val channelMask = if (channels >= 2) AudioFormat.CHANNEL_IN_STEREO else AudioFormat.CHANNEL_IN_MONO
-        val encoding = AudioFormat.ENCODING_PCM_16BIT
-        val minBuf = AudioRecord.getMinBufferSize(sampleRate, channelMask, encoding)
-        if (minBuf <= 0) return null
-        val frameBytes = (sampleRate / 50) * channels.coerceIn(1, 2) * 2
-        val bufSize = maxOf(minBuf * 2, frameBytes * 4)
-        val format = AudioFormat.Builder()
-            .setEncoding(encoding)
-            .setSampleRate(sampleRate)
-            .setChannelMask(channelMask)
-            .build()
-        val record = buildSubmixRecord(format, bufSize) ?: return null
-        if (record.state != AudioRecord.STATE_INITIALIZED) {
-            runCatching { record.release() }
-            return null
-        }
-        val pipe = runCatching { ParcelFileDescriptor.createPipe() }.getOrNull() ?: run {
-            runCatching { record.release() }
-            return null
-        }
-        val readFd = pipe[0]
-        val writeFd = pipe[1]
-        return try {
-            synchronized(audioLock) {
-                audioRecord = record
-                audioWriteFd = writeFd
-                audioRunning = true
+        val token = Binder.clearCallingIdentity()
+        try {
+            stopAudioCapture()
+            val channelMask = if (channels >= 2) AudioFormat.CHANNEL_IN_STEREO else AudioFormat.CHANNEL_IN_MONO
+            val encoding = AudioFormat.ENCODING_PCM_16BIT
+            val minBuf = AudioRecord.getMinBufferSize(sampleRate, channelMask, encoding)
+            if (minBuf <= 0) return null
+            val frameBytes = (sampleRate / 50) * channels.coerceIn(1, 2) * 2
+            val bufSize = maxOf(minBuf * 2, frameBytes * 4)
+            val format = AudioFormat.Builder()
+                .setEncoding(encoding)
+                .setSampleRate(sampleRate)
+                .setChannelMask(channelMask)
+                .build()
+            val record = buildSubmixRecord(format, bufSize) ?: return null
+            val pipe = runCatching { ParcelFileDescriptor.createPipe() }.getOrNull() ?: run {
+                runCatching { record.release() }
+                return null
             }
-            record.startRecording()
-            val worker = thread(name = "olyvexis-audio-cap", isDaemon = true) {
-                val pcm = ByteArray(frameBytes)
-                val out = ParcelFileDescriptor.AutoCloseOutputStream(writeFd)
-                try {
-                    while (audioRunning) {
-                        val read = record.read(pcm, 0, pcm.size, AudioRecord.READ_BLOCKING)
-                        if (read <= 0) break
-                        out.write(pcm, 0, read)
-                    }
-                } catch (_: Exception) {
-                    // Reader closed the pipe or recording stopped.
-                } finally {
-                    synchronized(audioLock) {
-                        if (audioRecord === record) audioRecord = null
-                        if (audioWriteFd === writeFd) audioWriteFd = null
-                        if (audioThread === Thread.currentThread()) audioThread = null
-                        audioRunning = false
-                    }
-                    runCatching { out.close() }
-                    runCatching { writeFd.close() }
-                    runCatching { record.stop() }
-                    runCatching { record.release() }
+            val readFd = pipe[0]
+            val writeFd = pipe[1]
+            return try {
+                synchronized(audioLock) {
+                    audioRecord = record
+                    audioWriteFd = writeFd
+                    audioRunning = true
                 }
+                record.startRecording()
+                val worker = thread(name = "olyvexis-audio-cap", isDaemon = true) {
+                    val pcm = ByteArray(frameBytes)
+                    val out = ParcelFileDescriptor.AutoCloseOutputStream(writeFd)
+                    try {
+                        while (audioRunning) {
+                            val read = record.read(pcm, 0, pcm.size, AudioRecord.READ_BLOCKING)
+                            if (read <= 0) break
+                            out.write(pcm, 0, read)
+                        }
+                    } catch (_: Exception) {
+                        // Reader closed the pipe or recording stopped.
+                    } finally {
+                        synchronized(audioLock) {
+                            if (audioRecord === record) audioRecord = null
+                            if (audioWriteFd === writeFd) audioWriteFd = null
+                            if (audioThread === Thread.currentThread()) audioThread = null
+                            audioRunning = false
+                        }
+                        runCatching { out.close() }
+                        runCatching { writeFd.close() }
+                        runCatching { record.stop() }
+                        runCatching { record.release() }
+                    }
+                }
+                synchronized(audioLock) {
+                    audioThread = worker
+                }
+                readFd
+            } catch (e: Exception) {
+                Log.w(TAG, "Could not start audio capture", e)
+                runCatching { readFd.close() }
+                runCatching { writeFd.close() }
+                runCatching { record.release() }
+                synchronized(audioLock) {
+                    if (audioRecord === record) audioRecord = null
+                    if (audioWriteFd === writeFd) audioWriteFd = null
+                    audioRunning = false
+                }
+                null
             }
-            synchronized(audioLock) {
-                audioThread = worker
-            }
-            readFd
-        } catch (e: Exception) {
-            Log.w(TAG, "Could not start audio capture", e)
-            runCatching { readFd.close() }
-            runCatching { writeFd.close() }
-            runCatching { record.release() }
-            synchronized(audioLock) {
-                if (audioRecord === record) audioRecord = null
-                if (audioWriteFd === writeFd) audioWriteFd = null
-                audioRunning = false
-            }
-            null
+        } finally {
+            Binder.restoreCallingIdentity(token)
         }
     }
 
@@ -276,42 +279,68 @@ class ShellService(context: Context) : IShellService.Stub() {
         runCatching { record?.release() }
     }
 
+    private fun submixAttributes(): AudioAttributes {
+        val attrBuilder = AudioAttributes.Builder()
+        AudioAttributes.Builder::class.java
+            .getMethod("setInternalCapturePreset", Int::class.javaPrimitiveType)
+            .invoke(attrBuilder, MediaRecorder.AudioSource.REMOTE_SUBMIX)
+        return attrBuilder.build()
+    }
+
+    private fun initializedRecord(attempt: String, build: () -> AudioRecord): AudioRecord? {
+        return try {
+            val rec = build()
+            if (rec.state == AudioRecord.STATE_INITIALIZED) {
+                rec
+            } else {
+                Log.w(TAG, "$attempt uninitialized state=${rec.state}")
+                runCatching { rec.release() }
+                null
+            }
+        } catch (t: Throwable) {
+            Log.w(TAG, "$attempt failed", t)
+            null
+        }
+    }
+
     @SuppressLint("MissingPermission")
     private fun buildSubmixRecord(format: AudioFormat, bufferSize: Int): AudioRecord? {
-        try {
+        initializedRecord("Builder.REMOTE_SUBMIX") {
             val builder = AudioRecord.Builder()
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 builder.setContext(shellContext)
             }
-            return builder
+            builder
                 .setAudioSource(MediaRecorder.AudioSource.REMOTE_SUBMIX)
                 .setAudioFormat(format)
                 .setBufferSizeInBytes(bufferSize)
                 .build()
-        } catch (_: Throwable) {
-            // Fall back to AudioAttributes with internal capture preset below.
-        }
-        return try {
-            val attrBuilder = AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_MEDIA)
-                .setContentType(AudioAttributes.CONTENT_TYPE_UNKNOWN)
-            AudioAttributes.Builder::class.java
-                .getMethod("setInternalCapturePreset", Int::class.javaPrimitiveType)
-                .invoke(attrBuilder, MediaRecorder.AudioSource.REMOTE_SUBMIX)
+        }?.let { return it }
+
+        initializedRecord("Builder.setAudioAttributes") {
             val builder = AudioRecord.Builder()
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 builder.setContext(shellContext)
             }
             AudioRecord.Builder::class.java
                 .getMethod("setAudioAttributes", AudioAttributes::class.java)
-                .invoke(builder, attrBuilder.build())
+                .invoke(builder, submixAttributes())
             builder
                 .setAudioFormat(format)
                 .setBufferSizeInBytes(bufferSize)
                 .build()
-        } catch (t: Throwable) {
-            Log.w(TAG, "Could not create REMOTE_SUBMIX AudioRecord", t)
-            null
+        }?.let { return it }
+
+        return initializedRecord("AudioRecord.ctor") {
+            AudioRecord::class.java
+                .getDeclaredConstructor(
+                    AudioAttributes::class.java,
+                    AudioFormat::class.java,
+                    Int::class.javaPrimitiveType,
+                    Int::class.javaPrimitiveType,
+                )
+                .apply { isAccessible = true }
+                .newInstance(submixAttributes(), format, bufferSize, AudioManager.AUDIO_SESSION_ID_GENERATE)
         }
     }
 

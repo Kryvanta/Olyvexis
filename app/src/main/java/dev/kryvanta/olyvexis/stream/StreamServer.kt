@@ -248,6 +248,8 @@ class StreamServer(
         }
     }
 
+    fun hasAudioDemand(): Boolean = synchronized(lock) { !stopped && clients.any { it.audioEnabled } }
+
     private fun notifyAudioDemand() {
         val needed = synchronized(lock) {
             val next = !stopped && clients.any { it.audioEnabled }
@@ -348,7 +350,12 @@ class StreamServer(
                             parsed?.optString("t") == "audio" -> {
                                 val on = parsed.optBoolean("on", false)
                                 client.setAudio(on)
-                                notifyAudioDemand()
+                                if (on) {
+                                    synchronized(lock) { audioDemand = true }
+                                    onAudioDemandChanged(true)
+                                } else {
+                                    notifyAudioDemand()
+                                }
                             }
                             else -> onClientMessage(text)
                         }
