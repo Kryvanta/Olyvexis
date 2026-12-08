@@ -95,8 +95,7 @@ object SelfSignedTls {
         return ctx
     }
 
-    // ---------------------------------------------------------------- ASN.1 DER helpers
-
+    // ASN.1 DER helpers
     private fun derTag(tag: Int, content: ByteArray): ByteArray {
         val out = ByteArrayOutputStream()
         out.write(tag)

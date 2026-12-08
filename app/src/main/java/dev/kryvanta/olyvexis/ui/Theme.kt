@@ -45,7 +45,7 @@ object DeskColors {
     val BorderMedium = Color(0x2EFFFFFF)
 
     val Accent = Color(0xFF0A84FF)
-    val OnAccent = Color.Black
+    val OnAccent = Color.White
     val AccentBright = Color(0xFF409CFF)
     val AccentContainer = Color(0x220A84FF)
 

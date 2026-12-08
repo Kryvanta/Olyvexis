@@ -55,8 +55,8 @@ class VideoEncoder(
             setInteger(MediaFormat.KEY_FRAME_RATE, frameRate)
             // Periodic keyframes let a slow client recover even if it missed a requested frame.
             setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2)
-            // Repeat last frame after 100 ms when idle so the browser decoder does not stall.
-            setLong(MediaFormat.KEY_REPEAT_PREVIOUS_FRAME_AFTER, 100_000)
+            // Repeat last frame after 500 ms when idle so the browser decoder stays alive without burning power.
+            setLong(MediaFormat.KEY_REPEAT_PREVIOUS_FRAME_AFTER, 500_000)
             if (withProfile) {
                 // Baseline profile: no B-frames, low latency, universally supported by WebCodecs.
                 setInteger(MediaFormat.KEY_PROFILE, MediaCodecInfo.CodecProfileLevel.AVCProfileBaseline)
@@ -74,8 +74,12 @@ class VideoEncoder(
             val info = MediaCodec.BufferInfo()
             while (running) {
                 try {
+                    val t0 = System.nanoTime()
                     val index = codec.dequeueOutputBuffer(info, 100_000)
-                    if (index < 0) continue
+                    if (index < 0) {
+                        if (System.nanoTime() - t0 < 2_000_000L) Thread.sleep(4)
+                        continue
+                    }
                     val buffer = codec.getOutputBuffer(index)
                     if (buffer != null && info.size > 0) {
                         val data = ByteArray(info.size)
@@ -96,6 +100,14 @@ class VideoEncoder(
                     break // codec stopped
                 }
             }
+        }
+    }
+
+    /** Pause or resume encoder input when no clients are watching to reduce heat and CPU load. */
+    fun setSuspended(suspended: Boolean) {
+        runCatching {
+            codec?.setParameters(Bundle().apply { putInt(MediaCodec.PARAMETER_KEY_SUSPEND, if (suspended) 1 else 0) })
+            if (!suspended) requestKeyFrame()
         }
     }
 

@@ -8,7 +8,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 /**
- * Virtual display for Wi-Fi mode (similar to scrcpy's `--new-display`).
+ * Virtual display for Wi-Fi mode (headless display without mirroring flags).
  *
  * Normal apps cannot create a virtual display that hosts other apps, so creation runs inside
  * [ShellService] (shell UID) with `OWN_CONTENT_ONLY + SUPPORTS_TOUCH + DESTROY_CONTENT_ON_REMOVAL + TRUSTED`

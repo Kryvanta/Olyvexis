@@ -122,7 +122,7 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
-private object DexTheme {
+private object DesktopTheme {
     // Frosted dark glass palette: 10% gray window surface, 20% active / 15% inactive title bar.
     val taskbar = Color(0xD91C1C1E)
     val panelGlass = Color(0xF22C2C2E)
@@ -191,6 +191,8 @@ internal fun Desktop() {
     val stickyNoteOpen by DesktopController.stickyNoteOpen.collectAsState()
     val stickyNoteText by DesktopController.stickyNoteText.collectAsState()
     val quickPanelOpen by DesktopController.quickPanelOpen.collectAsState()
+    val imeBridgeOpen by DesktopController.imeBridgeOpen.collectAsState()
+    val windowImeEnabled by DesktopController.windowImeEnabled.collectAsState()
     val switcherActive by DesktopController.switcherActive.collectAsState()
     val menu by DesktopController.contextMenu.collectAsState()
     val snapPreview by DesktopController.snapPreview.collectAsState()
@@ -204,7 +206,6 @@ internal fun Desktop() {
     val recentPkgs by DesktopController.recentPackages.collectAsState()
     val pinsVersion by DesktopController.pinsVersion.collectAsState()
     val toast by DesktopController.toastMessage.collectAsState()
-    val cursor by DesktopController.cursor.collectAsState()
 
     val repository = remember { AppRepository(context) }
     val apps by remember { repository.observeLaunchableApps() }.collectAsState(initial = emptyList())
@@ -465,6 +466,8 @@ internal fun Desktop() {
                 nightLight = nightLight,
                 wallpaper = wallpaper,
                 brightness = brightness,
+                imeBridgeOpen = imeBridgeOpen,
+                windowImeEnabled = windowImeEnabled,
                 onToggleNightLight = { DesktopController.toggleNightLight() },
                 onDynamicWallpaper = DesktopController::resetWallpaper,
                 onMinimizeAll = { DesktopController.minimizeAll() },
@@ -485,11 +488,26 @@ internal fun Desktop() {
             )
         }
 
+        // Desktop IME Bridge floating bar above the taskbar
+        AnimatedVisibility(
+            visible = imeBridgeOpen,
+            enter = fadeIn(tween(130)) + scaleIn(tween(140), initialScale = 0.97f),
+            exit = fadeOut(tween(110)) + scaleOut(tween(110), targetScale = 0.97f),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = with(LocalDensity.current) { DesktopController.TASKBAR.toDp() } + 10.dp),
+        ) {
+            DesktopImeBridgeBar(
+                topWindow = DesktopController.topWindow(),
+                onClose = { DesktopController.imeBridgeOpen.value = false },
+            )
+        }
+
         // Bottom taskbar (supports auto-hide when windows are open)
         val hasOpenWindow = visibleWindows.any { !it.minimized }
         val bottomEdgeSource = remember { MutableInteractionSource() }
         val bottomEdgeHovered by bottomEdgeSource.collectIsHoveredAsState()
-        val taskbarShown = !autoHideTaskbar || !hasOpenWindow || drawerOpen || quickPanelOpen || spotlightOpen || settingsOpen || clipboardOpen || bottomEdgeHovered
+        val taskbarShown = !autoHideTaskbar || !hasOpenWindow || drawerOpen || quickPanelOpen || spotlightOpen || settingsOpen || clipboardOpen || imeBridgeOpen || bottomEdgeHovered
 
         Box(
             Modifier
@@ -511,11 +529,13 @@ internal fun Desktop() {
                     activeWorkspace = activeWorkspace,
                     drawerOpen = drawerOpen,
                     spotlightOpen = spotlightOpen,
+                    imeBridgeOpen = imeBridgeOpen,
                     quickPanelOpen = quickPanelOpen,
                     onApps = { DesktopController.toggleOverlay(DesktopController.drawerOpen) },
                     onSpotlight = { DesktopController.toggleOverlay(DesktopController.spotlightOpen) },
                     onCycleWindows = { DesktopController.cycle() },
                     onShowDesktop = { DesktopController.minimizeAll() },
+                    onToggleImeBridge = { DesktopController.toggleImeBridge() },
                     onToggleQuickPanel = { DesktopController.toggleOverlay(DesktopController.quickPanelOpen) },
                     onItemContextMenu = { app, w, gx, gy ->
                         val pkg = app.component.packageName
@@ -536,7 +556,8 @@ internal fun Desktop() {
                                     }
                                 }
                                 add("" to {})
-                                add(context.getString(R.string.desk_app_dpi_compact) to { DesktopController.setAppDpiScale(w.id, 0.85f) })
+                                add(context.getString(R.string.desk_app_dpi_tiny) to { DesktopController.setAppDpiScale(w.id, 0.5f) })
+                                add(context.getString(R.string.desk_app_dpi_compact) to { DesktopController.setAppDpiScale(w.id, 0.75f) })
                                 add(context.getString(R.string.desk_app_dpi_normal) to { DesktopController.setAppDpiScale(w.id, 1f) })
                                 add(context.getString(R.string.desk_app_dpi_large) to { DesktopController.setAppDpiScale(w.id, 1.25f) })
                             } else {
@@ -581,11 +602,11 @@ internal fun Desktop() {
                     Modifier
                         .shadow(14.dp, CircleShape)
                         .clip(CircleShape)
-                        .background(DexTheme.panelGlass)
-                        .border(1.dp, DexTheme.borderLight, CircleShape)
+                        .background(DesktopTheme.panelGlass)
+                        .border(1.dp, DesktopTheme.borderLight, CircleShape)
                         .padding(horizontal = 18.dp, vertical = 9.dp),
                 ) {
-                    Text(msg, color = DexTheme.text, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                    Text(msg, color = DesktopTheme.text, fontSize = 13.sp, fontWeight = FontWeight.Medium)
                 }
             }
         }
@@ -606,8 +627,8 @@ internal fun Desktop() {
             )
         }
 
-        // Software cursor for phone trackpad / wired mode
-        cursor?.let { (cx, cy) -> MouseCursor(cx, cy) }
+        // Software cursor isolated in its own composable so pointer movement does not recompose the desktop.
+        CursorOverlay()
 
         if (lockOpen) {
             DesktopLockOverlay(onUnlock = { DesktopController.lockOpen.value = false })
@@ -645,10 +666,19 @@ private fun SnapPreviewOverlay(snap: DesktopController.Snap) {
 }
 
 @Composable
+private fun CursorOverlay() {
+    val cursor by DesktopController.cursor.collectAsState()
+    cursor?.let { (cx, cy) -> MouseCursor(cx, cy) }
+}
+
+@Composable
 private fun MouseCursor(x: Float, y: Float) {
     Canvas(
         Modifier
-            .offset { IntOffset(x.toInt(), y.toInt()) }
+            .graphicsLayer {
+                translationX = x
+                translationY = y
+            }
             .size(18.dp, 24.dp),
     ) {
         val path = Path().apply {
@@ -680,8 +710,8 @@ private fun DesktopMenu(x: Int, y: Int, items: List<Pair<String, () -> Unit>>) {
             .width(250.dp.coerceAtMost(with(density) { DesktopController.desktopWidth.toDp() }))
             .shadow(16.dp, RoundedCornerShape(10.dp))
             .clip(RoundedCornerShape(10.dp))
-            .background(DexTheme.panelGlass)
-            .border(1.dp, DexTheme.borderLight, RoundedCornerShape(10.dp))
+            .background(DesktopTheme.panelGlass)
+            .border(1.dp, DesktopTheme.borderLight, RoundedCornerShape(10.dp))
             // Menu padding and separators are inside the menu, too.
             .pointerInput(Unit) {
                 awaitPointerEventScope {
@@ -697,7 +727,7 @@ private fun DesktopMenu(x: Int, y: Int, items: List<Pair<String, () -> Unit>>) {
                         .fillMaxWidth()
                         .padding(horizontal = 8.dp, vertical = 4.dp)
                         .height(1.dp)
-                        .background(DexTheme.borderLight),
+                        .background(DesktopTheme.borderLight),
                 )
             } else {
                 HoverRow(onClick = {
@@ -705,7 +735,7 @@ private fun DesktopMenu(x: Int, y: Int, items: List<Pair<String, () -> Unit>>) {
                     action()
                 }) {
                     Box(Modifier.height(32.dp).padding(horizontal = 10.dp), contentAlignment = Alignment.CenterStart) {
-                        Text(label, color = DexTheme.text, fontSize = 13.sp)
+                        Text(label, color = DesktopTheme.text, fontSize = 13.sp)
                     }
                 }
             }
@@ -721,14 +751,13 @@ private fun HoverRow(onClick: () -> Unit, content: @Composable () -> Unit) {
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(6.dp))
-            .background(if (hovered) DexTheme.accent.copy(alpha = 0.6f) else Color.Transparent)
+            .background(if (hovered) DesktopTheme.accent.copy(alpha = 0.6f) else Color.Transparent)
             .hoverable(source)
             .clickable(interactionSource = source, indication = null, onClick = onClick),
     ) { content() }
 }
 
-// ---------------------------------------------------------------- icon app
-
+// icon app
 @Composable
 private fun AppIcon(app: LaunchableApp, size: Dp, modifier: Modifier = Modifier) {
     val bmp = rememberAppIcon(app)
@@ -750,8 +779,7 @@ private fun AppIcon(app: LaunchableApp, size: Dp, modifier: Modifier = Modifier)
     }
 }
 
-// ---------------------------------------------------------------- desktop wallpaper & icons
-
+// desktop wallpaper & icons
 @Composable
 private fun DesktopShortcuts(
     apps: List<LaunchableApp>,
@@ -822,7 +850,7 @@ private fun DesktopShortcuts(
                             Spacer(Modifier.height(6.dp))
                             Text(
                                 app.label,
-                                color = DexTheme.text,
+                                color = DesktopTheme.text,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Medium,
                                 maxLines = 2,
@@ -842,8 +870,7 @@ private fun DesktopShortcuts(
     }
 }
 
-// ---------------------------------------------------------------- taskbar
-
+// taskbar
 @Composable
 private fun Taskbar(
     pinned: List<LaunchableApp>,
@@ -852,11 +879,13 @@ private fun Taskbar(
     activeWorkspace: Int,
     drawerOpen: Boolean,
     spotlightOpen: Boolean,
+    imeBridgeOpen: Boolean,
     quickPanelOpen: Boolean,
     onApps: () -> Unit,
     onSpotlight: () -> Unit,
     onCycleWindows: () -> Unit,
     onShowDesktop: () -> Unit,
+    onToggleImeBridge: () -> Unit,
     onToggleQuickPanel: () -> Unit,
     onItemContextMenu: (LaunchableApp, AppWindow?, Int, Int) -> Unit,
     modifier: Modifier = Modifier,
@@ -871,7 +900,7 @@ private fun Taskbar(
         modifier
             .fillMaxWidth()
             .height(with(density) { DesktopController.TASKBAR.toDp() })
-            .background(DexTheme.taskbar)
+            .background(DesktopTheme.taskbar)
             .padding(start = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -899,6 +928,9 @@ private fun Taskbar(
             TaskbarIconButton(active = false, onClick = { DesktopController.topWindow()?.let { DesktopController.sendBack(it.id) } }) {
                 Icon(DeskIcons.ArrowBack, contentDescription = "Back", tint = Color.White, modifier = Modifier.size(14.dp))
             }
+            TaskbarIconButton(active = imeBridgeOpen, onClick = onToggleImeBridge) {
+                Icon(DeskIcons.Keyboard, contentDescription = stringResource(R.string.desk_ime_bridge), tint = Color.White, modifier = Modifier.size(14.dp))
+            }
 
             // Compact 1..4 workspace pills
             Row(
@@ -913,13 +945,13 @@ private fun Taskbar(
                         Modifier
                             .size(width = 24.dp, height = 28.dp)
                             .clip(RoundedCornerShape(7.dp))
-                            .background(if (active) DexTheme.accent else Color(0x16FFFFFF))
+                            .background(if (active) DesktopTheme.accent else Color(0x16FFFFFF))
                             .clickable { DesktopController.switchWorkspace(ws) },
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
                             "${ws + 1}",
-                            color = if (active) Color.White else DexTheme.textDim,
+                            color = if (active) Color.White else DesktopTheme.textDim,
                             fontSize = 11.sp,
                             fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                         )
@@ -930,7 +962,7 @@ private fun Taskbar(
                                     .padding(bottom = 2.dp)
                                     .size(3.dp)
                                     .clip(CircleShape)
-                                    .background(DexTheme.accentBright),
+                                    .background(DesktopTheme.accentBright),
                             )
                         }
                     }
@@ -1007,7 +1039,7 @@ private fun TaskbarIconButton(
                 .size(30.dp)
                 .shadow(2.dp, RoundedCornerShape(8.dp))
                 .clip(RoundedCornerShape(8.dp))
-                .background(if (active) DexTheme.accent else Color(0xE6424242)),
+                .background(if (active) DesktopTheme.accent else Color(0xE6424242)),
             contentAlignment = Alignment.Center,
         ) {
             content()
@@ -1059,7 +1091,7 @@ private fun TaskbarAppPill(
                     Modifier
                         .size(4.dp)
                         .clip(CircleShape)
-                        .background(if (focused) DexTheme.accent else Color(0x8CFFFFFF)),
+                        .background(if (focused) DesktopTheme.accent else Color(0x8CFFFFFF)),
                 )
             }
         }
@@ -1098,31 +1130,32 @@ private fun SystemTray(active: Boolean, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Canvas(Modifier.size(16.dp)) { drawWifiGlyph(if (wifi) DexTheme.text else DexTheme.textDim.copy(alpha = 0.4f)) }
+        Canvas(Modifier.size(16.dp)) { drawWifiGlyph(if (wifi) DesktopTheme.text else DesktopTheme.textDim.copy(alpha = 0.4f)) }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Canvas(Modifier.size(width = 20.dp, height = 11.dp)) {
-                drawBatteryGlyph(DexTheme.text, battery.first / 100f, battery.second)
+                drawBatteryGlyph(DesktopTheme.text, battery.first / 100f, battery.second)
             }
             Spacer(Modifier.width(4.dp))
-            Text("${battery.first}%", color = DexTheme.text, fontSize = 12.sp)
+            Text("${battery.first}%", color = DesktopTheme.text, fontSize = 12.sp)
         }
         val timeFmt = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
         val dateFmt = remember { SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()) }
         Column(horizontalAlignment = Alignment.End) {
-            Text(timeFmt.format(now), color = DexTheme.text, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-            Text(dateFmt.format(now), color = DexTheme.textDim, fontSize = 11.sp)
+            Text(timeFmt.format(now), color = DesktopTheme.text, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+            Text(dateFmt.format(now), color = DesktopTheme.textDim, fontSize = 11.sp)
         }
     }
 }
 
-// ---------------------------------------------------------------- Quick Panel (settings & windows)
-
+// Quick Panel (settings & windows)
 @Composable
 private fun QuickPanel(
     windows: List<AppWindow>,
     nightLight: Boolean,
     wallpaper: Int,
     brightness: Float,
+    imeBridgeOpen: Boolean,
+    windowImeEnabled: Boolean,
     onToggleNightLight: () -> Unit,
     onDynamicWallpaper: () -> Unit,
     onMinimizeAll: () -> Unit,
@@ -1138,8 +1171,8 @@ private fun QuickPanel(
             .width(340.dp)
             .shadow(24.dp, RoundedCornerShape(18.dp))
             .clip(RoundedCornerShape(18.dp))
-            .background(DexTheme.panelGlass)
-            .border(1.dp, DexTheme.borderLight, RoundedCornerShape(18.dp))
+            .background(DesktopTheme.panelGlass)
+            .border(1.dp, DesktopTheme.borderLight, RoundedCornerShape(18.dp))
             .pointerInput(Unit) { detectTapGestures { } }
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -1149,13 +1182,13 @@ private fun QuickPanel(
         Column {
             Text(
                 timeFmt.format(now),
-                color = DexTheme.text,
+                color = DesktopTheme.text,
                 fontSize = 26.sp,
                 fontWeight = FontWeight.Bold,
             )
             Text(
                 dateFmt.format(now),
-                color = DexTheme.textDim,
+                color = DesktopTheme.textDim,
                 fontSize = 12.sp,
             )
         }
@@ -1232,6 +1265,25 @@ private fun QuickPanel(
                     modifier = Modifier.weight(1f),
                 )
             }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                QuickTile(
+                    icon = DeskIcons.Keyboard,
+                    label = stringResource(R.string.desk_ime_bridge),
+                    active = imeBridgeOpen,
+                    onClick = {
+                        DesktopController.quickPanelOpen.value = false
+                        DesktopController.toggleImeBridge()
+                    },
+                    modifier = Modifier.weight(1f),
+                )
+                QuickTile(
+                    icon = DeskIcons.Keyboard,
+                    label = stringResource(R.string.desk_window_ime),
+                    active = windowImeEnabled,
+                    onClick = { DesktopController.setWindowImeEnabled(!windowImeEnabled) },
+                    modifier = Modifier.weight(1f),
+                )
+            }
             // Screenshot and screen recording (iDesk's ScreenRecorder).
             val recording by ScreenCapture.recording.collectAsState()
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1268,15 +1320,15 @@ private fun QuickPanel(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Icon(DeskIcons.Brightness, contentDescription = null, tint = DexTheme.text, modifier = Modifier.size(18.dp))
+            Icon(DeskIcons.Brightness, contentDescription = null, tint = DesktopTheme.text, modifier = Modifier.size(18.dp))
             Slider(
                 value = brightness,
                 onValueChange = onBrightnessChange,
                 valueRange = 0.35f..1f,
                 modifier = Modifier.weight(1f),
-                colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = DexTheme.accent),
+                colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = DesktopTheme.accent),
             )
-            Text("${(brightness * 100).toInt()}%", color = DexTheme.textDim, fontSize = 11.sp)
+            Text("${(brightness * 100).toInt()}%", color = DesktopTheme.textDim, fontSize = 11.sp)
         }
 
         // Running windows list
@@ -1284,7 +1336,7 @@ private fun QuickPanel(
             Text(
                 if (windows.isEmpty()) stringResource(R.string.desk_quick_no_windows)
                 else stringResource(R.string.desk_quick_open_windows, windows.size),
-                color = DexTheme.textDim,
+                color = DesktopTheme.textDim,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,
             )
@@ -1303,7 +1355,7 @@ private fun QuickPanel(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             AppIcon(w.app, 20.dp)
-                            Text(w.app.label, color = DexTheme.text, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                            Text(w.app.label, color = DesktopTheme.text, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                             Box(
                                 Modifier
                                     .size(22.dp)
@@ -1312,7 +1364,7 @@ private fun QuickPanel(
                                     .clickable { onCloseWindow(w.id) },
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Icon(DeskIcons.Close, contentDescription = stringResource(R.string.desk_close), tint = DexTheme.textDim, modifier = Modifier.size(12.dp))
+                                Icon(DeskIcons.Close, contentDescription = stringResource(R.string.desk_close), tint = DesktopTheme.textDim, modifier = Modifier.size(12.dp))
                             }
                         }
                     }
@@ -1356,7 +1408,7 @@ private fun QuickTile(
             .clip(RoundedCornerShape(12.dp))
             .background(
                 when {
-                    active -> DexTheme.accent.copy(alpha = 0.78f)
+                    active -> DesktopTheme.accent.copy(alpha = 0.78f)
                     hovered -> Color(0x26FFFFFF)
                     else -> Color(0x16FFFFFF)
                 },
@@ -1372,16 +1424,15 @@ private fun QuickTile(
     }
 }
 
-// ---------------------------------------------------------------- Alt+Tab Switcher
-
+// Alt+Tab Switcher
 @Composable
 private fun WindowSwitcher(windows: List<AppWindow>, topId: Int?) {
     Row(
         Modifier
             .shadow(24.dp, RoundedCornerShape(20.dp))
             .clip(RoundedCornerShape(20.dp))
-            .background(DexTheme.panelGlass)
-            .border(1.dp, DexTheme.borderLight, RoundedCornerShape(20.dp))
+            .background(DesktopTheme.panelGlass)
+            .border(1.dp, DesktopTheme.borderLight, RoundedCornerShape(20.dp))
             .padding(16.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -1391,8 +1442,8 @@ private fun WindowSwitcher(windows: List<AppWindow>, topId: Int?) {
                 Modifier
                     .width(116.dp)
                     .clip(RoundedCornerShape(14.dp))
-                    .background(if (selected) DexTheme.accent.copy(alpha = 0.42f) else Color.Transparent)
-                    .border(1.dp, if (selected) DexTheme.accentBright else Color.Transparent, RoundedCornerShape(14.dp))
+                    .background(if (selected) DesktopTheme.accent.copy(alpha = 0.42f) else Color.Transparent)
+                    .border(1.dp, if (selected) DesktopTheme.accentBright else Color.Transparent, RoundedCornerShape(14.dp))
                     .padding(12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -1400,7 +1451,7 @@ private fun WindowSwitcher(windows: List<AppWindow>, topId: Int?) {
                 AppIcon(w.app, 48.dp)
                 Text(
                     w.app.label,
-                    color = DexTheme.text,
+                    color = DesktopTheme.text,
                     fontSize = 12.sp,
                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                     maxLines = 1,
@@ -1426,8 +1477,7 @@ private fun hasWifi(context: Context): Boolean {
     return cm.allNetworks.any { cm.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true }
 }
 
-// ---------------------------------------------------------------- app drawer
-
+// app drawer
 /**
  * App drawer: frosted floating panel at bottom-left above the app button, featuring a search
  * field (type immediately to filter), Recent and All Apps sections in a 3-column grid.
@@ -1476,12 +1526,12 @@ private fun AppDrawer(
                 .heightIn(max = maxHeight.coerceAtLeast(1.dp))
                 .shadow(20.dp, RoundedCornerShape(16.dp))
                 .clip(RoundedCornerShape(16.dp))
-                .background(DexTheme.panelGlass)
-                .border(1.dp, DexTheme.borderLight, RoundedCornerShape(16.dp))
+                .background(DesktopTheme.panelGlass)
+                .border(1.dp, DesktopTheme.borderLight, RoundedCornerShape(16.dp))
                 .pointerInput(Unit) { detectTapGestures { } }
                 .padding(14.dp),
         ) {
-            Text(stringResource(R.string.desk_apps), color = DexTheme.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 4.dp, top = 2.dp))
+            Text(stringResource(R.string.desk_apps), color = DesktopTheme.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 4.dp, top = 2.dp))
             Spacer(Modifier.height(10.dp))
             Row(
                 Modifier
@@ -1492,16 +1542,16 @@ private fun AppDrawer(
                     .padding(horizontal = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(DeskIcons.Search, contentDescription = null, tint = DexTheme.textDim, modifier = Modifier.size(14.dp))
+                Icon(DeskIcons.Search, contentDescription = null, tint = DesktopTheme.textDim, modifier = Modifier.size(14.dp))
                 Spacer(Modifier.width(8.dp))
                 Box(Modifier.weight(1f)) {
-                    if (query.isEmpty()) Text(stringResource(R.string.desk_search_apps), color = DexTheme.textDim, fontSize = 13.sp)
+                    if (query.isEmpty()) Text(stringResource(R.string.desk_search_apps), color = DesktopTheme.textDim, fontSize = 13.sp)
                     BasicTextField(
                         value = query,
                         onValueChange = { query = it },
                         singleLine = true,
-                        textStyle = TextStyle(color = DexTheme.text, fontSize = 13.sp),
-                        cursorBrush = SolidColor(DexTheme.accent),
+                        textStyle = TextStyle(color = DesktopTheme.text, fontSize = 13.sp),
+                        cursorBrush = SolidColor(DesktopTheme.accent),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
                         keyboardActions = KeyboardActions(onGo = { shown.firstOrNull()?.let(onLaunch) }),
                         modifier = Modifier
@@ -1537,7 +1587,7 @@ private fun AppDrawer(
                 }
                 if (shown.isEmpty()) {
                     item(span = { GridItemSpan(LAUNCHER_COLUMNS) }) {
-                        Text(stringResource(R.string.desk_no_app_match, query), color = DexTheme.textDim, fontSize = 13.sp, modifier = Modifier.padding(8.dp))
+                        Text(stringResource(R.string.desk_no_app_match, query), color = DesktopTheme.textDim, fontSize = 13.sp, modifier = Modifier.padding(8.dp))
                     }
                 }
                 items(shown, key = { it.component.flattenToString() }) { app ->
@@ -1553,7 +1603,7 @@ private val LAUNCHER_WIDTH = 14.dp * 2 + 104.dp * 3 + 6.dp * 2
 
 @Composable
 private fun LauncherSection(title: String) {
-    Text(title, color = DexTheme.textDim, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 4.dp, top = 6.dp, bottom = 2.dp))
+    Text(title, color = DesktopTheme.textDim, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 4.dp, top = 6.dp, bottom = 2.dp))
 }
 
 @Composable
@@ -1587,16 +1637,15 @@ private fun LauncherTile(app: LaunchableApp, pinned: Boolean, onLaunch: (Launcha
         Box {
             AppIcon(app, 40.dp)
             if (pinned) {
-                Box(Modifier.align(Alignment.TopEnd).size(8.dp).clip(CircleShape).background(DexTheme.accent))
+                Box(Modifier.align(Alignment.TopEnd).size(8.dp).clip(CircleShape).background(DesktopTheme.accent))
             }
         }
         Spacer(Modifier.height(8.dp))
-        Text(app.label, color = DexTheme.text, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 4.dp))
+        Text(app.label, color = DesktopTheme.text, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 4.dp))
     }
 }
 
-// ---------------------------------------------------------------- windows
-
+// windows
 @Composable
 private fun WindowFrame(window: AppWindow) {
     val density = LocalDensity.current
@@ -1611,6 +1660,8 @@ private fun WindowFrame(window: AppWindow) {
     val appear by animateFloatAsState(if (shown) 1f else 0f, tween(160), label = "appear")
     val edge = 12
     val focusManager = LocalFocusManager.current
+    val context = LocalContext.current
+    var titlePos by remember { mutableStateOf(IntOffset.Zero) }
 
     Column(
         Modifier
@@ -1621,10 +1672,10 @@ private fun WindowFrame(window: AppWindow) {
                 scaleY = 0.94f + 0.06f * appear
             }
             .width(px(window.width))
-            .shadow(if (focused) 24.dp else 10.dp, shape)
+            .let { if (maximized) it else it.shadow(if (focused) 6.dp else 2.dp, shape) }
             .clip(shape)
-            .border(1.dp, if (focused) DexTheme.borderAccent else DexTheme.borderLight, shape)
-            .background(DexTheme.windowBackground)
+            .border(1.dp, if (focused) DesktopTheme.borderAccent else DesktopTheme.borderLight, shape)
+            .background(DesktopTheme.windowBackground)
             // A press on the window takes keyboard focus from desktop text fields, so typing goes to the app.
             .pointerInput(Unit) {
                 awaitPointerEventScope {
@@ -1639,7 +1690,38 @@ private fun WindowFrame(window: AppWindow) {
             Modifier
                 .fillMaxWidth()
                 .height(px(DesktopController.TITLE_BAR))
-                .background(if (focused) DexTheme.titleActive else DexTheme.titleInactive)
+                .background(if (focused) DesktopTheme.titleActive else DesktopTheme.titleInactive)
+                .onGloballyPositioned { coords ->
+                    val pos = coords.positionInRoot()
+                    titlePos = IntOffset(pos.x.toInt(), pos.y.toInt())
+                }
+                .pointerInput(window.id) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            val e = awaitPointerEvent(PointerEventPass.Initial)
+                            if (e.type == PointerEventType.Press && e.buttons.isSecondaryPressed) {
+                                DesktopController.focus(window.id)
+                                val pos = e.changes.first().position
+                                e.changes.forEach { it.consume() }
+                                DesktopController.contextMenu.value = DesktopContextMenu(
+                                    x = titlePos.x + pos.x.toInt(),
+                                    y = titlePos.y + pos.y.toInt(),
+                                    items = listOf(
+                                        context.getString(R.string.desk_win_refit) to { DesktopController.restartInWindow(window.id) },
+                                        context.getString(R.string.desk_win_aspect) to { DesktopController.togglePhoneAspect(window.id) },
+                                        "" to {},
+                                        context.getString(R.string.desk_app_dpi_tiny) to { DesktopController.setAppDpiScale(window.id, 0.5f) },
+                                        context.getString(R.string.desk_app_dpi_compact) to { DesktopController.setAppDpiScale(window.id, 0.75f) },
+                                        context.getString(R.string.desk_app_dpi_normal) to { DesktopController.setAppDpiScale(window.id, 1f) },
+                                        context.getString(R.string.desk_app_dpi_large) to { DesktopController.setAppDpiScale(window.id, 1.25f) },
+                                        "" to {},
+                                        context.getString(R.string.desk_win_close) to { DesktopController.close(window.id) },
+                                    ),
+                                )
+                            }
+                        }
+                    }
+                }
                 .pointerInput(window.id) {
                     detectTapGestures(
                         onPress = { DesktopController.focus(window.id) },
@@ -1689,7 +1771,7 @@ private fun WindowFrame(window: AppWindow) {
                 Spacer(Modifier.width(6.dp))
                 Text(
                     window.app.label,
-                    color = if (focused) DexTheme.text else DexTheme.textDim,
+                    color = if (focused) DesktopTheme.text else DesktopTheme.textDim,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Medium,
                     maxLines = 1,
@@ -1705,7 +1787,7 @@ private fun WindowFrame(window: AppWindow) {
                     Icon(
                         DeskIcons.Pin,
                         contentDescription = null,
-                        tint = if (window.keepOnTop) Color.Black else DexTheme.textDim,
+                        tint = if (window.keepOnTop) Color.Black else DesktopTheme.textDim,
                         modifier = Modifier.size(11.dp),
                     )
                 }
@@ -1745,7 +1827,7 @@ private fun WindowFrame(window: AppWindow) {
                     Spacer(Modifier.height(12.dp))
                     CircularProgressIndicator(
                         modifier = Modifier.size(22.dp),
-                        color = DexTheme.accentBright,
+                        color = DesktopTheme.accentBright,
                         strokeWidth = 2.dp,
                     )
                 }
@@ -1767,12 +1849,12 @@ private fun WindowFrame(window: AppWindow) {
                         fontWeight = FontWeight.SemiBold,
                     )
                     Spacer(Modifier.height(6.dp))
-                    Text(it, color = DexTheme.textDim, fontSize = 12.sp, textAlign = TextAlign.Center, maxLines = 4)
+                    Text(it, color = DesktopTheme.textDim, fontSize = 12.sp, textAlign = TextAlign.Center, maxLines = 4)
                     Spacer(Modifier.height(12.dp))
                     Box(
                         Modifier
                             .clip(RoundedCornerShape(8.dp))
-                            .background(DexTheme.accent)
+                            .background(DesktopTheme.accent)
                             .clickable { DesktopController.retryLaunch(window.id) }
                             .padding(horizontal = 14.dp, vertical = 7.dp),
                     ) {
@@ -1822,7 +1904,7 @@ private fun WindowControl(
             .clickable(interactionSource = source, indication = null, onClickLabel = label, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Canvas(Modifier.size(10.dp)) { glyph(DexTheme.text) }
+        Canvas(Modifier.size(10.dp)) { glyph(DesktopTheme.text) }
     }
 }
 
@@ -1871,8 +1953,7 @@ private fun ResizeHandle(window: AppWindow, modifier: Modifier, onDrag: (Offset)
     )
 }
 
-// ---------------------------------------------------------------- Canvas icon helpers
-
+// Canvas icon helpers
 private fun DrawScope.drawAppsGlyph(color: Color) {
     val r = size.minDimension / 10
     for (i in 0..2) for (j in 0..2) {

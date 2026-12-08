@@ -1,5 +1,6 @@
 package dev.kryvanta.olyvexis.shizuku;
 
+import android.os.ParcelFileDescriptor;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.Surface;
@@ -39,4 +40,8 @@ interface IShellService {
 
     // Android 14+: a virtual display that mirrors displayIdToMirror into surface (screenshots, recording).
     int createMirrorDisplay(String name, int width, int height, int displayIdToMirror, in Surface surface) = 14;
+
+    ParcelFileDescriptor startAudioCapture(int sampleRate, int channels) = 15;
+
+    void stopAudioCapture() = 16;
 }

@@ -17,7 +17,7 @@ import org.json.JSONObject
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Browser mouse and keyboard -> desktop display.
+ * Browser mouse and keyboard events to desktop display.
  *
  * JSON messages from the web client (see assets/web/index.html):
  * - `{"t":"m","a":"move|down|up","x":0..1,"y":0..1,"b":buttonsMask,"btn":changedButton}`
@@ -248,8 +248,7 @@ class BrowserInput(
         queue.trySend { ShizukuManager.withShell(block) }
     }
 
-    // ------------------------------------------------------------ phone trackpad
-
+    // phone trackpad
     /** Relative cursor (trackpad): current position on desktop in pixels. */
     private var cursorX = width / 2f
     private var cursorY = height / 2f

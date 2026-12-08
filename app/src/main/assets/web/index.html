@@ -7,15 +7,15 @@
   <style>
     :root {
       color-scheme: dark;
-      --bg: #07090e;
-      --glass: rgba(16, 20, 30, 0.88);
-      --border: rgba(255, 255, 255, 0.14);
-      --accent: #3b82f6;
-      --accent-bright: #60a5fa;
-      --text: #f3f6fc;
-      --muted: #9ea9bf;
-      --success: #22c55e;
-      --danger: #ef4444;
+      --bg: #000000;
+      --glass: rgba(16, 16, 16, 0.90);
+      --border: #262626;
+      --accent: #0A84FF;
+      --accent-bright: #409CFF;
+      --text: #FFFFFF;
+      --muted: #ABABAB;
+      --success: #30D158;
+      --danger: #FF453A;
     }
     * { box-sizing: border-box; }
     html, body {
@@ -49,7 +49,7 @@
       width: 8px; height: 8px; border-radius: 50%;
       background: var(--muted); flex-shrink: 0;
     }
-    .dot.ok { background: var(--success); box-shadow: 0 0 8px rgba(34, 197, 94, 0.7); }
+    .dot.ok { background: var(--success); box-shadow: 0 0 8px rgba(48, 209, 88, 0.7); }
     .dot.err { background: var(--danger); }
 
     #metrics {
@@ -64,8 +64,8 @@
       transition: background 0.15s ease, border-color 0.15s ease;
     }
     .hud-btn:hover, .hud-btn.active {
-      background: rgba(59, 130, 246, 0.35);
-      border-color: rgba(96, 165, 250, 0.6);
+      background: rgba(10, 132, 255, 0.35);
+      border-color: rgba(64, 156, 255, 0.6);
     }
 
     /* Popover panels (Clipboard & Files) */
@@ -118,14 +118,14 @@
     .file-size { color: var(--muted); font-variant-numeric: tabular-nums; font-size: 11px; }
     .file-dl {
       color: var(--accent-bright); text-decoration: none; font-weight: 600;
-      padding: 3px 7px; border-radius: 6px; background: rgba(59, 130, 246, 0.16);
+      padding: 3px 7px; border-radius: 6px; background: rgba(10, 132, 255, 0.16);
     }
 
     /* Drag and drop overlay + toast */
     #dropOverlay {
       position: fixed; inset: 0; z-index: 40; display: none;
       align-items: center; justify-content: center;
-      background: rgba(10, 18, 34, 0.78);
+      background: rgba(0, 0, 0, 0.82);
       border: 2px dashed var(--accent-bright);
       font-size: 20px; font-weight: 600; color: var(--text);
       pointer-events: none;
@@ -165,6 +165,7 @@
     <button id="httpsBtn" class="hud-btn hud-extra" style="display:none">Enable HTTPS</button>
     <button id="backBtn" class="hud-btn hud-extra" title="Back">Back</button>
     <button id="searchBtn" class="hud-btn hud-extra" title="Spotlight">Search</button>
+    <button id="audioBtn" class="hud-btn hud-extra">Sound</button>
     <button id="clipBtn" class="hud-btn hud-extra">Clip</button>
     <button id="filesBtn" class="hud-btn hud-extra">Files</button>
     <button id="fitBtn" class="hud-btn hud-extra">Fit Window</button>
@@ -221,6 +222,9 @@
       httpsBtn: 'Bật HTTPS',
       backBtn: 'Quay lại',
       searchBtn: 'Tìm kiếm',
+      audioBtn: 'Âm thanh',
+      audioBtnOn: 'Âm thanh: Bật',
+      audioUnavailable: 'Không thể thu âm thanh thiết bị.',
       clipBtn: 'Clipboard',
       filesBtn: 'Tệp',
       fitBtn: 'Khớp cửa sổ',
@@ -255,6 +259,9 @@
       httpsBtn: 'Enable HTTPS',
       backBtn: 'Back',
       searchBtn: 'Search',
+      audioBtn: 'Sound',
+      audioBtnOn: 'Sound: On',
+      audioUnavailable: 'Device audio capture is unavailable.',
       clipBtn: 'Clip',
       filesBtn: 'Files',
       fitBtn: 'Fit Window',
@@ -285,6 +292,7 @@
     document.getElementById('httpsBtn').textContent = T.httpsBtn;
     document.getElementById('backBtn').textContent = T.backBtn;
     document.getElementById('searchBtn').textContent = T.searchBtn;
+    document.getElementById('audioBtn').textContent = T.audioBtn;
     document.getElementById('clipBtn').textContent = T.clipBtn;
     document.getElementById('filesBtn').textContent = T.filesBtn;
     document.getElementById('fitBtn').textContent = T.fitBtn;
@@ -317,8 +325,10 @@
     const dropOverlay = document.getElementById('dropOverlay');
     const webToast = document.getElementById('webToast');
     const httpsBtn = document.getElementById('httpsBtn');
+    const audioBtn = document.getElementById('audioBtn');
 
     const FLAG_KEY = 2;
+    const FLAG_AUDIO = 4;
 
     let ws = null;
     let connected = false;
@@ -330,6 +340,9 @@
     let lastError = '';
     let latestPhoneClip = '';
     let toastTimer = 0;
+    let audioWanted = false;
+    let audioCtx = null;
+    let audioNextTime = 0;
 
     function showToast(msg) {
       webToast.textContent = msg;
@@ -427,6 +440,40 @@
       lastError = '';
     }
 
+    function updateAudioBtn() {
+      audioBtn.textContent = audioWanted ? T.audioBtnOn : T.audioBtn;
+      audioBtn.classList.toggle('active', audioWanted);
+    }
+
+    function handleAudio(buf) {
+      if (!audioWanted || !audioCtx || buf.byteLength <= 4) return;
+      if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+      const view = new DataView(buf);
+      const channels = view.getUint8(1);
+      const sampleRate = view.getUint16(2) * 100;
+      if (channels < 1 || sampleRate < 8000) return;
+      const sampleCount = Math.floor((buf.byteLength - 4) / 2);
+      const frameCount = Math.floor(sampleCount / channels);
+      if (frameCount <= 0) return;
+      const pcm = new Int16Array(buf, 4, frameCount * channels);
+      const audioBuffer = audioCtx.createBuffer(channels, frameCount, sampleRate);
+      for (let c = 0; c < channels; c++) {
+        const dst = audioBuffer.getChannelData(c);
+        for (let i = 0; i < frameCount; i++) {
+          dst[i] = pcm[i * channels + c] / 32768.0;
+        }
+      }
+      const now = audioCtx.currentTime;
+      if (audioNextTime < now + 0.01 || audioNextTime > now + 0.18) {
+        audioNextTime = now + 0.045;
+      }
+      const src = audioCtx.createBufferSource();
+      src.buffer = audioBuffer;
+      src.connect(audioCtx.destination);
+      src.start(audioNextTime);
+      audioNextTime += audioBuffer.duration;
+    }
+
     function requestKeyFrame() {
       if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'keyframe' }));
     }
@@ -491,8 +538,16 @@
         if (decoder && decoder.state !== 'closed') { decoder.close(); decoder = null; }
         if (mse) { mse.close(); mse = null; }
         renderStatus();
+        if (audioWanted) send({ t: 'audio', on: true });
       } else if (msg.type === 'pong' && typeof msg.ts === 'number') {
         rttMs = Math.max(0, Date.now() - msg.ts);
+      } else if (msg.type === 'audio') {
+        if (msg.error) {
+          audioWanted = false;
+          audioNextTime = 0;
+          updateAudioBtn();
+          showToast(T.audioUnavailable);
+        }
       } else if (msg.type === 'clip' && typeof msg.text === 'string') {
         latestPhoneClip = msg.text;
         clipRemoteText.textContent = msg.text;
@@ -522,8 +577,11 @@
           const msg = JSON.parse(e.data);
           if (msg.type === 'hello') { connected = true; attempts = 0; }
           handleText(msg);
+        } else {
+          const view = new DataView(e.data);
+          if (view.byteLength > 0 && view.getUint8(0) === FLAG_AUDIO) handleAudio(e.data);
+          else handleVideo(e.data);
         }
-        else handleVideo(e.data);
       };
       ws.onclose = e => {
         connected = false;
@@ -813,6 +871,27 @@
     });
     document.getElementById('searchBtn').addEventListener('click', () => {
       send({ t: 'action', name: 'spotlight' });
+      kbd.focus({ preventScroll: true });
+    });
+    audioBtn.addEventListener('click', () => {
+      audioWanted = !audioWanted;
+      audioNextTime = 0;
+      if (audioWanted) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) {
+          audioWanted = false;
+          updateAudioBtn();
+          showToast(T.audioUnavailable);
+          kbd.focus({ preventScroll: true });
+          return;
+        }
+        if (!audioCtx) audioCtx = new AC({ latencyHint: 'interactive' });
+        if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+        send({ t: 'audio', on: true });
+      } else {
+        send({ t: 'audio', on: false });
+      }
+      updateAudioBtn();
       kbd.focus({ preventScroll: true });
     });
 

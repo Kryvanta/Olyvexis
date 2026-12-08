@@ -7,7 +7,9 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.Surface
 import dev.kryvanta.olyvexis.R
+import dev.kryvanta.olyvexis.display.CableSession
 import dev.kryvanta.olyvexis.display.VirtualDisplayController
+import dev.kryvanta.olyvexis.shizuku.ShellCommands
 import dev.kryvanta.olyvexis.shizuku.ShizukuManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -83,14 +85,22 @@ object DesktopController {
     val cursor = MutableStateFlow<Pair<Float, Float>?>(null)
     val finishRequests = MutableStateFlow(0)
 
+    private sealed interface PendingInput {
+        val displayId: Int
+        class Motion(override val displayId: Int, val event: MotionEvent) : PendingInput
+        class Key(override val displayId: Int, val event: KeyEvent) : PendingInput
+        class Text(override val displayId: Int, val text: String) : PendingInput
+    }
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val ids = AtomicInteger(1)
     private val displays = ConcurrentHashMap<Int, VirtualDisplayController>()
     private var prefs: SharedPreferences? = null
+    private var appContext: Context? = null
     private var toastJob: Job? = null
     private var switcherJob: Job? = null
 
-    private val inputQueue = Channel<Pair<Int, android.view.InputEvent>>(Channel.UNLIMITED)
+    private val inputQueue = Channel<PendingInput>(Channel.UNLIMITED)
 
     private val _windows = MutableStateFlow<List<AppWindow>>(emptyList())
     val windows: StateFlow<List<AppWindow>> = _windows.asStateFlow()
@@ -104,6 +114,9 @@ object DesktopController {
     val clipboardOpen = MutableStateFlow(false)
     val lockOpen = MutableStateFlow(false)
     val quickPanelOpen = MutableStateFlow(false)
+    val imeBridgeOpen = MutableStateFlow(false)
+    val windowImeEnabled = MutableStateFlow(false)
+    val mouseAsTouchEnabled = MutableStateFlow(true)
     val contextMenu = MutableStateFlow<DesktopContextMenu?>(null)
     val snapPreview = MutableStateFlow<Snap?>(null)
 
@@ -136,6 +149,7 @@ object DesktopController {
     val lockIdleMinutes = MutableStateFlow(0)
     /** User desktop UI scale multiplier (0.75..1.75). */
     val displayScale = MutableStateFlow(1f)
+    val highRefreshRate = MutableStateFlow(false)
 
     /** Recently launched package names (most recent first). */
     val recentPackages = MutableStateFlow<List<String>>(emptyList())
@@ -170,27 +184,29 @@ object DesktopController {
             }
         }
         scope.launch(Dispatchers.IO) {
-            for ((displayId, event) in inputQueue) {
+            for (item in inputQueue) {
                 runCatching {
                     ShizukuManager.withShell {
-                        when (event) {
-                            is MotionEvent -> it.injectMotionEvent(displayId, event)
-                            is KeyEvent -> it.injectKeyEvent(displayId, event)
-                            else -> false
+                        when (item) {
+                            is PendingInput.Motion -> it.injectMotionEvent(item.displayId, item.event)
+                            is PendingInput.Key -> it.injectKeyEvent(item.displayId, item.event)
+                            is PendingInput.Text -> it.injectText(item.displayId, item.text)
                         }
                     }
                 }.onFailure { Log.w(TAG, "Could not forward the event", it) }
-                if (event is MotionEvent) event.recycle()
+                if (item is PendingInput.Motion) item.event.recycle()
             }
         }
     }
 
     fun initPrefs(context: Context) {
         if (prefs != null) return
-        val p = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val app = context.applicationContext
+        appContext = app
+        val p = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         prefs = p
         wallpaper.value = p.getInt("wallpaper", DEFAULT_WALLPAPER)
-        loadPhotoWallpaper(context.applicationContext)
+        loadPhotoWallpaper(app)
         val legacyNight = p.getBoolean("night_light", false)
         nightLightMode.value = p.getInt("night_light_mode", if (legacyNight) 2 else 0).coerceIn(0, 2)
         refreshNightLightSchedule()
@@ -201,6 +217,9 @@ object DesktopController {
         doNotDisturb.value = p.getBoolean("do_not_disturb", false)
         lockIdleMinutes.value = p.getInt("lock_idle_minutes", 0)
         displayScale.value = p.getFloat("display_scale", 1f).coerceIn(0.75f, 1.75f)
+        highRefreshRate.value = p.getBoolean("high_refresh_rate", false)
+        windowImeEnabled.value = p.getBoolean("window_ime_enabled", false)
+        mouseAsTouchEnabled.value = p.getBoolean("mouse_as_touch", true)
         stickyNoteOpen.value = p.getBoolean("sticky_note_open", false)
         stickyNoteText.value = p.getString("sticky_note_text", "") ?: ""
         val recentsRaw = p.getString("recent_packages", "") ?: ""
@@ -278,14 +297,30 @@ object DesktopController {
     }
 
     fun appDpiScale(pkg: String): Float =
-        prefs?.getFloat("dpi_$pkg", 1f)?.coerceIn(0.75f, 1.5f) ?: 1f
+        prefs?.getFloat("dpi_$pkg", 1f)?.coerceIn(0.5f, 1.5f) ?: 1f
 
     private fun windowDpiFor(pkg: String): Int =
-        (WINDOW_DPI * appDpiScale(pkg)).toInt().coerceIn(110, 420)
+        (WINDOW_DPI * appDpiScale(pkg)).toInt().coerceIn(80, 360)
+
+    private fun computeBufferSpec(width: Int, height: Int, pkg: String): Triple<Int, Int, Int> {
+        val baseDpi = windowDpiFor(pkg)
+        val phoneDpi = android.content.res.Resources.getSystem().displayMetrics.densityDpi.coerceIn(160, 640)
+        val desiredScale = (phoneDpi.toFloat() / baseDpi.toFloat()).coerceIn(1f, 3f)
+        val visibleCount = visibleWindows().count { !it.minimized }.coerceAtLeast(1)
+        val maxDim = 1920f
+        val maxPixels = if (visibleCount >= 3) 1280f * 720f else 1920f * 1080f
+        val dimCap = minOf(maxDim / width.coerceAtLeast(1), maxDim / height.coerceAtLeast(1))
+        val areaCap = kotlin.math.sqrt(maxPixels / (width.toFloat() * height.toFloat()).coerceAtLeast(1f))
+        val renderScale = minOf(desiredScale, dimCap, areaCap).coerceAtLeast(1f)
+        val bw = even((width * renderScale).toInt().coerceAtLeast(width))
+        val bh = even((height * renderScale).toInt().coerceAtLeast(height))
+        val bufDpi = (baseDpi * renderScale).toInt().coerceIn(80, 560)
+        return Triple(bw, bh, bufDpi)
+    }
 
     fun setAppDpiScale(windowId: Int, scale: Float) {
         val window = find(windowId) ?: return
-        val s = scale.coerceIn(0.75f, 1.5f)
+        val s = scale.coerceIn(0.5f, 1.5f)
         prefs?.edit()?.putFloat("dpi_${window.app.component.packageName}", s)?.apply()
         commitResize(windowId)
         showToast("${window.app.label}: ${(s * 100).toInt()}%")
@@ -381,7 +416,44 @@ object DesktopController {
 
     fun lockDesktop() {
         closeOverlays()
+        imeBridgeOpen.value = false
         lockOpen.value = true
+    }
+
+    fun toggleImeBridge() {
+        val next = !imeBridgeOpen.value
+        if (next) {
+            closeOverlays()
+            val deskDisplayId = ScreenCapture.desktopDisplayId
+            if (deskDisplayId > 0) {
+                scope.launch(Dispatchers.IO) {
+                    runCatching { ShizukuManager.runCommand(ShellCommands.displayImePolicy(deskDisplayId, "local")) }
+                }
+            }
+        }
+        imeBridgeOpen.value = next
+    }
+
+    fun setWindowImeEnabled(enabled: Boolean) {
+        windowImeEnabled.value = enabled
+        prefs?.edit()?.putBoolean("window_ime_enabled", enabled)?.apply()
+        val displayIds = _windows.value.mapNotNull { it.displayId }
+        val policy = if (enabled) "local" else "fallback-display"
+        val ctx = appContext
+        scope.launch(Dispatchers.IO) {
+            for (displayId in displayIds) {
+                runCatching { ShizukuManager.runCommand(ShellCommands.displayImePolicy(displayId, policy)) }
+            }
+            if (ctx != null) {
+                runCatching { CableSession.syncShowImeWithHardKeyboard(ctx, enabled) }
+            }
+        }
+    }
+
+    fun setMouseAsTouchEnabled(enabled: Boolean) {
+        mouseAsTouch.reset()
+        mouseAsTouchEnabled.value = enabled
+        prefs?.edit()?.putBoolean("mouse_as_touch", enabled)?.apply()
     }
 
     fun toggleWidgets() {
@@ -522,6 +594,11 @@ object DesktopController {
         resyncAllWindowDisplays()
     }
 
+    fun setHighRefreshRate(enabled: Boolean) {
+        highRefreshRate.value = enabled
+        prefs?.edit()?.putBoolean("high_refresh_rate", enabled)?.apply()
+    }
+
     fun setBrightness(value: Float) {
         val v = value.coerceIn(0.35f, 1f)
         brightness.value = v
@@ -609,15 +686,18 @@ object DesktopController {
                 }
                 val vd = VirtualDisplayController()
                 displays[windowId] = vd
-                val bw = even(window.width)
-                val bh = even(window.height)
-                val dpi = windowDpiFor(window.app.component.packageName)
+                val (bw, bh, dpi) = computeBufferSpec(window.width, window.height, window.app.component.packageName)
                 val (displayId, _) = vd.attach(bw, bh, dpi, surface)
                 if (displays[windowId] !== vd) {
                     vd.release()
                     return@launch
                 }
                 update(windowId) { it.copy(displayId = displayId, bufferWidth = bw, bufferHeight = bh, error = null) }
+                if (windowImeEnabled.value) {
+                    scope.launch(Dispatchers.IO) {
+                        runCatching { ShizukuManager.runCommand(ShellCommands.displayImePolicy(displayId, "local")) }
+                    }
+                }
                 val r = vd.launchInWindow(window.app.component)
                 if (!r.isSuccess || r.stdout.contains("Error")) {
                     update(windowId) { it.copy(error = (r.stdout + "\n" + r.stderr).trim()) }
@@ -652,13 +732,12 @@ object DesktopController {
     fun restartInWindow(windowId: Int) {
         val window = find(windowId) ?: return
         val vd = displays[windowId] ?: return
-        val bw = even(window.width)
-        val bh = even(window.height)
+        val (bw, bh, dpi) = computeBufferSpec(window.width, window.height, window.app.component.packageName)
         update(windowId) { it.copy(bufferWidth = bw, bufferHeight = bh, error = null) }
         scope.launch {
             try {
                 ShizukuManager.runCommand("am force-stop ${window.app.component.packageName}")
-                vd.resize(bw, bh, windowDpiFor(window.app.component.packageName))
+                vd.resize(bw, bh, dpi)
                 val r = vd.launchInWindow(window.app.component)
                 if (!r.isSuccess || r.stdout.contains("Error")) {
                     update(windowId) { it.copy(error = (r.stdout + "\n" + r.stderr).trim()) }
@@ -720,11 +799,10 @@ object DesktopController {
     fun commitResize(windowId: Int) {
         val window = find(windowId) ?: return
         saveBounds(window)
-        val bw = even(window.width)
-        val bh = even(window.height)
+        val (bw, bh, dpi) = computeBufferSpec(window.width, window.height, window.app.component.packageName)
         update(windowId) { it.copy(bufferWidth = bw, bufferHeight = bh) }
         scope.launch {
-            runCatching { displays[windowId]?.resize(bw, bh, windowDpiFor(window.app.component.packageName)) }
+            runCatching { displays[windowId]?.resize(bw, bh, dpi) }
                 .onFailure { Log.w(TAG, "Could not resize", it) }
         }
     }
@@ -890,6 +968,7 @@ object DesktopController {
         mouseAsTouch.reset()
         _windows.value.forEach { close(it.id) }
         quickPanelOpen.value = false
+        imeBridgeOpen.value = false
     }
 
     private val mouseAsTouch = dev.kryvanta.olyvexis.input.MouseAsTouch(scope) { displayId, event ->
@@ -899,8 +978,10 @@ object DesktopController {
     fun forwardMotion(windowId: Int, event: MotionEvent) {
         val window = find(windowId) ?: return
         val displayId = window.displayId ?: return
-        if (dev.kryvanta.olyvexis.input.InputCompat.mouseInjectionUnsafe && event.isFromSource(android.view.InputDevice.SOURCE_MOUSE)) {
-            mouseAsTouch.onMouse(displayId, event, window.width, window.height)
+        val isMouse = event.isFromSource(android.view.InputDevice.SOURCE_MOUSE) ||
+            (event.pointerCount > 0 && event.getToolType(0) == MotionEvent.TOOL_TYPE_MOUSE)
+        if ((dev.kryvanta.olyvexis.input.InputCompat.mouseInjectionUnsafe || mouseAsTouchEnabled.value) && isMouse) {
+            mouseAsTouch.onMouse(displayId, event, window.bufferWidth, window.bufferHeight)
             return
         }
         enqueue(displayId, MotionEvent.obtain(event))
@@ -924,11 +1005,13 @@ object DesktopController {
                     .firstOrNull { w ->
                         x >= w.x && x < w.x + w.width && y >= w.y + TITLE_BAR && y < w.y + TITLE_BAR + w.height
                     } ?: return
-                val short = minOf(window.width, window.height).toFloat()
+                val short = minOf(window.bufferWidth, window.bufferHeight).toFloat()
+                val scaleX = window.bufferWidth.toFloat() / window.width.coerceAtLeast(1)
+                val scaleY = window.bufferHeight.toFloat() / window.height.coerceAtLeast(1)
                 val state = PinchState(
                     displayId = window.displayId!!,
-                    cx = x - window.x,
-                    cy = y - window.y - TITLE_BAR,
+                    cx = (x - window.x) * scaleX,
+                    cy = (y - window.y - TITLE_BAR) * scaleY,
                     span = short * 0.25f,
                     maxSpan = short * 0.95f,
                     downTime = android.os.SystemClock.uptimeMillis(),
@@ -973,17 +1056,31 @@ object DesktopController {
         enqueue(state.displayId, event)
     }
 
-    /** The input loop in init owns [event] from here on and recycles it after injecting. */
+    /** The input loop in init owns [event] from here on and recycles MotionEvents after injecting. */
     private fun enqueue(displayId: Int, event: android.view.InputEvent) {
         touchInteraction()
-        inputQueue.trySend(displayId to event)
+        val item = when (event) {
+            is MotionEvent -> PendingInput.Motion(displayId, event)
+            is KeyEvent -> PendingInput.Key(displayId, event)
+            else -> return
+        }
+        inputQueue.trySend(item)
     }
 
     /** Taskbar Back button: inject a Back key event into the focused window. */
-    fun sendBack(windowId: Int) {
+    fun sendBack(windowId: Int) = sendKeyTap(windowId, KeyEvent.KEYCODE_BACK)
+
+    fun sendKeyTap(windowId: Int, keyCode: Int, metaState: Int = 0) {
         val now = android.os.SystemClock.uptimeMillis()
-        forwardKey(windowId, KeyEvent(now, now, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK, 0))
-        forwardKey(windowId, KeyEvent(now, now, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK, 0))
+        forwardKey(windowId, KeyEvent(now, now, KeyEvent.ACTION_DOWN, keyCode, 0, metaState))
+        forwardKey(windowId, KeyEvent(now, now, KeyEvent.ACTION_UP, keyCode, 0, metaState))
+    }
+
+    fun forwardText(windowId: Int, text: String) {
+        if (text.isEmpty()) return
+        val displayId = find(windowId)?.displayId ?: return
+        touchInteraction()
+        inputQueue.trySend(PendingInput.Text(displayId, text))
     }
 
     fun forwardKey(windowId: Int, event: KeyEvent) {

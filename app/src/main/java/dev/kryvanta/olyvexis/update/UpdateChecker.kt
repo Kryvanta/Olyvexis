@@ -20,10 +20,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * Looks for a newer Olyvexis on GitHub Releases (Kryvanta/Olyvexis), like iDesk's UpdateChecker: at launch and on
- * return to the app, at most hourly, unless turned off in Settings, and from "Check for updates" there. Nothing is
- * sent but the request itself. Updating downloads the release APK and hands it to Android's installer; releases are
- * signed with the same key, so the app and its settings stay.
+ * Hourly GitHub Releases update checker for Kryvanta/Olyvexis with in-app APK install.
  */
 object UpdateChecker {
     const val REPO = "Kryvanta/Olyvexis"

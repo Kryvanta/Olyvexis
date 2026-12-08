@@ -95,7 +95,7 @@
     <string name="welcome_p1_title">Connect a display</string>
     <string name="welcome_p1_l1">Plug your phone into a monitor or TV with a USB-C to HDMI/DisplayPort cable (if supported).</string>
     <string name="welcome_p1_l2">Or tap Laptop: the desktop opens in a laptop or TV browser on the same Wi-Fi.</string>
-    <string name="welcome_p1_l3">If your device has its own desktop mode (Samsung DeX, Honor PC mode...), turn it off before plugging in.</string>
+    <string name="welcome_p1_l3">If your device has its own desktop mode, turn it off before plugging in.</string>
     <string name="welcome_p1_l4">The desktop appears on the big screen; your phone becomes the trackpad and keyboard.</string>
 
     <string name="welcome_p2_title">Start Shizuku</string>
@@ -326,7 +326,8 @@
     <string name="desk_settings_desc_lock">Protect the desktop with quick lock, auto-lock timer, and clipboard history.</string>
     <string name="desk_settings_desc_input">Adjust pointer speed, scrolling speed, direction, and acceleration.</string>
     <string name="desk_move_workspace">Move to Workspace %1$d</string>
-    <string name="desk_app_dpi_compact">App density: Compact (85%)</string>
+    <string name="desk_app_dpi_tiny">App density: Tiny (50%)</string>
+    <string name="desk_app_dpi_compact">App density: Compact (75%)</string>
     <string name="desk_app_dpi_normal">App density: Normal (100%)</string>
     <string name="desk_app_dpi_large">App density: Large (125%)</string>
     <string name="desk_shortcut_workspace">Switch workspace</string>
@@ -342,4 +343,15 @@
     <string name="desk_clip_received">Clipboard updated from browser</string>
     <string name="desk_file_received">Saved file: %1$s</string>
     <string name="sheet_laptop_qr_hint">Scan QR code to open on another device</string>
+    <string name="setting_copy_diagnostics">Copy diagnostics</string>
+    <string name="setting_diagnostics_copied">Diagnostic report copied</string>
+    <string name="setting_report_bug">Report a bug on GitHub</string>
+    <string name="desk_ime_bridge">On-screen keyboard</string>
+    <string name="desk_ime_bridge_hint">Type to %1$s...</string>
+    <string name="desk_ime_bridge_no_window">Open an app window to type</string>
+    <string name="desk_ime_bridge_live">Live</string>
+    <string name="desk_window_ime">Keyboard in windows</string>
+    <string name="desk_window_ime_setting">Show on-screen keyboard inside app windows</string>
+    <string name="desk_high_refresh_rate">High refresh rate (120Hz+)</string>
+    <string name="desk_mouse_as_touch_setting">Send mouse clicks as touch (better for games)</string>
 </resources>

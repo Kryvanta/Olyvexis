@@ -50,7 +50,8 @@
             android:exported="true"
             android:launchMode="singleInstance"
             android:resizeableActivity="true"
-            android:taskAffinity="dev.kryvanta.olyvexis.desktop" />
+            android:taskAffinity="dev.kryvanta.olyvexis.desktop"
+            android:windowSoftInputMode="adjustNothing|stateHidden" />
 
         <service
             android:name=".stream.StreamService"

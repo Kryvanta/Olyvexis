@@ -8,6 +8,7 @@ import android.view.Display
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 
 /**
  * Detects physical external displays and selects the appropriate [DisplayMode].
@@ -33,7 +34,7 @@ class DisplayDetector(context: Context) {
         )
     }
 
-    /** Re-emits [DisplayMode] whenever an external display connects/disconnects or DeX toggles. */
+    /** Re-emits [DisplayMode] whenever an external display connects/disconnects or OEM desktop mode toggles. */
     fun modes(): Flow<DisplayMode> = callbackFlow {
         val listener = object : DisplayManager.DisplayListener {
             override fun onDisplayAdded(displayId: Int) { trySend(currentMode()) }
@@ -43,11 +44,11 @@ class DisplayDetector(context: Context) {
         trySend(currentMode())
         displayManager.registerDisplayListener(listener, Handler(Looper.getMainLooper()))
         awaitClose { displayManager.unregisterDisplayListener(listener) }
-    }
+    }.distinctUntilChanged()
 
     /**
      * External (TYPE_EXTERNAL) or Miracast (TYPE_WIFI) display, ignoring foldable secondary built-in
-     * screens, Olyvexis virtual displays, and DeX. Display.getType() is hidden, so invoke via
+     * screens, Olyvexis virtual displays, and OEM desktop mode. Display.getType() is hidden, so invoke via
      * reflection with PRESENTATION flag + name fallback.
      */
     private fun isRealExternal(display: Display): Boolean {
@@ -67,6 +68,7 @@ class DisplayDetector(context: Context) {
                 name.contains("ready for") || name.contains("smart connect") -> "Motorola Ready For"
                 name.contains("hndesktop") || name.contains("pc mode") -> "Honor / Huawei PC mode"
                 name.contains("hyperconnect") || name.contains("miui_desktop") -> "Xiaomi HyperConnect"
+                name.contains("nubia") || name.contains("redmagic") || name.contains("zsmartcast") -> "RedMagic Console"
                 else -> continue
             }
         }

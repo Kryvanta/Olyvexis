@@ -10,7 +10,7 @@ import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.net.SocketException
-import java.util.concurrent.ArrayBlockingQueue
+import java.util.ArrayDeque
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.ScheduledFuture
@@ -41,14 +41,17 @@ class StreamServer(
     private val onListFiles: (() -> String)? = null,
     private val onDownloadFile: ((String) -> java.io.File?)? = null,
     private val onUploadFile: ((String, Long, InputStream) -> Result<String>)? = null,
+    private val onAudioDemandChanged: (Boolean) -> Unit = {},
 ) {
     companion object {
         const val DEFAULT_PORT = 8765
         private const val TAG = "Olyvexis/Server"
         private const val FLAG_KEY = 2
+        private const val FLAG_AUDIO = 4
 
         /** Max queued packets per client; when full, drops until the next keyframe. */
         private const val CLIENT_QUEUE = 12
+        private const val AUDIO_QUEUE = 8
         private const val MAX_CONNECTIONS = 16
         private const val MAX_HANDSHAKES = 8
         private const val HANDSHAKE_TIMEOUT_MS = 5_000
@@ -71,6 +74,7 @@ class StreamServer(
         Thread(task, "stream-watchdog").apply { isDaemon = true }
     }.apply { removeOnCancelPolicy = true }
     @Volatile private var stopped = false
+    @Volatile private var audioDemand = false
 
     /** Latest SPS/PPS prepended before every keyframe so new clients can decode immediately. */
     @Volatile private var config: ByteArray? = null
@@ -156,6 +160,7 @@ class StreamServer(
         httpsPort = null
         clients.forEach { it.close() }
         clients.clear()
+        notifyAudioDemand()
         connections.forEach { runCatching { it.close() } }
         watchdog.shutdownNow()
         onClientsChanged(0)
@@ -174,9 +179,7 @@ class StreamServer(
             config = null
             val frame = WebSocket.frame(WebSocket.OP_TEXT, helloJson())
             for (client in clients) {
-                client.queue.clear()
-                client.waitingForKey = true
-                client.queue.offer(frame)
+                client.resetForVideo(frame)
             }
         }
         onKeyFrameNeeded()
@@ -208,13 +211,11 @@ class StreamServer(
         synchronized(lock) {
             for (client in clients) {
                 if (client.waitingForKey && !packet.isKeyFrame) continue
-                if (client.queue.offer(frame)) {
+                if (client.offerVideo(frame)) {
                     if (packet.isKeyFrame) client.waitingForKey = false
                 } else {
                     // Client falling behind: drop queued packets and wait for the next keyframe.
-                    client.queue.clear()
-                    client.queue.offer(WebSocket.frame(WebSocket.OP_TEXT, helloJson()))
-                    client.waitingForKey = true
+                    client.resetForVideo(WebSocket.frame(WebSocket.OP_TEXT, helloJson()))
                     needKey = true
                 }
             }
@@ -226,9 +227,35 @@ class StreamServer(
         val frame = WebSocket.frame(WebSocket.OP_TEXT, json.toByteArray())
         synchronized(lock) {
             for (client in clients) {
-                client.queue.offer(frame)
+                client.offerControl(frame)
             }
         }
+    }
+
+    fun broadcastAudio(pcm: ByteArray, sampleRate: Int, channels: Int) {
+        if (clients.none { it.audioEnabled }) return
+        val srDiv100 = (sampleRate / 100).coerceIn(1, 65535)
+        val ch = channels.coerceIn(1, 2)
+        val frame = WebSocket.frameHeader(WebSocket.OP_BINARY, 4 + pcm.size) { out, off ->
+            out[off] = FLAG_AUDIO.toByte()
+            out[off + 1] = ch.toByte()
+            out[off + 2] = (srDiv100 ushr 8).toByte()
+            out[off + 3] = (srDiv100 and 0xFF).toByte()
+            System.arraycopy(pcm, 0, out, off + 4, pcm.size)
+        }
+        for (client in clients) {
+            if (client.audioEnabled) client.offerAudio(frame)
+        }
+    }
+
+    private fun notifyAudioDemand() {
+        val needed = synchronized(lock) {
+            val next = !stopped && clients.any { it.audioEnabled }
+            if (next == audioDemand) return
+            audioDemand = next
+            next
+        }
+        onAudioDemandChanged(needed)
     }
 
     private fun handle(socket: Socket) {
@@ -316,12 +343,17 @@ class StreamServer(
                             }
                             parsed?.optString("t") == "ping" -> {
                                 val ts = parsed.optLong("ts", 0L)
-                                client.queue.offer(WebSocket.frame(WebSocket.OP_TEXT, """{"type":"pong","ts":$ts}""".toByteArray()))
+                                client.offerControl(WebSocket.frame(WebSocket.OP_TEXT, """{"type":"pong","ts":$ts}""".toByteArray()))
+                            }
+                            parsed?.optString("t") == "audio" -> {
+                                val on = parsed.optBoolean("on", false)
+                                client.setAudio(on)
+                                notifyAudioDemand()
                             }
                             else -> onClientMessage(text)
                         }
                     }
-                    WebSocket.OP_PING -> client.queue.offer(WebSocket.frame(WebSocket.OP_PONG, msg.payload))
+                    WebSocket.OP_PING -> client.offerControl(WebSocket.frame(WebSocket.OP_PONG, msg.payload))
                     WebSocket.OP_CLOSE -> break
                 }
             }
@@ -330,6 +362,7 @@ class StreamServer(
         } finally {
             client.close()
             clients -= client
+            notifyAudioDemand()
             onClientsChanged(clients.size)
         }
     }
@@ -466,13 +499,58 @@ class StreamServer(
         private val output: OutputStream,
         private val hello: ByteArray,
     ) {
-        val queue = ArrayBlockingQueue<ByteArray>(CLIENT_QUEUE)
+        private val queueLock = Object()
+        private val queue = ArrayDeque<ByteArray>(CLIENT_QUEUE)
+        private val audioQueue = ArrayDeque<ByteArray>(AUDIO_QUEUE)
         @Volatile var waitingForKey = true
+        @Volatile var audioEnabled = false
         @Volatile private var open = true
         @Volatile private var writeStartedNanos = 0L
 
         fun writeStalled(now: Long) = writeStartedNanos.let {
             it != 0L && now - it > TimeUnit.MILLISECONDS.toNanos(WRITE_TIMEOUT_MS)
+        }
+
+        fun offerVideo(frame: ByteArray): Boolean = synchronized(queueLock) {
+            if (!open || queue.size >= CLIENT_QUEUE) return false
+            queue.addLast(frame)
+            queueLock.notifyAll()
+            true
+        }
+
+        fun resetForVideo(helloFrame: ByteArray) = synchronized(queueLock) {
+            queue.clear()
+            waitingForKey = true
+            if (open) queue.addLast(helloFrame)
+            queueLock.notifyAll()
+        }
+
+        fun offerControl(frame: ByteArray) = synchronized(queueLock) {
+            if (!open) return
+            while (queue.size >= CLIENT_QUEUE * 2) queue.removeFirst()
+            queue.addLast(frame)
+            queueLock.notifyAll()
+        }
+
+        fun offerAudio(frame: ByteArray) = synchronized(queueLock) {
+            if (!open || !audioEnabled) return
+            while (audioQueue.size >= AUDIO_QUEUE) audioQueue.removeFirst()
+            audioQueue.addLast(frame)
+            queueLock.notifyAll()
+        }
+
+        fun setAudio(enabled: Boolean) = synchronized(queueLock) {
+            audioEnabled = enabled
+            if (!enabled) audioQueue.clear()
+            queueLock.notifyAll()
+        }
+
+        private fun nextFrame(): ByteArray? = synchronized(queueLock) {
+            while (open && queue.isEmpty() && audioQueue.isEmpty()) {
+                queueLock.wait(500)
+            }
+            if (!open) return null
+            queue.pollFirst() ?: audioQueue.pollFirst()
         }
 
         private fun write(bytes: ByteArray) {
@@ -490,7 +568,7 @@ class StreamServer(
                 try {
                     write(hello)
                     while (open) {
-                        val frame = queue.poll(500, TimeUnit.MILLISECONDS) ?: continue
+                        val frame = nextFrame() ?: continue
                         write(frame)
                     }
                 } catch (e: Exception) {
@@ -501,8 +579,14 @@ class StreamServer(
         }
 
         fun close() {
-            if (!open) return
-            open = false
+            synchronized(queueLock) {
+                if (!open) return
+                open = false
+                audioEnabled = false
+                queue.clear()
+                audioQueue.clear()
+                queueLock.notifyAll()
+            }
             runCatching { socket.close() }
         }
     }

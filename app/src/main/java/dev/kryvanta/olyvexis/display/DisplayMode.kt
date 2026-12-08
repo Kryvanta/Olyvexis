@@ -4,7 +4,7 @@ package dev.kryvanta.olyvexis.display
 sealed interface DisplayMode {
     /**
      * Physical external display (HDMI/DisplayPort over USB-C, or Miracast): open desktop there.
-     * [vendorDesktop]: OEM desktop mode (e.g. Samsung DeX) is running and holding the external display.
+     * [vendorDesktop]: OEM desktop mode is running and holding the external display.
      */
     data class External(
         val displayId: Int,

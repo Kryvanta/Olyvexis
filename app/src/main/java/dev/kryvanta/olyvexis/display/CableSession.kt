@@ -34,7 +34,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 sealed interface CableState {
     data object Idle : CableState
     data object Starting : CableState
-    /** [vendorDesktop]: OEM desktop mode still running on the display (e.g. "Samsung DeX"). */
+    /** [vendorDesktop]: OEM desktop mode still running on the display. */
     data class Running(val displayId: Int, val name: String, val vendorDesktop: String? = null) : CableState
     data class Failed(val message: String) : CableState
 }
@@ -47,7 +47,7 @@ sealed interface CableState {
  * `enable_freeform_support` (see [enableHiddenDesktopMode]). Saves previous values and restores
  * them on stop. App windows are still managed by Olyvexis, independent of OEM freeform support.
  *
- * Only works when OEM desktop mode (e.g. Samsung DeX) is off; otherwise DeX owns the display.
+ * Only works when OEM desktop mode is off; otherwise it owns the display.
  */
 object CableSession {
     private const val TAG = "Olyvexis/Cable"
@@ -95,7 +95,7 @@ object CableSession {
                 }
             }
             val vendor = mode.vendorDesktop ?: vendorDesktopOn(mode.displayId)
-            // Launch fullscreen (windowingMode 1): if DeX/OEM desktop mode is active it wraps apps in
+            // Launch fullscreen (windowingMode 1): if OEM desktop mode is active it wraps apps in
             // a floating window; fullscreen lets Olyvexis cover the entire external display.
             val intent = Intent(context, DesktopActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             val component = requireNotNull(intent.component).flattenToShortString()
@@ -124,8 +124,16 @@ object CableSession {
             }
             runCatching {
                 val orientCmd = "wm set-ignore-orientation-request -d ${mode.displayId} true"
-                if (hasRoot) withContext(Dispatchers.IO) { ShizukuManager.execRoot(orientCmd) }
-                else ShizukuManager.runCommand(orientCmd)
+                val imeCmd = ShellCommands.displayImePolicy(mode.displayId, "local")
+                if (hasRoot) {
+                    withContext(Dispatchers.IO) {
+                        ShizukuManager.execRoot(orientCmd)
+                        ShizukuManager.execRoot(imeCmd)
+                    }
+                } else {
+                    ShizukuManager.runCommand(orientCmd)
+                    ShizukuManager.runCommand(imeCmd)
+                }
             }
             fillDisplay(mode)
             input = BrowserInput(mode.displayId, mode.width, mode.height).also {
@@ -187,8 +195,8 @@ object CableSession {
     private val BOUNDS_REGEX = Regex("""bounds=\[(-?\d+),(-?\d+)]\[(-?\d+),(-?\d+)]""")
 
     /**
-     * Whether an OEM desktop mode is active on [displayId]. Apps often cannot see DeX's private
-     * display directly, so query via Shizuku whether a DeX launcher task is running on it.
+     * Whether an OEM desktop mode is active on [displayId]. Apps often cannot see its private
+     * display directly, so query via Shizuku whether its launcher task is running on it.
      */
     private suspend fun vendorDesktopOn(displayId: Int): String? {
         val tasks = runCatching { ShizukuManager.runCommand("am stack list").stdout }.getOrDefault("")
@@ -206,7 +214,7 @@ object CableSession {
         return null
     }
 
-    /** OEM desktop launcher packages -> user-facing name. Samsung verified on device; others are best-effort. */
+    /** OEM desktop launcher packages mapped to user-facing names. */
     private val VENDOR_LAUNCHERS = mapOf(
         "com.sec.android.app.desktoplauncher" to "Samsung DeX",
         "com.motorola.mobiledesktop" to "Motorola Ready For",
@@ -214,6 +222,9 @@ object CableSession {
         "com.huawei.desktop.systemui" to "Huawei PC mode",
         "com.miui.desktop" to "Xiaomi Desktop",
         "com.xiaomi.mirror" to "Xiaomi HyperConnect",
+        "cn.nubia.pc" to "RedMagic Console",
+        "com.nubia.desktop" to "RedMagic Console",
+        "cn.nubia.zsmartcast" to "RedMagic Cast",
     )
 
     /**
@@ -257,15 +268,20 @@ object CableSession {
             val desktop = ShizukuManager.runCommand("settings get global force_desktop_mode_on_external_displays").stdout
             val freeform = ShizukuManager.runCommand("settings get global enable_freeform_support").stdout
             val resizable = ShizukuManager.runCommand("settings get global force_resizable_activities").stdout
+            val showImeHard = ShizukuManager.runCommand("settings get secure show_ime_with_hard_keyboard").stdout
             prefs.edit()
                 .putString("desktop", desktop)
                 .putString("freeform", freeform)
                 .putString("resizable", resizable)
+                .putString("show_ime_hard", showImeHard)
                 .putBoolean("saved", true)
                 .apply()
         }
         ShizukuManager.runCommand(ShellCommands.FORCE_DESKTOP_MODE_ON)
         ShizukuManager.runCommand(ShellCommands.FORCE_RESIZABLE_ON)
+        if (DesktopController.windowImeEnabled.value) {
+            ShizukuManager.runCommand(ShellCommands.SHOW_IME_WITH_HARD_KEYBOARD_ON)
+        }
         // Do not enable enable_freeform_support: it causes external displays to open everything as
         // floating windows (e.g. Honor places the desktop in a corner). Olyvexis manages windows
         // itself. If a previous run left it enabled, restore the original value.
@@ -287,8 +303,28 @@ object CableSession {
             val result = ShizukuManager.runCommand(ShellCommands.restoreGlobalSetting(setting, old))
             check(result.isSuccess) { "Could not restore $setting: ${result.stderr.ifBlank { result.stdout }}" }
         }
+        if (prefs.contains("show_ime_hard")) {
+            val oldIme = prefs.getString("show_ime_hard", "null")
+            runCatching {
+                ShizukuManager.runCommand(ShellCommands.restoreSecureSetting("show_ime_with_hard_keyboard", oldIme))
+            }
+        }
         prefs.edit().clear().apply()
         refreshGestureNavigation()
+    }
+
+    internal suspend fun syncShowImeWithHardKeyboard(context: Context, enabled: Boolean) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (!prefs.contains("show_ime_hard")) {
+            val current = ShizukuManager.runCommand("settings get secure show_ime_with_hard_keyboard").stdout
+            prefs.edit().putString("show_ime_hard", current).apply()
+        }
+        if (enabled) {
+            ShizukuManager.runCommand(ShellCommands.SHOW_IME_WITH_HARD_KEYBOARD_ON)
+        } else {
+            val oldIme = prefs.getString("show_ime_hard", "null")
+            ShizukuManager.runCommand(ShellCommands.restoreSecureSetting("show_ime_with_hard_keyboard", oldIme))
+        }
     }
 
     /**

@@ -8,6 +8,7 @@ import android.content.ClipboardManager
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.view.Display
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -64,11 +65,28 @@ import kotlinx.coroutines.launch
  * Settings, Keys) and their sheets. Starts the desktop on an external display as soon as one is plugged in.
  */
 class MainActivity : ComponentActivity() {
+    private fun capPhoneRefreshRate(cap60: Boolean) {
+        val attrs = window.attributes
+        val nextModeId = if (!cap60) {
+            0
+        } else {
+            val disp = display ?: return
+            val curMode = disp.mode
+            val modes = runCatching { disp.supportedModes }.getOrNull().orEmpty()
+            modes.filter { it.physicalWidth == curMode.physicalWidth && it.physicalHeight == curMode.physicalHeight }
+                .minByOrNull { kotlin.math.abs(it.refreshRate - 60f) }
+                ?.modeId ?: 0
+        }
+        if (attrs.preferredDisplayModeId != nextModeId) {
+            window.attributes = attrs.apply { preferredDisplayModeId = nextModeId }
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            OlyvexisTheme { Phone() }
+            OlyvexisTheme { Phone(onDesktopActiveChanged = ::capPhoneRefreshRate) }
         }
     }
 
@@ -94,7 +112,7 @@ class MainActivity : ComponentActivity() {
 private enum class Sheet { None, Laptop, Settings, Shizuku, Keys, MouseCheck }
 
 @Composable
-private fun Phone() {
+private fun Phone(onDesktopActiveChanged: (Boolean) -> Unit = {}) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val shizuku by ShizukuManager.state.collectAsState()
@@ -114,6 +132,10 @@ private fun Phone() {
     val cableRunning = cable as? CableState.Running
     val streamRunning = stream as? StreamState.Running
     val desktopRunning = cableRunning != null || streamRunning != null
+
+    LaunchedEffect(desktopRunning) {
+        onDesktopActiveChanged(desktopRunning)
+    }
 
     // Auto-start desktop when an external display is connected.
     LaunchedEffect(external?.displayId, shizuku) {

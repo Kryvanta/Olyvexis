@@ -5,12 +5,16 @@ import androidx.compose.runtime.setValue
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.view.InputDevice
+import android.view.KeyEvent
+import android.view.inputmethod.InputMethodManager
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
@@ -72,13 +76,18 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -100,6 +109,12 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
 
+internal fun hasPhysicalKeyboard(): Boolean =
+    InputDevice.getDeviceIds().any { id ->
+        val d = InputDevice.getDevice(id)
+        d != null && !d.isVirtual && d.isExternal && d.keyboardType == InputDevice.KEYBOARD_TYPE_ALPHABETIC
+    }
+
 private val ACCENT_MARKS = Regex("\\p{Mn}+")
 
 internal fun foldAccents(text: String): String =
@@ -107,8 +122,7 @@ internal fun foldAccents(text: String): String =
         .replace(ACCENT_MARKS, "")
         .replace('đ', 'd')
 
-// ---------------------------------------------------------------- Desktop Widgets (Clock + Calendar)
-
+// Desktop Widgets (Clock + Calendar)
 @Composable
 internal fun rememberClockDate(): Date {
     var now by remember { mutableStateOf(Date()) }
@@ -271,8 +285,7 @@ private fun MonthCalendarWidget(now: Date) {
     }
 }
 
-// ---------------------------------------------------------------- Spotlight (Meta + Space)
-
+// Spotlight (Meta + Space)
 private data class SpotlightItem(
     val category: String,
     val title: String,
@@ -297,7 +310,7 @@ internal fun SpotlightOverlay(
 
     LaunchedEffect(Unit) {
         runCatching { focus.requestFocus() }
-        softKeyboard?.hide()
+        if (hasPhysicalKeyboard()) softKeyboard?.hide() else softKeyboard?.show()
     }
 
     val results = buildSpotlightResults(context, query, apps, windows) { value ->
@@ -591,8 +604,7 @@ private fun evalExpression(raw: String): String? {
     }.getOrNull()
 }
 
-// ---------------------------------------------------------------- Shortcuts Cheat-Sheet (Meta + /)
-
+// Shortcuts Cheat-Sheet (Meta + /)
 /** Every desktop keyboard shortcut: the desktop's cheat sheet and the phone's Shortcuts sheet both list these. */
 @Composable
 internal fun desktopShortcutRows(): List<Pair<String, String>> = listOf(
@@ -658,8 +670,7 @@ internal fun ShortcutsOverlay(onDismiss: () -> Unit) {
     }
 }
 
-// ---------------------------------------------------------------- Desktop Settings
-
+// Desktop Settings
 private enum class SettingsPane(
     val labelRes: Int,
     val descRes: Int,
@@ -695,6 +706,7 @@ internal fun DesktopSettingsOverlay(
     val doNotDisturb by DesktopController.doNotDisturb.collectAsState()
     val lockIdleMinutes by DesktopController.lockIdleMinutes.collectAsState()
     val displayScale by DesktopController.displayScale.collectAsState()
+    val highRefreshRate by DesktopController.highRefreshRate.collectAsState()
     val streamQuality by StreamSession.quality.collectAsState()
 
     val pointerSpeed by InputSettings.pointerSpeed.collectAsState()
@@ -1043,6 +1055,12 @@ internal fun DesktopSettingsOverlay(
                                     )
                                 }
                                 SettingsDivider()
+                                Box(Modifier.padding(vertical = 4.dp)) {
+                                    SettingsToggleRow(stringResource(R.string.desk_high_refresh_rate), highRefreshRate) {
+                                        DesktopController.setHighRefreshRate(!highRefreshRate)
+                                    }
+                                }
+                                SettingsDivider()
                                 Column(Modifier.padding(vertical = 8.dp)) {
                                     SettingsSliderRow(
                                         label = stringResource(R.string.desk_settings_brightness),
@@ -1371,7 +1389,34 @@ internal fun DesktopSettingsOverlay(
                         }
 
                         SettingsPane.Input -> {
+                            val windowIme by DesktopController.windowImeEnabled.collectAsState()
+                            val mouseAsTouch by DesktopController.mouseAsTouchEnabled.collectAsState()
                             SettingsCard(cardBg, cardBorder) {
+                                SettingsActionRow(
+                                    icon = DeskIcons.Keyboard,
+                                    badgeColor = Color(0xFF0A84FF),
+                                    title = stringResource(R.string.desk_ime_bridge),
+                                    subtitle = "",
+                                    actionLabel = stringResource(R.string.desk_settings_open),
+                                    accent = accentBlue,
+                                    onClick = {
+                                        onDismiss()
+                                        if (!DesktopController.imeBridgeOpen.value) DesktopController.toggleImeBridge()
+                                    },
+                                )
+                                SettingsDivider()
+                                Box(Modifier.padding(vertical = 4.dp)) {
+                                    SettingsToggleRow(stringResource(R.string.desk_window_ime_setting), windowIme) {
+                                        DesktopController.setWindowImeEnabled(it)
+                                    }
+                                }
+                                SettingsDivider()
+                                Box(Modifier.padding(vertical = 4.dp)) {
+                                    SettingsToggleRow(stringResource(R.string.desk_mouse_as_touch_setting), mouseAsTouch) {
+                                        DesktopController.setMouseAsTouchEnabled(it)
+                                    }
+                                }
+                                SettingsDivider()
                                 Column(Modifier.padding(vertical = 8.dp)) {
                                     SettingsSliderRow(
                                         label = stringResource(R.string.setting_pointer),
@@ -1591,8 +1636,7 @@ private fun SettingsSliderRow(
     }
 }
 
-// ---------------------------------------------------------------- Clipboard History (Meta + Shift + V)
-
+// Clipboard History (Meta + Shift + V)
 internal object DesktopClipboard {
     private const val LIMIT = 20
     private val _items = MutableStateFlow<List<String>>(emptyList())
@@ -1709,8 +1753,7 @@ internal fun ClipboardHistoryOverlay(onDismiss: () -> Unit) {
     }
 }
 
-// ---------------------------------------------------------------- Sticky Note
-
+// Sticky Note
 /**
  * For a text field that lives on the desktop itself (not in an overlay): while it has focus, typing goes to it
  * even when app windows are open (see [DesktopActivity.dispatchKeyEvent]).
@@ -1768,8 +1811,225 @@ internal fun StickyNoteCard(
     }
 }
 
-// ---------------------------------------------------------------- Desktop Lock Screen (Meta + L)
+// Desktop IME Bridge bar for touchscreen external displays without a physical keyboard
+private const val BRIDGE_SENTINEL = " "
 
+@Composable
+internal fun DesktopImeBridgeBar(
+    topWindow: AppWindow?,
+    onClose: () -> Unit,
+) {
+    val clipboard = LocalClipboardManager.current
+    val softKeyboard = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
+    val view = LocalView.current
+    val focus = remember { FocusRequester() }
+    var composeText by remember { mutableStateOf("") }
+    var liveMode by remember { mutableStateOf(false) }
+    var liveValue by remember { mutableStateOf(TextFieldValue(BRIDGE_SENTINEL, TextRange(BRIDGE_SENTINEL.length))) }
+
+    val raiseKeyboard = {
+        runCatching { focus.requestFocus() }
+        softKeyboard?.show()
+        view.postDelayed({
+            view.context.getSystemService(InputMethodManager::class.java)
+                ?.showSoftInput(view, InputMethodManager.SHOW_IMPLICIT)
+        }, 50)
+    }
+
+    LaunchedEffect(liveMode, topWindow?.id) {
+        delay(60)
+        raiseKeyboard()
+    }
+
+    val dismissBar = {
+        focusManager.clearFocus()
+        softKeyboard?.hide()
+        onClose()
+    }
+
+    val submitCompose = { withEnter: Boolean ->
+        val win = topWindow
+        if (win != null) {
+            if (composeText.isNotEmpty()) DesktopController.forwardText(win.id, composeText)
+            if (withEnter) DesktopController.sendKeyTap(win.id, KeyEvent.KEYCODE_ENTER)
+            composeText = ""
+        }
+    }
+
+    Column(
+        Modifier
+            .width(680.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(Color(0xF2222226))
+            .border(1.dp, Color(0x2BFFFFFF), RoundedCornerShape(14.dp))
+            .pointerInput(Unit) { detectTapGestures { raiseKeyboard() } }
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(DeskIcons.Keyboard, contentDescription = null, tint = Color(0xFF0A84FF), modifier = Modifier.size(16.dp))
+            Text(
+                topWindow?.app?.label ?: stringResource(R.string.desk_ime_bridge_no_window),
+                color = if (topWindow != null) Color.White else Color(0xFF8E8E93),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.weight(1f))
+            Row(
+                Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ImeKeyChip(stringResource(R.string.desk_ime_bridge_live), active = liveMode) {
+                    liveMode = !liveMode
+                    liveValue = TextFieldValue(BRIDGE_SENTINEL, TextRange(BRIDGE_SENTINEL.length))
+                }
+                ImeKeyChip("Esc") { topWindow?.let { DesktopController.sendKeyTap(it.id, KeyEvent.KEYCODE_ESCAPE) } }
+                ImeKeyChip("Tab") { topWindow?.let { DesktopController.sendKeyTap(it.id, KeyEvent.KEYCODE_TAB) } }
+                ImeKeyChip("Bksp") { topWindow?.let { DesktopController.sendKeyTap(it.id, KeyEvent.KEYCODE_DEL) } }
+                ImeKeyChip("Enter") { topWindow?.let { DesktopController.sendKeyTap(it.id, KeyEvent.KEYCODE_ENTER) } }
+            }
+            Box(
+                Modifier
+                    .size(26.dp)
+                    .clip(CircleShape)
+                    .background(Color(0x20FFFFFF))
+                    .clickable { dismissBar() },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(DeskIcons.Close, contentDescription = stringResource(R.string.desk_close), tint = Color(0xFFD0D0D6), modifier = Modifier.size(12.dp))
+            }
+        }
+
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .height(40.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(Color(0xFF323236))
+                .border(1.dp, Color(0x20FFFFFF), RoundedCornerShape(10.dp))
+                .clickable { raiseKeyboard() }
+                .padding(start = 12.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                val placeholder = topWindow?.let { stringResource(R.string.desk_ime_bridge_hint, it.app.label) }
+                    ?: stringResource(R.string.desk_ime_bridge_no_window)
+                if (liveMode || composeText.isEmpty()) {
+                    Text(placeholder, color = Color(0xFF8E8E93), fontSize = 13.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                if (liveMode) {
+                    BasicTextField(
+                        value = liveValue,
+                        onValueChange = { v ->
+                            val win = topWindow
+                            if (win != null) {
+                                val t = v.text
+                                if (t.length < BRIDGE_SENTINEL.length) {
+                                    DesktopController.sendKeyTap(win.id, KeyEvent.KEYCODE_DEL)
+                                } else {
+                                    val added = if (t.startsWith(BRIDGE_SENTINEL)) t.substring(BRIDGE_SENTINEL.length) else t
+                                    added.split('\n').forEachIndexed { idx, part ->
+                                        if (idx > 0) DesktopController.sendKeyTap(win.id, KeyEvent.KEYCODE_ENTER)
+                                        if (part.isNotEmpty()) DesktopController.forwardText(win.id, part)
+                                    }
+                                }
+                            }
+                            liveValue = TextFieldValue(BRIDGE_SENTINEL, TextRange(BRIDGE_SENTINEL.length))
+                        },
+                        enabled = topWindow != null,
+                        singleLine = true,
+                        textStyle = TextStyle(color = Color.Transparent, fontSize = 13.5.sp),
+                        cursorBrush = SolidColor(Color.Transparent),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Send),
+                        keyboardActions = KeyboardActions(onSend = { topWindow?.let { DesktopController.sendKeyTap(it.id, KeyEvent.KEYCODE_ENTER) } }),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .focusRequester(focus)
+                            .desktopTextInput()
+                            .onPreviewKeyEvent { e ->
+                                if (e.type == KeyEventType.KeyDown && e.key == Key.Escape) {
+                                    dismissBar()
+                                    true
+                                } else false
+                            },
+                    )
+                } else {
+                    BasicTextField(
+                        value = composeText,
+                        onValueChange = { composeText = it },
+                        enabled = topWindow != null,
+                        singleLine = true,
+                        textStyle = TextStyle(color = Color.White, fontSize = 13.5.sp),
+                        cursorBrush = SolidColor(Color(0xFF0A84FF)),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                        keyboardActions = KeyboardActions(onSend = { submitCompose(true) }),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .focusRequester(focus)
+                            .desktopTextInput()
+                            .onPreviewKeyEvent { e ->
+                                if (e.type == KeyEventType.KeyDown && e.key == Key.Escape) {
+                                    dismissBar()
+                                    true
+                                } else false
+                            },
+                    )
+                }
+            }
+            if (!liveMode && composeText.isNotEmpty()) {
+                Box(
+                    Modifier
+                        .size(34.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(enabled = topWindow != null) { submitCompose(false) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(DeskIcons.Send, contentDescription = stringResource(R.string.compose_send), tint = Color(0xFF0A84FF), modifier = Modifier.size(18.dp))
+                }
+            } else {
+                Box(
+                    Modifier
+                        .size(34.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(enabled = topWindow != null) {
+                            val win = topWindow ?: return@clickable
+                            clipboard.getText()?.text?.takeIf { it.isNotEmpty() }?.let {
+                                DesktopController.forwardText(win.id, it)
+                            }
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(DeskIcons.Paste, contentDescription = stringResource(R.string.compose_paste), tint = Color(0xFFB5B5BD), modifier = Modifier.size(17.dp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ImeKeyChip(label: String, active: Boolean = false, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .clip(RoundedCornerShape(6.dp))
+            .background(if (active) Color(0xFF0A84FF) else Color(0x22FFFFFF))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+    }
+}
+
+// Desktop Lock Screen (Meta + L)
 @Composable
 internal fun DesktopLockOverlay(onUnlock: () -> Unit) {
     val now = rememberClockDate()

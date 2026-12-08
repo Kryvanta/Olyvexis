@@ -103,7 +103,7 @@ jobs:
           ## Cài đặt
 
           1. Tải **Olyvexis-$VERSION.apk** bên dưới và cài lên Android 11+.
-          2. Cài và bật [Shizuku](https://shizuku.rikka.app/) bằng Gỡ lỗi không dây (không cần root), rồi cấp quyền cho Olyvexis.
+          2. Cài và bật [Shizuku](https://shizuku.rikka.app/) bằng Wireless Debugging (không cần root), rồi cấp quyền cho Olyvexis.
           3. Cắm màn hình ngoài qua USB-C sang HDMI/DisplayPort, hoặc bấm **Laptop** để phát qua Wi-Fi.
 
           **Full Changelog**: $COMPARE_URL

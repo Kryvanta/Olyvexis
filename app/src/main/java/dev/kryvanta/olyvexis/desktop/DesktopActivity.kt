@@ -15,6 +15,7 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.Surface
 import android.view.TextureView
+import android.view.Window
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.PickVisualMediaRequest
@@ -156,6 +157,56 @@ class DesktopActivity : ComponentActivity() {
         super.onDestroy()
     }
 
+    private fun applyOptimalDisplayMode(win: Window, targetDisplay: Display?, allowHighRefresh: Boolean) {
+        targetDisplay ?: return
+        val modes = runCatching { targetDisplay.supportedModes }.getOrNull() ?: return
+        val valid = modes.filter { it.physicalWidth > 0 && it.physicalHeight > 0 }
+        if (valid.isEmpty()) return
+
+        val pickUnder1080p: (Display.Mode, Display.Mode) -> Int = { a, b ->
+            val aFhd = a.physicalWidth <= 1920 && a.physicalHeight <= 1080
+            val bFhd = b.physicalWidth <= 1920 && b.physicalHeight <= 1080
+            if (aFhd != bFhd) {
+                if (aFhd) 1 else -1
+            } else {
+                val aPixels = a.physicalWidth.toLong() * a.physicalHeight.toLong()
+                val bPixels = b.physicalWidth.toLong() * b.physicalHeight.toLong()
+                if (aFhd) aPixels.compareTo(bPixels) else bPixels.compareTo(aPixels)
+            }
+        }
+
+        val best = if (allowHighRefresh) {
+            val candidates = valid.filter { it.refreshRate >= 58f }.ifEmpty { valid }
+            candidates.maxWithOrNull { a, b ->
+                val hzCmp = a.refreshRate.compareTo(b.refreshRate)
+                if (hzCmp != 0) hzCmp else pickUnder1080p(a, b)
+            }
+        } else {
+            val std = valid.filter { it.refreshRate in 50f..65f }
+            val candidates = if (std.isNotEmpty()) {
+                std
+            } else {
+                val nearestHz = valid.minByOrNull { kotlin.math.abs(it.refreshRate - 60f) }?.refreshRate ?: 60f
+                valid.filter { kotlin.math.abs(it.refreshRate - nearestHz) <= 1f }.ifEmpty { valid }
+            }
+            candidates.maxWithOrNull { a, b ->
+                val hzDiffA = kotlin.math.abs(a.refreshRate - 60f)
+                val hzDiffB = kotlin.math.abs(b.refreshRate - 60f)
+                if (kotlin.math.abs(hzDiffA - hzDiffB) > 1f) {
+                    hzDiffB.compareTo(hzDiffA)
+                } else {
+                    pickUnder1080p(a, b)
+                }
+            }
+        } ?: return
+
+        runCatching {
+            win.attributes = win.attributes.apply {
+                preferredDisplayModeId = best.modeId
+            }
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         homeDisplayId = display?.displayId ?: Display.INVALID_DISPLAY
@@ -163,6 +214,7 @@ class DesktopActivity : ComponentActivity() {
             finish() // never show desktop on the phone screen
             return
         }
+        applyOptimalDisplayMode(window, display, DesktopController.highRefreshRate.value)
         ScreenCapture.desktopDisplayId = homeDisplayId
         val picker = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
             if (uri != null) DesktopController.setPhotoWallpaper(this, uri)
@@ -189,6 +241,10 @@ class DesktopActivity : ComponentActivity() {
         }
         setContent {
             val userScale by DesktopController.displayScale.collectAsState()
+            val highRefresh by DesktopController.highRefreshRate.collectAsState()
+            LaunchedEffect(highRefresh) {
+                applyOptimalDisplayMode(window, display, highRefresh)
+            }
             var surfaceSize by remember {
                 mutableStateOf(IntSize(resources.displayMetrics.widthPixels, resources.displayMetrics.heightPixels))
             }
@@ -276,23 +332,62 @@ class DesktopActivity : ComponentActivity() {
     }
 }
 
-private fun applyAspectTransform(view: TextureView, bufW: Int, bufH: Int) {
-    if (view.width <= 0 || view.height <= 0 || bufW <= 0 || bufH <= 0) return
-    val viewAspect = view.width.toFloat() / view.height.toFloat()
+private val setActionButtonMethod: java.lang.reflect.Method? by lazy {
+    runCatching { MotionEvent::class.java.getMethod("setActionButton", Int::class.javaPrimitiveType) }.getOrNull()
+}
+
+private fun aspectScaleFactors(viewW: Int, viewH: Int, bufW: Int, bufH: Int): Pair<Float, Float> {
+    if (viewW <= 0 || viewH <= 0 || bufW <= 0 || bufH <= 0) return 1f to 1f
+    val viewAspect = viewW.toFloat() / viewH.toFloat()
     val bufAspect = bufW.toFloat() / bufH.toFloat()
-    if (kotlin.math.abs(viewAspect - bufAspect) < 0.01f) {
-        view.setTransform(Matrix())
-        return
-    }
-    val (sx, sy) = if (bufAspect > viewAspect) {
+    if (kotlin.math.abs(viewAspect - bufAspect) < 0.01f) return 1f to 1f
+    return if (bufAspect > viewAspect) {
         1f to viewAspect / bufAspect
     } else {
         bufAspect / viewAspect to 1f
+    }
+}
+
+private fun applyAspectTransform(view: TextureView, bufW: Int, bufH: Int) {
+    if (view.width <= 0 || view.height <= 0 || bufW <= 0 || bufH <= 0) return
+    val (sx, sy) = aspectScaleFactors(view.width, view.height, bufW, bufH)
+    if (sx == 1f && sy == 1f) {
+        view.setTransform(Matrix())
+        return
     }
     val matrix = Matrix().apply {
         setScale(sx, sy, view.width / 2f, view.height / 2f)
     }
     view.setTransform(matrix)
+}
+
+private fun buildWindowMotionEvent(ev: MotionEvent, viewW: Int, viewH: Int, bufW: Int, bufH: Int): MotionEvent {
+    val (sx, sy) = aspectScaleFactors(viewW, viewH, bufW, bufH)
+    val renderW = (viewW * sx).coerceAtLeast(1f)
+    val renderH = (viewH * sy).coerceAtLeast(1f)
+    val offsetX = (viewW - renderW) / 2f
+    val offsetY = (viewH - renderH) / 2f
+    val maxX = (bufW - 1).coerceAtLeast(0).toFloat()
+    val maxY = (bufH - 1).coerceAtLeast(0).toFloat()
+    val count = ev.pointerCount
+    val props = Array(count) { MotionEvent.PointerProperties() }
+    val coords = Array(count) { MotionEvent.PointerCoords() }
+    for (i in 0 until count) {
+        ev.getPointerProperties(i, props[i])
+        ev.getPointerCoords(i, coords[i])
+        coords[i].x = ((ev.getX(i) - offsetX) / renderW * bufW).coerceIn(0f, maxX)
+        coords[i].y = ((ev.getY(i) - offsetY) / renderH * bufH).coerceIn(0f, maxY)
+    }
+    val out = MotionEvent.obtain(
+        ev.downTime, ev.eventTime, ev.action, count, props, coords,
+        ev.metaState, ev.buttonState, 1f, 1f, 0, 0, ev.source, 0,
+    )
+    if ((ev.actionMasked == MotionEvent.ACTION_BUTTON_PRESS || ev.actionMasked == MotionEvent.ACTION_BUTTON_RELEASE) &&
+        ev.actionButton != 0
+    ) {
+        runCatching { setActionButtonMethod?.invoke(out, ev.actionButton) }
+    }
+    return out
 }
 
 /**
@@ -313,6 +408,7 @@ internal fun AppSurface(window: AppWindow) {
                         val current = DesktopController.windows.value.firstOrNull { it.id == window.id } ?: window
                         texture.setDefaultBufferSize(current.bufferWidth, current.bufferHeight)
                         applyAspectTransform(this@apply, current.bufferWidth, current.bufferHeight)
+                        this@apply.tag = intArrayOf(current.bufferWidth, current.bufferHeight, this@apply.width, this@apply.height)
                         surface = Surface(texture).also { DesktopController.attachSurface(window.id, it) }
                     }
 
@@ -320,6 +416,7 @@ internal fun AppSurface(window: AppWindow) {
                         val current = DesktopController.windows.value.firstOrNull { it.id == window.id } ?: window
                         texture.setDefaultBufferSize(current.bufferWidth, current.bufferHeight)
                         applyAspectTransform(this@apply, current.bufferWidth, current.bufferHeight)
+                        this@apply.tag = intArrayOf(current.bufferWidth, current.bufferHeight, width, height)
                     }
 
                     override fun onSurfaceTextureDestroyed(texture: SurfaceTexture): Boolean {
@@ -332,16 +429,16 @@ internal fun AppSurface(window: AppWindow) {
                     override fun onSurfaceTextureUpdated(texture: SurfaceTexture) = Unit
                 }
 
-                val scaleMatrix = Matrix()
                 val forward = { ev: MotionEvent ->
                     if (ev.actionMasked == MotionEvent.ACTION_DOWN) DesktopController.focus(window.id)
-                    // View coordinates -> virtual display coordinates (differ during live resize).
                     val current = DesktopController.windows.value.firstOrNull { it.id == window.id }
-                    val copy = MotionEvent.obtain(ev)
-                    if (current != null && width > 0 && height > 0) {
-                        scaleMatrix.setScale(current.bufferWidth.toFloat() / width, current.bufferHeight.toFloat() / height)
-                        copy.transform(scaleMatrix)
-                    }
+                    val copy = buildWindowMotionEvent(
+                        ev,
+                        width,
+                        height,
+                        current?.bufferWidth ?: width,
+                        current?.bufferHeight ?: height,
+                    )
                     DesktopController.forwardMotion(window.id, copy)
                     copy.recycle()
                     true
@@ -352,9 +449,19 @@ internal fun AppSurface(window: AppWindow) {
             }
         },
         update = { view ->
-            // Update buffer size to match the resized virtual display.
-            view.surfaceTexture?.setDefaultBufferSize(window.bufferWidth, window.bufferHeight)
-            applyAspectTransform(view, window.bufferWidth, window.bufferHeight)
+            // Guard SurfaceTexture buffer updates so Compose frames do not trigger unneeded reallocations.
+            val prev = view.tag as? IntArray
+            val bw = window.bufferWidth
+            val bh = window.bufferHeight
+            val vw = view.width
+            val vh = view.height
+            if (prev == null || prev[0] != bw || prev[1] != bh) {
+                view.surfaceTexture?.setDefaultBufferSize(bw, bh)
+            }
+            if (prev == null || prev[0] != bw || prev[1] != bh || prev[2] != vw || prev[3] != vh) {
+                applyAspectTransform(view, bw, bh)
+                view.tag = intArrayOf(bw, bh, vw, vh)
+            }
         },
     )
 }

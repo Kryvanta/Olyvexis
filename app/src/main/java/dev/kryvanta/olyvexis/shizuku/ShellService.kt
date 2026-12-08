@@ -1,16 +1,22 @@
 package dev.kryvanta.olyvexis.shizuku
 
+import android.annotation.SuppressLint
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
 import android.hardware.input.InputManager
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioRecord
+import android.media.MediaRecorder
 import android.os.Build
-import android.util.Log
 import android.os.Handler
 import android.os.Looper
+import android.os.ParcelFileDescriptor
 import android.os.SystemClock
+import android.util.Log
 import android.view.InputDevice
 import android.view.InputEvent
 import android.view.KeyCharacterMap
@@ -19,6 +25,7 @@ import android.view.MotionEvent
 import android.view.Surface
 import java.lang.reflect.Method
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.concurrent.thread
 import kotlin.system.exitProcess
 
 /**
@@ -31,6 +38,11 @@ import kotlin.system.exitProcess
 class ShellService(context: Context) : IShellService.Stub() {
     private val shellContext = ShellContext(context)
     private val displays = ConcurrentHashMap<Int, VirtualDisplay>()
+    private val audioLock = Any()
+    private var audioRecord: AudioRecord? = null
+    private var audioWriteFd: ParcelFileDescriptor? = null
+    private var audioThread: Thread? = null
+    @Volatile private var audioRunning = false
 
     /** DisplayManager backed by [ShellContext]. DisplayManager(Context) is hidden, so invoke via reflection. */
     private val displayManager: DisplayManager by lazy {
@@ -166,9 +178,141 @@ class ShellService(context: Context) : IShellService.Stub() {
 
     override fun destroy() {
         Log.i(TAG, "destroy")
+        stopAudioCapture()
         displays.values.forEach { runCatching { it.release() } }
         displays.clear()
         exitProcess(0)
+    }
+
+    override fun startAudioCapture(sampleRate: Int, channels: Int): ParcelFileDescriptor? {
+        stopAudioCapture()
+        val channelMask = if (channels >= 2) AudioFormat.CHANNEL_IN_STEREO else AudioFormat.CHANNEL_IN_MONO
+        val encoding = AudioFormat.ENCODING_PCM_16BIT
+        val minBuf = AudioRecord.getMinBufferSize(sampleRate, channelMask, encoding)
+        if (minBuf <= 0) return null
+        val frameBytes = (sampleRate / 50) * channels.coerceIn(1, 2) * 2
+        val bufSize = maxOf(minBuf * 2, frameBytes * 4)
+        val format = AudioFormat.Builder()
+            .setEncoding(encoding)
+            .setSampleRate(sampleRate)
+            .setChannelMask(channelMask)
+            .build()
+        val record = buildSubmixRecord(format, bufSize) ?: return null
+        if (record.state != AudioRecord.STATE_INITIALIZED) {
+            runCatching { record.release() }
+            return null
+        }
+        val pipe = runCatching { ParcelFileDescriptor.createPipe() }.getOrNull() ?: run {
+            runCatching { record.release() }
+            return null
+        }
+        val readFd = pipe[0]
+        val writeFd = pipe[1]
+        return try {
+            synchronized(audioLock) {
+                audioRecord = record
+                audioWriteFd = writeFd
+                audioRunning = true
+            }
+            record.startRecording()
+            val worker = thread(name = "olyvexis-audio-cap", isDaemon = true) {
+                val pcm = ByteArray(frameBytes)
+                val out = ParcelFileDescriptor.AutoCloseOutputStream(writeFd)
+                try {
+                    while (audioRunning) {
+                        val read = record.read(pcm, 0, pcm.size, AudioRecord.READ_BLOCKING)
+                        if (read <= 0) break
+                        out.write(pcm, 0, read)
+                    }
+                } catch (_: Exception) {
+                    // Reader closed the pipe or recording stopped.
+                } finally {
+                    synchronized(audioLock) {
+                        if (audioRecord === record) audioRecord = null
+                        if (audioWriteFd === writeFd) audioWriteFd = null
+                        if (audioThread === Thread.currentThread()) audioThread = null
+                        audioRunning = false
+                    }
+                    runCatching { out.close() }
+                    runCatching { writeFd.close() }
+                    runCatching { record.stop() }
+                    runCatching { record.release() }
+                }
+            }
+            synchronized(audioLock) {
+                audioThread = worker
+            }
+            readFd
+        } catch (e: Exception) {
+            Log.w(TAG, "Could not start audio capture", e)
+            runCatching { readFd.close() }
+            runCatching { writeFd.close() }
+            runCatching { record.release() }
+            synchronized(audioLock) {
+                if (audioRecord === record) audioRecord = null
+                if (audioWriteFd === writeFd) audioWriteFd = null
+                audioRunning = false
+            }
+            null
+        }
+    }
+
+    override fun stopAudioCapture() {
+        val record: AudioRecord?
+        val writeFd: ParcelFileDescriptor?
+        val worker: Thread?
+        synchronized(audioLock) {
+            audioRunning = false
+            record = audioRecord
+            audioRecord = null
+            writeFd = audioWriteFd
+            audioWriteFd = null
+            worker = audioThread
+            audioThread = null
+        }
+        runCatching { record?.stop() }
+        runCatching { writeFd?.close() }
+        worker?.join(500)
+        runCatching { record?.release() }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun buildSubmixRecord(format: AudioFormat, bufferSize: Int): AudioRecord? {
+        try {
+            val builder = AudioRecord.Builder()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                builder.setContext(shellContext)
+            }
+            return builder
+                .setAudioSource(MediaRecorder.AudioSource.REMOTE_SUBMIX)
+                .setAudioFormat(format)
+                .setBufferSizeInBytes(bufferSize)
+                .build()
+        } catch (_: Throwable) {
+            // Fall back to AudioAttributes with internal capture preset below.
+        }
+        return try {
+            val attrBuilder = AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_MEDIA)
+                .setContentType(AudioAttributes.CONTENT_TYPE_UNKNOWN)
+            AudioAttributes.Builder::class.java
+                .getMethod("setInternalCapturePreset", Int::class.javaPrimitiveType)
+                .invoke(attrBuilder, MediaRecorder.AudioSource.REMOTE_SUBMIX)
+            val builder = AudioRecord.Builder()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                builder.setContext(shellContext)
+            }
+            AudioRecord.Builder::class.java
+                .getMethod("setAudioAttributes", AudioAttributes::class.java)
+                .invoke(builder, attrBuilder.build())
+            builder
+                .setAudioFormat(format)
+                .setBufferSizeInBytes(bufferSize)
+                .build()
+        } catch (t: Throwable) {
+            Log.w(TAG, "Could not create REMOTE_SUBMIX AudioRecord", t)
+            null
+        }
     }
 
     override fun exec(command: String, timeoutMs: Long): ShellResult = runShell(command, timeoutMs)
@@ -205,11 +349,13 @@ class ShellService(context: Context) : IShellService.Stub() {
         }
         val id = display.display.displayId
         displays[id] = display
+        if (id > 0) runCatching { runShell("wm density $densityDpi -d $id", 1_500) }
         return id
     }
 
     override fun resizeVirtualDisplay(displayId: Int, width: Int, height: Int, densityDpi: Int) {
         displays[displayId]?.resize(width, height, densityDpi)
+        if (displayId > 0) runCatching { runShell("wm density $densityDpi -d $displayId", 1_500) }
     }
 
     override fun setVirtualDisplaySurface(displayId: Int, surface: Surface?) {
@@ -217,8 +363,8 @@ class ShellService(context: Context) : IShellService.Stub() {
     }
 
     /**
-     * Hidden static DisplayManager.createVirtualDisplay(name, w, h, displayIdToMirror, surface) (Android 14+), the
-     * same call scrcpy uses: the shell's CAPTURE_VIDEO_OUTPUT lets it mirror any display, virtual ones included.
+     * Hidden static DisplayManager.createVirtualDisplay(name, w, h, displayIdToMirror, surface) (Android 14+):
+     * uses shell's CAPTURE_VIDEO_OUTPUT to mirror any display, virtual ones included.
      */
     override fun createMirrorDisplay(name: String, width: Int, height: Int, displayIdToMirror: Int, surface: Surface?): Int {
         check(Build.VERSION.SDK_INT >= 34) { "Mirroring needs Android 14 or newer" }
@@ -243,9 +389,14 @@ class ShellService(context: Context) : IShellService.Stub() {
         // Best-effort compat overrides so apps reflow natively to window dimensions rather than size-compat scaling.
         runShell("am compat enable FORCE_RESIZE_APP $pkg", 2_000)
         runShell("am compat enable OVERRIDE_ANY_ORIENTATION $pkg", 2_000)
+        runShell("am compat enable OVERRIDE_MIN_ASPECT_RATIO $pkg", 2_000)
         // If the app is already running on the phone, `am start --display` just brings up its old
         // task on the phone (e.g. Chrome), so move any existing task to this display first.
-        moveTasksToDisplay(pkg, displayId)
+        val moved = moveTasksToDisplay(pkg, displayId)
+        if (!moved) {
+            // Clear cached background processes bound to phone DPI before launching on the virtual display.
+            runShell("am force-stop $pkg", 2_000)
+        }
         // Fullscreen inside the window's own virtual display (do not let system wrap it as freeform).
         val result = runShell("am start --display $displayId --windowingMode 1 -n $component", 10_000)
         // Apps with a splash screen may launch their main activity onto the existing phone task
@@ -258,7 +409,7 @@ class ShellService(context: Context) : IShellService.Stub() {
     }
 
     /** Move all tasks of [pkg] currently on the phone display (display 0) to [displayId]. */
-    private fun moveTasksToDisplay(pkg: String, displayId: Int) {
+    private fun moveTasksToDisplay(pkg: String, displayId: Int): Boolean {
         val list = runShell("am stack list", 5_000).stdout
         var rootId = -1
         var rootDisplay = -1
@@ -278,6 +429,7 @@ class ShellService(context: Context) : IShellService.Stub() {
             Log.i(TAG, "Moving task $id of $pkg to display $displayId")
             runShell("am display move-stack $id $displayId", 5_000)
         }
+        return toMove.isNotEmpty()
     }
 
     private fun virtualDisplayFlags(systemDecorations: Boolean): Int {

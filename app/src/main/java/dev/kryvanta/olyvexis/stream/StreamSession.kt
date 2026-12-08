@@ -98,7 +98,9 @@ object StreamSession {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val mutex = Mutex()
+    private val audioMutex = Mutex()
     private var encoder: VideoEncoder? = null
+    private var audioStreamer: AudioStreamer? = null
     private var server: StreamServer? = null
     private var display: VirtualDisplayController? = null
     private var input: BrowserInput? = null
@@ -168,6 +170,8 @@ object StreamSession {
                 },
                 onClientsChanged = { n ->
                     _state.update { if (it is StreamState.Running) it.copy(clients = n) else it }
+                    encoder?.setSuspended(n == 0)
+                    if (n > 0) DesktopActivity.redraw()
                 },
                 // Mouse/keyboard events from browser -> desktop display.
                 onClientMessage = { input?.onMessage(it) },
@@ -180,6 +184,7 @@ object StreamSession {
                         }
                     }
                 },
+                onAudioDemandChanged = { needed -> scope.launch { syncAudio(needed) } },
             ).also { server = it }
             srv.start()
             val advertiser = MdnsAdvertiser(context).also { mdns = it }
@@ -207,6 +212,7 @@ object StreamSession {
                 server?.broadcastText(payload)
             }
             enc.start(srv::broadcast)
+            enc.setSuspended(true)
             // Launch desktop UI (taskbar, windows) on the newly created display.
             val desktop = vd.launch(ComponentName(context, DesktopActivity::class.java))
             if (!desktop.isSuccess || desktop.stdout.contains("Error")) {
@@ -236,8 +242,8 @@ object StreamSession {
         val vd = display ?: return@withLock
         val srv = server ?: return@withLock
         val chosen = _quality.value
-        val maxW = if (chosen == StreamQuality.Auto) 2560 else chosen.maxWidth
-        val maxH = if (chosen == StreamQuality.Auto) 1600 else chosen.maxHeight
+        val maxW = if (chosen == StreamQuality.Auto) 1920 else chosen.maxWidth
+        val maxH = if (chosen == StreamQuality.Auto) 1080 else chosen.maxHeight
         val w = DesktopController.even(requestedWidth.coerceIn(800, maxW))
         val h = DesktopController.even(requestedHeight.coerceIn(500, maxH))
         if (w == cur.width && h == cur.height) return@withLock
@@ -277,7 +283,33 @@ object StreamSession {
         scope.launch { stop() }
     }
 
+    private suspend fun syncAudio(needed: Boolean) = audioMutex.withLock {
+        if (needed) {
+            if (audioStreamer != null || _state.value !is StreamState.Running) return@withLock
+            val streamer = AudioStreamer()
+            val started = streamer.start { pcm, sr, ch ->
+                server?.broadcastAudio(pcm, sr, ch)
+            }
+            if (started != null) {
+                audioStreamer = streamer
+                server?.broadcastText("""{"type":"audio","enabled":true,"sampleRate":${started.first},"channels":${started.second}}""")
+            } else {
+                streamer.stop()
+                server?.broadcastText("""{"type":"audio","enabled":false,"error":"unavailable"}""")
+            }
+        } else {
+            val existing = audioStreamer ?: return@withLock
+            audioStreamer = null
+            existing.stop()
+            server?.broadcastText("""{"type":"audio","enabled":false}""")
+        }
+    }
+
     private suspend fun stopLocked() {
+        audioMutex.withLock {
+            audioStreamer?.stop()
+            audioStreamer = null
+        }
         DesktopClipboard.onLocalClipChanged = null
         mdns?.stop()
         mdns = null

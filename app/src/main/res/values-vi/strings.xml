@@ -95,7 +95,7 @@
     <string name="welcome_p1_title">Nối màn hình</string>
     <string name="welcome_p1_l1">Cắm điện thoại vào màn hình hoặc TV bằng cáp USB-C sang HDMI/DisplayPort, nếu máy xuất hình được.</string>
     <string name="welcome_p1_l2">Hoặc bấm Laptop: desktop hiện trong trình duyệt của laptop hay TV cùng Wi-Fi.</string>
-    <string name="welcome_p1_l3">Máy có chế độ desktop riêng (Samsung DeX, Honor PC mode...) thì tắt nó đi trước khi cắm cáp.</string>
+    <string name="welcome_p1_l3">Nếu máy có desktop mode mặc định, hãy tắt trước khi cắm cáp.</string>
     <string name="welcome_p1_l4">Desktop hiện trên màn hình lớn; điện thoại thành trackpad và bàn phím.</string>
 
     <string name="welcome_p2_title">Bật Shizuku</string>
@@ -326,7 +326,8 @@
     <string name="desk_settings_desc_lock">Bảo vệ desktop với khóa nhanh, tự khóa màn hình và lịch sử bảng nhớ tạm.</string>
     <string name="desk_settings_desc_input">Điều chỉnh tốc độ con trỏ, cuộn trang, hướng cuộn và gia tốc chuột.</string>
     <string name="desk_move_workspace">Chuyển sang Không gian %1$d</string>
-    <string name="desk_app_dpi_compact">Tỷ lệ app: Gọn (85%)</string>
+    <string name="desk_app_dpi_tiny">Tỷ lệ app: Rất nhỏ (50%)</string>
+    <string name="desk_app_dpi_compact">Tỷ lệ app: Nhỏ (75%)</string>
     <string name="desk_app_dpi_normal">Tỷ lệ app: Chuẩn (100%)</string>
     <string name="desk_app_dpi_large">Tỷ lệ app: Lớn (125%)</string>
     <string name="desk_shortcut_workspace">Chuyển không gian làm việc</string>
@@ -342,4 +343,15 @@
     <string name="desk_clip_received">Đã nhận clipboard từ trình duyệt</string>
     <string name="desk_file_received">Đã lưu tệp: %1$s</string>
     <string name="sheet_laptop_qr_hint">Quét mã QR để mở nhanh trên thiết bị khác</string>
+    <string name="setting_copy_diagnostics">Sao chép diagnostics</string>
+    <string name="setting_diagnostics_copied">Đã sao chép diagnostics</string>
+    <string name="setting_report_bug">Báo bug trên GitHub</string>
+    <string name="desk_ime_bridge">Bàn phím ảo</string>
+    <string name="desk_ime_bridge_hint">Nhập vào %1$s...</string>
+    <string name="desk_ime_bridge_no_window">Mở một cửa sổ app để nhập</string>
+    <string name="desk_ime_bridge_live">Live</string>
+    <string name="desk_window_ime">Bàn phím trong cửa sổ</string>
+    <string name="desk_window_ime_setting">Hiện bàn phím ảo bên trong cửa sổ app</string>
+    <string name="desk_high_refresh_rate">Tần số quét cao (120Hz+)</string>
+    <string name="desk_mouse_as_touch_setting">Giả lập chuột thành chạm cảm ứng (tốt cho game)</string>
 </resources>

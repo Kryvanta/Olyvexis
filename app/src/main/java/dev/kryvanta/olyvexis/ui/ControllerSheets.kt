@@ -2,6 +2,7 @@ package dev.kryvanta.olyvexis.ui
 
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.widget.Toast
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.Canvas
@@ -65,6 +66,8 @@ import dev.kryvanta.olyvexis.stream.QrCode
 import dev.kryvanta.olyvexis.stream.StreamQuality
 import dev.kryvanta.olyvexis.stream.StreamSession
 import dev.kryvanta.olyvexis.stream.StreamState
+import dev.kryvanta.olyvexis.update.CrashReporter
+import dev.kryvanta.olyvexis.update.OlyvexisDiagnostics
 import dev.kryvanta.olyvexis.update.UpdateChecker
 import kotlinx.coroutines.launch
 
@@ -118,8 +121,7 @@ private fun SettingRow(icon: ImageVector, title: String, onClick: (() -> Unit)? 
     }
 }
 
-// ---------------------------------------------------------------- Laptop (Wi-Fi)
-
+// Laptop (Wi-Fi)
 @Composable
 fun LaptopSheet(state: StreamState, onStart: () -> Unit, onStop: () -> Unit, onDismiss: () -> Unit) {
     val context = LocalContext.current
@@ -289,8 +291,7 @@ fun LaptopSheet(state: StreamState, onStart: () -> Unit, onStop: () -> Unit, onD
     }
 }
 
-// ---------------------------------------------------------------- Settings
-
+// Settings
 @Composable
 fun SettingsSheet(
     shizuku: ShizukuState,
@@ -377,6 +378,19 @@ fun SettingsSheet(
             }
             Spacer(Modifier.height(8.dp))
             UpdateRows()
+            SettingRow(DeskIcons.Info, stringResource(R.string.setting_copy_diagnostics), onClick = {
+                val report = OlyvexisDiagnostics.buildReport(context, shizuku)
+                context.getSystemService(ClipboardManager::class.java)
+                    ?.setPrimaryClip(ClipData.newPlainText("Olyvexis diagnostics", report))
+                Toast.makeText(context, context.getString(R.string.setting_diagnostics_copied), Toast.LENGTH_SHORT).show()
+            }) {
+                Icon(DeskIcons.ChevronRight, contentDescription = null, tint = Phone.secondary, modifier = Modifier.size(18.dp))
+            }
+            SettingRow(DeskIcons.Help, stringResource(R.string.setting_report_bug), onClick = {
+                UpdateChecker.openUrl(context, CrashReporter.bugReportUrl())
+            }) {
+                Icon(DeskIcons.ChevronRight, contentDescription = null, tint = Phone.secondary, modifier = Modifier.size(18.dp))
+            }
             Spacer(Modifier.height(4.dp))
             Text(
                 "Olyvexis ${BuildConfig.VERSION_NAME} · Kryvanta",
@@ -405,10 +419,15 @@ private fun SliderRow(icon: ImageVector, title: String, value: Float, range: Clo
 private fun sliderColors() = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = Phone.accent, inactiveTrackColor = DeskColors.BorderMedium)
 
 @Composable
-private fun switchColors() = SwitchDefaults.colors(checkedTrackColor = Phone.green, checkedThumbColor = Color.White)
+private fun switchColors() = SwitchDefaults.colors(
+    checkedThumbColor = Color.White,
+    checkedTrackColor = DeskColors.Success,
+    uncheckedThumbColor = DeskColors.TextMuted,
+    uncheckedTrackColor = DeskColors.SurfaceInteractive,
+    uncheckedBorderColor = DeskColors.BorderSubtle,
+)
 
-// ---------------------------------------------------------------- Shizuku
-
+// Shizuku
 @Composable
 fun ShizukuSheet(state: ShizukuState, onDismiss: () -> Unit) {
     PhoneSheet(stringResource(R.string.sheet_shizuku_title), onDismiss) {
@@ -424,8 +443,7 @@ fun ShizukuSheet(state: ShizukuState, onDismiss: () -> Unit) {
     }
 }
 
-// ---------------------------------------------------------------- Updates
-
+// Updates
 /** Settings > updates, as in iDesk's Help section: check now, check automatically, and the update itself. */
 @Composable
 private fun UpdateRows() {
@@ -513,8 +531,7 @@ fun UpdateBanner() {
     }
 }
 
-// ---------------------------------------------------------------- Keys
-
+// Keys
 /** Every gesture and key the desktop answers to, in one place (iDesk's Shortcuts sheet). */
 @Composable
 fun KeysSheet(onDismiss: () -> Unit) {
@@ -559,8 +576,7 @@ private fun KeysSection(title: String, rows: List<Pair<String, String>>) {
     }
 }
 
-// ---------------------------------------------------------------- Mouse check
-
+// Mouse check
 /** What the phone receives from a mouse, live, and the input devices Android reports (iDesk's Mouse check). */
 @Composable
 fun MouseCheckSheet(onDismiss: () -> Unit) {
