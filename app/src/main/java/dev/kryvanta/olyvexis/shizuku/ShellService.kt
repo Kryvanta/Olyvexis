@@ -303,7 +303,7 @@ class ShellService(context: Context) : IShellService.Stub() {
         }
     }
 
-    @SuppressLint("MissingPermission")
+    @SuppressLint("MissingPermission", "WrongConstant")
     private fun buildSubmixRecord(format: AudioFormat, bufferSize: Int): AudioRecord? {
         initializedRecord("Builder.REMOTE_SUBMIX") {
             val builder = AudioRecord.Builder()
