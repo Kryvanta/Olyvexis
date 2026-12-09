@@ -304,8 +304,7 @@ class StreamServer(
                 }
                 socket.close()
             }
-        } catch (e: Exception) {
-            Log.d(TAG, "Connection error: $e")
+        } catch (_: Exception) {
             runCatching { socket.close() }
         } finally {
             deadline?.cancel(false)
@@ -365,8 +364,7 @@ class StreamServer(
                     WebSocket.OP_CLOSE -> break
                 }
             }
-        } catch (e: Exception) {
-            Log.d(TAG, "Client disconnected: $e")
+        } catch (_: Exception) {
         } finally {
             client.close()
             clients -= client
@@ -579,8 +577,7 @@ class StreamServer(
                         val frame = nextFrame() ?: continue
                         write(frame)
                     }
-                } catch (e: Exception) {
-                    Log.d(TAG, "Write failed: $e")
+                } catch (_: Exception) {
                     close()
                 }
             }

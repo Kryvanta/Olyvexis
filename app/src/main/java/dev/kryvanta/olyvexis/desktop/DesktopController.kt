@@ -126,7 +126,7 @@ object DesktopController {
     val stickyNoteText = MutableStateFlow("")
 
     /**
-     * The desktop text field (quick note, notes widget) that has focus, if any. While set, typed keys stay on
+     * The desktop text field (sticky note) that has focus, if any. While set, typed keys stay on
      * the desktop instead of going to the top app window. Main thread only.
      */
     var textFocusOwner: Any? = null

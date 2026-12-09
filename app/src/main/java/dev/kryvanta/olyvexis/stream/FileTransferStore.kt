@@ -4,7 +4,6 @@ import android.content.ContentValues
 import android.content.Context
 import android.os.Environment
 import android.provider.MediaStore
-import android.util.Log
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -23,7 +22,6 @@ class FileTransferStore(context: Context) {
     }
 
     companion object {
-        private const val TAG = "Olyvexis/Files"
         const val MAX_UPLOAD_BYTES = 256L * 1024L * 1024L
         private const val MAX_LIST_ENTRIES = 100
 
@@ -138,6 +136,6 @@ class FileTransferStore(context: Context) {
                 resolver.delete(uri, null, null)
                 throw e
             }
-        }.onFailure { Log.d(TAG, "Could not mirror upload to Downloads", it) }
+        }
     }
 }

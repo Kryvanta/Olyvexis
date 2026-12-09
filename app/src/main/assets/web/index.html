@@ -170,7 +170,7 @@
     <button id="filesBtn" class="hud-btn hud-extra">Files</button>
     <button id="fitBtn" class="hud-btn hud-extra">Fit Window</button>
     <button id="fs" class="hud-btn hud-extra">Fullscreen</button>
-    <button id="toggleHud" class="hud-btn">▾</button>
+    <button id="toggleHud" class="hud-btn">v</button>
   </div>
 
   <div id="clipPanel" class="glass-panel">
@@ -362,9 +362,9 @@
     function renderStatus() {
       const size = screenInfo ? `${screenInfo.width}x${screenInfo.height}` : '?';
       const rate = kbps >= 1000 ? `${(kbps / 1000).toFixed(1)} Mbps` : `${kbps} kbps`;
-      const pingText = rttMs !== null ? ` · ${rttMs} ms` : '';
-      const errText = lastError ? ` · ${lastError}` : '';
-      setStatus(`${size} · ${MODE.toUpperCase()} · ${fps} fps · ${rate}${pingText}${errText}`, true);
+      const pingText = rttMs !== null ? ` - ${rttMs} ms` : '';
+      const errText = lastError ? ` - ${lastError}` : '';
+      setStatus(`${size} - ${MODE.toUpperCase()} - ${fps} fps - ${rate}${pingText}${errText}`, true);
     }
 
     setInterval(() => {
@@ -931,7 +931,7 @@
 
     document.getElementById('toggleHud').addEventListener('click', () => {
       hudEl.classList.toggle('collapsed');
-      document.getElementById('toggleHud').textContent = hudEl.classList.contains('collapsed') ? '▸' : '▾';
+      document.getElementById('toggleHud').textContent = hudEl.classList.contains('collapsed') ? '>' : 'v';
       kbd.focus({ preventScroll: true });
     });
 

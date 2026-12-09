@@ -12,7 +12,7 @@
 
 | Desktop mode | Phone trackpad |
 | --- | --- |
-| ![Olyvexis desktop with movable windows and widgets](docs/screenshots/desktop.jpg) | ![Olyvexis phone trackpad controller](docs/screenshots/phone-trackpad.jpg) |
+| ![Olyvexis desktop with movable windows](docs/screenshots/desktop.jpg) | ![Olyvexis phone trackpad controller](docs/screenshots/phone-trackpad.jpg) |
 
 ## Highlights
 

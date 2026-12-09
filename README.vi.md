@@ -12,7 +12,7 @@
 
 | Desktop mode | Phone trackpad |
 | --- | --- |
-| ![Olyvexis desktop với cửa sổ và widget](docs/screenshots/desktop.jpg) | ![Olyvexis phone trackpad](docs/screenshots/phone-trackpad.jpg) |
+| ![Olyvexis desktop với các cửa sổ di chuyển được](docs/screenshots/desktop.jpg) | ![Olyvexis phone trackpad](docs/screenshots/phone-trackpad.jpg) |
 
 ## Tổng quan
 

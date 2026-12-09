@@ -123,8 +123,8 @@
     <string name="notif_starting">Đang khởi động...</string>
     <string name="notif_title">Olyvexis đang phát</string>
     <string name="notif_stop">Dừng</string>
-    <string name="notif_running">Đang phát · %1$s</string>
-    <string name="notif_watching"> · %1$d đang xem</string>
+    <string name="notif_running">Đang phát - %1$s</string>
+    <string name="notif_watching"> - %1$d đang xem</string>
 
     <!-- Giao diện Desktop -->
     <string name="desk_recent">Mở gần đây</string>
@@ -193,7 +193,7 @@
     <string name="desk_widget_weekdays">T2,T3,T4,T5,T6,T7,CN</string>
     <string name="desk_menu_more">Thêm...</string>
 
-    <!-- iDesk parity: typing, shortcuts, updates, crash reports -->
+    <!-- Điều khiển trên điện thoại: gõ phím, phím tắt, cập nhật, báo cáo lỗi -->
     <string name="btn_typing">Gõ phím</string>
     <string name="gesture_3f_title">3 ngón</string>
     <string name="gesture_3f_action">Chuyển app</string>
@@ -228,7 +228,7 @@
     <string name="keys_hold_action">Nắm rồi kéo</string>
     <string name="keys_tap_drag_title">Chạm rồi kéo</string>
     <string name="keys_tap_drag_action">Kéo cửa sổ hoặc vùng chọn</string>
-    <string name="keys_3f_action">← → chuyển cửa sổ, ↓ về desktop, ↑ mở ngăn app</string>
+    <string name="keys_3f_action">Trái / Phải chuyển cửa sổ, Xuống về desktop, Lên mở ngăn app</string>
     <string name="keys_3f_tap_title">Chạm 3 ngón</string>
     <string name="keys_3f_tap_action">Quay lại</string>
     <string name="keys_pinch_title">Chụm</string>
@@ -292,7 +292,7 @@
     <string name="desk_settings_desktop_mode">Chế độ máy tính</string>
     <string name="desk_settings_desc_general">Quản lý cài đặt hệ thống, chất lượng phát không dây và thông tin phiên bản.</string>
     <string name="desk_settings_desc_displays">Điều chỉnh tỷ lệ hiển thị, độ sáng và lịch bật lọc ánh sáng xanh.</string>
-    <string name="desk_settings_desc_desktop">Tùy chỉnh cỡ biểu tượng, ẩn thanh tác vụ, tiện ích và thông báo.</string>
+    <string name="desk_settings_desc_desktop">Tùy chỉnh cỡ biểu tượng, căn lề, tự ẩn thanh tác vụ và thông báo.</string>
     <string name="desk_settings_desc_wallpaper">Chọn hình nền động theo giờ, dải màu hoặc ảnh của riêng bạn.</string>
     <string name="desk_settings_desc_multitasking">Quản lý phím tắt và thao tác nhanh cửa sổ trên desktop.</string>
     <string name="desk_settings_desc_lock">Bảo vệ desktop với khóa nhanh, tự khóa màn hình và lịch sử bảng nhớ tạm.</string>

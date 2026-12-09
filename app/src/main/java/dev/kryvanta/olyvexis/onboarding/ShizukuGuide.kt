@@ -254,8 +254,7 @@ private fun openDeveloperOptions(context: Context) {
         try {
             context.startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             return
-        } catch (e: ActivityNotFoundException) {
-            Log.d("Olyvexis/Guide", "Action $action unavailable", e)
+        } catch (_: ActivityNotFoundException) {
         } catch (e: SecurityException) {
             Log.w("Olyvexis/Guide", "Action $action rejected", e)
         }

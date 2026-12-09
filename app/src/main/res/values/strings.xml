@@ -123,8 +123,8 @@
     <string name="notif_starting">Starting...</string>
     <string name="notif_title">Olyvexis is streaming</string>
     <string name="notif_stop">Stop</string>
-    <string name="notif_running">Streaming · %1$s</string>
-    <string name="notif_watching"> · %1$d watching</string>
+    <string name="notif_running">Streaming - %1$s</string>
+    <string name="notif_watching"> - %1$d watching</string>
 
     <!-- Desktop UI -->
     <string name="desk_recent">Recent</string>
@@ -193,7 +193,7 @@
     <string name="desk_widget_weekdays">M,T,W,T,F,S,S</string>
     <string name="desk_menu_more">More...</string>
 
-    <!-- iDesk parity: typing, shortcuts, updates, crash reports -->
+    <!-- Phone controller features: typing, shortcuts, updates, crash reports -->
     <string name="btn_typing">Typing</string>
     <string name="gesture_3f_title">3 fingers</string>
     <string name="gesture_3f_action">Switch apps</string>
@@ -228,7 +228,7 @@
     <string name="keys_hold_action">Grab, then drag</string>
     <string name="keys_tap_drag_title">Tap, then drag</string>
     <string name="keys_tap_drag_action">Drag a window or selection</string>
-    <string name="keys_3f_action">← → switch windows, ↓ show desktop, ↑ app drawer</string>
+    <string name="keys_3f_action">Left / Right switch windows, Down show desktop, Up app drawer</string>
     <string name="keys_3f_tap_title">3-finger tap</string>
     <string name="keys_3f_tap_action">Back</string>
     <string name="keys_pinch_title">Pinch</string>
@@ -292,7 +292,7 @@
     <string name="desk_settings_desktop_mode">Desktop Mode</string>
     <string name="desk_settings_desc_general">Manage device settings, wireless stream quality, and version details.</string>
     <string name="desk_settings_desc_displays">Adjust desktop scale, brightness, and Night Light schedule.</string>
-    <string name="desk_settings_desc_desktop">Configure desktop icon size, taskbar auto-hide, widgets, and alerts.</string>
+    <string name="desk_settings_desc_desktop">Configure desktop icon size, taskbar alignment, auto-hide, and alerts.</string>
     <string name="desk_settings_desc_wallpaper">Choose a dynamic background, gradient, or your own photo.</string>
     <string name="desk_settings_desc_multitasking">Manage window shortcuts and quick desktop window actions.</string>
     <string name="desk_settings_desc_lock">Protect the desktop with quick lock, auto-lock timer, and clipboard history.</string>

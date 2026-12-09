@@ -31,9 +31,8 @@ import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * iDesk's laptop mode: "turn the iPhone sideways and it becomes the screen itself". While the desktop streams to a
- * laptop, the phone held sideways shows the same desktop (a mirror of its display) and touching it points and
- * clicks there; the laptop's keyboard and mouse keep working. Needs Android 14+ for mirroring.
+ * Laptop-mode phone mirror: while the desktop streams to a laptop, turning the phone sideways shows a
+ * touch-interactive mirror of its display while the laptop's keyboard and mouse keep working. Needs Android 14+.
  */
 @SuppressLint("ClickableViewAccessibility")
 @Composable
