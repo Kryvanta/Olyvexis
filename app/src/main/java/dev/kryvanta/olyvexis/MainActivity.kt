@@ -91,8 +91,16 @@ class MainActivity : ComponentActivity() {
     // Game controller and mouse check: the phone app is usually the focused one.
     // androidx.core's ComponentActivity marks dispatchKeyEvent @RestrictTo even though Activity.dispatchKeyEvent is public.
     @android.annotation.SuppressLint("RestrictedApi")
-    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean =
-        dev.kryvanta.olyvexis.input.GamepadInput.onKey(event) || super.dispatchKeyEvent(event)
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        if (event.keyCode == android.view.KeyEvent.KEYCODE_ESCAPE && event.action == android.view.KeyEvent.ACTION_DOWN) {
+            val focused = currentFocus ?: window.decorView.findFocus()
+            if (focused?.hasPointerCapture() == true) {
+                focused.releasePointerCapture()
+                return true
+            }
+        }
+        return dev.kryvanta.olyvexis.input.GamepadInput.onKey(event) || super.dispatchKeyEvent(event)
+    }
 
     override fun dispatchGenericMotionEvent(ev: android.view.MotionEvent): Boolean {
         dev.kryvanta.olyvexis.input.MouseCheck.record(ev)
@@ -230,6 +238,7 @@ private fun Phone(onDesktopActiveChanged: (Boolean) -> Unit = {}) {
             if (text.isNotEmpty()) ActiveInput.handle(InputEvent.Text(text))
             if (enter) enterKey(ActiveInput::handle)
         },
+        allowMouseCapture = sheet == Sheet.None && !welcome,
     )
 
     when (sheet) {

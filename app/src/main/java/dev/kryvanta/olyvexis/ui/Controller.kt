@@ -2,9 +2,12 @@ package dev.kryvanta.olyvexis.ui
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import android.content.Context
 import android.hardware.input.InputManager
 import android.view.InputDevice
 import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.View
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -76,11 +79,14 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import dev.kryvanta.olyvexis.R
 import dev.kryvanta.olyvexis.desktop.DesktopController
 import dev.kryvanta.olyvexis.input.InputEvent
 import dev.kryvanta.olyvexis.input.InputSettings
 import dev.kryvanta.olyvexis.input.MouseButton
+import dev.kryvanta.olyvexis.input.MouseCheck
+import dev.kryvanta.olyvexis.input.PhysicalMouseInput
 import dev.kryvanta.olyvexis.input.PinchPhase
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -130,6 +136,7 @@ fun ControllerScreen(
     phoneScreen: (@Composable () -> Unit)?,
     onInput: (InputEvent) -> Unit,
     onSendText: (text: String, enter: Boolean) -> Unit,
+    allowMouseCapture: Boolean = true,
 ) {
     // Short window (landscape): go full-screen trackpad when vertical space is compact.
     // window is short, not merely wider than tall. The Z Flip cover screen is wider than tall but
@@ -159,7 +166,10 @@ fun ControllerScreen(
         if (landscape && phoneScreen != null) {
             phoneScreen()
         } else if (landscape) {
-            TrackpadArea(buttons, inputReady, landscape = true, onInput = onInput, onTapTrackpad = dismissKeyboard, modifier = Modifier.fillMaxSize().safeDrawingPadding())
+            TrackpadArea(
+                buttons, inputReady, landscape = true, onInput = onInput, onTapTrackpad = dismissKeyboard,
+                allowMouseCapture = allowMouseCapture, modifier = Modifier.fillMaxSize().safeDrawingPadding(),
+            )
         } else {
             Column(
                 Modifier
@@ -172,6 +182,7 @@ fun ControllerScreen(
                 banners.forEach { it() }
                 TrackpadArea(
                     buttons, inputReady, landscape = false, onInput = onInput, onTapTrackpad = dismissKeyboard,
+                    allowMouseCapture = allowMouseCapture,
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
@@ -361,10 +372,21 @@ private fun TrackpadArea(
     landscape: Boolean,
     onInput: (InputEvent) -> Unit,
     onTapTrackpad: () -> Unit = {},
+    allowMouseCapture: Boolean = true,
     modifier: Modifier,
 ) {
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
+    var pointerCaptured by remember { mutableStateOf(false) }
+    var captureView by remember { mutableStateOf<TrackpadMouseCaptureView?>(null) }
+
+    LaunchedEffect(inputReady, allowMouseCapture) {
+        if (!inputReady || !allowMouseCapture) {
+            captureView?.let { if (it.hasPointerCapture()) it.releasePointerCapture() }
+            PhysicalMouseInput.reset()
+        }
+    }
+
     Column(
         modifier.background(if (landscape) DeskColors.Background else DeskColors.SurfaceElevated),
     ) {
@@ -392,11 +414,86 @@ private fun TrackpadArea(
                 }
                 .pointerInput(Unit) { trackpadGestures(scope, haptics, onInput) },
         ) {
+            AndroidView(
+                factory = { ctx ->
+                    TrackpadMouseCaptureView(ctx) { hasCapture ->
+                        pointerCaptured = hasCapture
+                        if (!hasCapture) PhysicalMouseInput.reset()
+                    }.also { captureView = it }
+                },
+                update = { view ->
+                    view.mouseEnabled = inputReady && allowMouseCapture
+                    if (!view.mouseEnabled && view.hasPointerCapture()) {
+                        view.releasePointerCapture()
+                    }
+                },
+                modifier = Modifier.fillMaxSize(),
+            )
             val roomForHint = maxHeight >= if (inputReady) 220.dp else 140.dp
             if (!landscape && roomForHint) {
                 TrackpadHint(inputReady, Modifier.align(Alignment.Center))
             }
+            if (pointerCaptured) {
+                Text(
+                    stringResource(R.string.mouse_captured_hint),
+                    color = DeskColors.TextSecondary,
+                    fontSize = 11.sp,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 12.dp)
+                        .clip(CircleShape)
+                        .background(DeskColors.OverlayScrim)
+                        .padding(horizontal = 12.dp, vertical = 5.dp),
+                )
+            }
         }
+    }
+}
+
+private class TrackpadMouseCaptureView(
+    context: Context,
+    private val onCaptureChanged: (Boolean) -> Unit,
+) : View(context) {
+    var mouseEnabled = false
+
+    init {
+        isFocusable = true
+        isFocusableInTouchMode = true
+        setOnCapturedPointerListener { _, ev ->
+            if (!mouseEnabled) return@setOnCapturedPointerListener false
+            MouseCheck.record(ev)
+            PhysicalMouseInput.onCapturedPointer(ev)
+        }
+    }
+
+    override fun onPointerCaptureChange(hasCapture: Boolean) {
+        super.onPointerCaptureChange(hasCapture)
+        onCaptureChanged(hasCapture)
+    }
+
+    override fun onHoverEvent(event: MotionEvent): Boolean {
+        if (mouseEnabled && PhysicalMouseInput.isMouse(event)) {
+            return PhysicalMouseInput.onTrackpadEvent(event)
+        }
+        return false
+    }
+
+    override fun onGenericMotionEvent(event: MotionEvent): Boolean {
+        if (mouseEnabled && PhysicalMouseInput.isMouse(event)) {
+            return PhysicalMouseInput.onTrackpadEvent(event)
+        }
+        return false
+    }
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (!mouseEnabled || !PhysicalMouseInput.isMouse(event)) return false
+        if ((event.actionMasked == MotionEvent.ACTION_DOWN || event.actionMasked == MotionEvent.ACTION_BUTTON_PRESS) &&
+            !hasPointerCapture()
+        ) {
+            requestFocus()
+            requestPointerCapture()
+        }
+        return PhysicalMouseInput.onTrackpadEvent(event)
     }
 }
 

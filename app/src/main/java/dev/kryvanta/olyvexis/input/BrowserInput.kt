@@ -112,6 +112,9 @@ class BrowserInput(
             2 -> BUTTON_SECONDARY
             else -> 0
         }
+        cursorX = x
+        cursorY = y
+        if (!drawCursor) DesktopController.cursor.value = null
         handleMouse(actionName, x, y, newButtons, changed)
     }
 
@@ -212,6 +215,9 @@ class BrowserInput(
         if (!rawX.isFinite() || !rawY.isFinite() || !dx.isFinite() || !dy.isFinite()) return
         val x = (rawX * width).toFloat().coerceIn(0f, (width - 1).coerceAtLeast(0).toFloat())
         val y = (rawY * height).toFloat().coerceIn(0f, (height - 1).coerceAtLeast(0).toFloat())
+        cursorX = x
+        cursorY = y
+        if (!drawCursor) DesktopController.cursor.value = null
         handleWheel(x, y, dx, dy)
     }
 
@@ -301,12 +307,12 @@ class BrowserInput(
     @Volatile private var cursorY = height / 2f
     @Volatile private var trackpadButtons = 0
 
-    /** Show desktop-drawn cursor (trackpad/wired); browsers draw their own cursor. */
+    /** Show virtual desktop cursor when browser client doesn't move its own (trackpad/wired always render on phone input). */
     var drawCursor = false
 
     private fun mouseAt(action: String, newButtons: Int, changedButton: Int) {
         handleMouse(action, cursorX, cursorY, newButtons, changedButton)
-        if (drawCursor) DesktopController.cursor.value = cursorX to cursorY
+        DesktopController.cursor.value = cursorX to cursorY
     }
 
     fun moveBy(dx: Float, dy: Float) {
@@ -340,6 +346,7 @@ class BrowserInput(
     }
 
     fun scrollBy(dx: Float, dy: Float) {
+        DesktopController.cursor.value = cursorX to cursorY
         handleWheel(cursorX, cursorY, dx.toDouble(), dy.toDouble())
     }
 
@@ -354,7 +361,7 @@ class BrowserInput(
             moveScheduled = false
             moveGeneration++
         }
-        if (drawCursor) DesktopController.cursor.value = null
+        DesktopController.cursor.value = null
         queue.close()
         scope.cancel()
     }

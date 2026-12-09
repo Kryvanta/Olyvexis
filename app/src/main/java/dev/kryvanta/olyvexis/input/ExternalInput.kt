@@ -113,3 +113,156 @@ object MouseCheck {
         }
     }
 }
+
+/**
+ * Physical USB OTG or Bluetooth mouse attached to the phone. Supports Android pointer capture for
+ * unconstrained relative deltas as well as non-captured hover/click/wheel forwarding over the trackpad.
+ */
+object PhysicalMouseInput {
+    private var lastX = Float.NaN
+    private var lastY = Float.NaN
+    private var pressedButtons = 0
+
+    private val trackableButtons = listOf(
+        MotionEvent.BUTTON_PRIMARY to MouseButton.Primary,
+        MotionEvent.BUTTON_SECONDARY to MouseButton.Secondary,
+        MotionEvent.BUTTON_TERTIARY to MouseButton.Middle,
+    )
+
+    fun isMouse(event: MotionEvent): Boolean {
+        val src = event.source
+        return (src and InputDevice.SOURCE_MOUSE == InputDevice.SOURCE_MOUSE) ||
+            (src and InputDevice.SOURCE_MOUSE_RELATIVE == InputDevice.SOURCE_MOUSE_RELATIVE) ||
+            (src and InputDevice.SOURCE_TOUCHPAD == InputDevice.SOURCE_TOUCHPAD) ||
+            (event.pointerCount > 0 && event.getToolType(0) == MotionEvent.TOOL_TYPE_MOUSE)
+    }
+
+    private fun mapButton(button: Int): MouseButton? = when (button) {
+        MotionEvent.BUTTON_PRIMARY -> MouseButton.Primary
+        MotionEvent.BUTTON_SECONDARY -> MouseButton.Secondary
+        MotionEvent.BUTTON_TERTIARY -> MouseButton.Middle
+        else -> null
+    }
+
+    private fun syncButtonState(targetState: Int) {
+        val relevant = targetState and (MotionEvent.BUTTON_PRIMARY or MotionEvent.BUTTON_SECONDARY or MotionEvent.BUTTON_TERTIARY)
+        if (relevant == pressedButtons) return
+        for ((mask, btn) in trackableButtons) {
+            val was = pressedButtons and mask != 0
+            val now = relevant and mask != 0
+            if (was != now) ActiveInput.handle(InputEvent.Button(btn, now))
+        }
+        pressedButtons = relevant
+    }
+
+    private fun handleCommonAction(event: MotionEvent, buttonFallbackWhenDown: Boolean) {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_BUTTON_PRESS -> {
+                val mask = event.actionButton
+                val btn = mapButton(mask) ?: return
+                if (pressedButtons and mask == 0) {
+                    pressedButtons = pressedButtons or mask
+                    ActiveInput.handle(InputEvent.Button(btn, true))
+                }
+            }
+            MotionEvent.ACTION_BUTTON_RELEASE -> {
+                val mask = event.actionButton
+                val btn = mapButton(mask) ?: return
+                if (pressedButtons and mask != 0) {
+                    pressedButtons = pressedButtons and mask.inv()
+                    ActiveInput.handle(InputEvent.Button(btn, false))
+                }
+            }
+            MotionEvent.ACTION_DOWN -> {
+                if (buttonFallbackWhenDown && event.buttonState == 0) {
+                    syncButtonState(MotionEvent.BUTTON_PRIMARY)
+                } else {
+                    syncButtonState(event.buttonState)
+                }
+            }
+            MotionEvent.ACTION_UP -> {
+                syncButtonState(event.buttonState)
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (event.buttonState != 0 || pressedButtons != 0) {
+                    syncButtonState(event.buttonState)
+                }
+            }
+            MotionEvent.ACTION_SCROLL -> {
+                val h = event.getAxisValue(MotionEvent.AXIS_HSCROLL)
+                val v = event.getAxisValue(MotionEvent.AXIS_VSCROLL)
+                if (h != 0f || v != 0f) {
+                    ActiveInput.handle(InputEvent.Scroll(h * 100f, -v * 100f))
+                }
+            }
+            MotionEvent.ACTION_CANCEL -> syncButtonState(0)
+        }
+    }
+
+    fun onCapturedPointer(event: MotionEvent): Boolean {
+        if (ActiveInput.current == null) return false
+        val relSource = event.source and InputDevice.SOURCE_MOUSE_RELATIVE == InputDevice.SOURCE_MOUSE_RELATIVE
+        var dx = if (relSource) event.x else event.getAxisValue(MotionEvent.AXIS_RELATIVE_X)
+        var dy = if (relSource) event.y else event.getAxisValue(MotionEvent.AXIS_RELATIVE_Y)
+        if (relSource && dx == 0f && dy == 0f) {
+            dx = event.getAxisValue(MotionEvent.AXIS_RELATIVE_X)
+            dy = event.getAxisValue(MotionEvent.AXIS_RELATIVE_Y)
+        }
+        if (dx != 0f || dy != 0f) {
+            ActiveInput.handle(InputEvent.PointerMove(dx, dy))
+        }
+        handleCommonAction(event, buttonFallbackWhenDown = false)
+        return true
+    }
+
+    fun onTrackpadEvent(event: MotionEvent): Boolean {
+        if (!isMouse(event) || ActiveInput.current == null) return false
+        MouseCheck.record(event)
+        when (event.actionMasked) {
+            MotionEvent.ACTION_HOVER_ENTER, MotionEvent.ACTION_DOWN -> {
+                if (lastX.isNaN()) {
+                    lastX = event.x
+                    lastY = event.y
+                }
+                if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+                    handleCommonAction(event, buttonFallbackWhenDown = true)
+                }
+            }
+            MotionEvent.ACTION_HOVER_MOVE, MotionEvent.ACTION_MOVE -> {
+                if (!lastX.isNaN()) {
+                    val dx = event.x - lastX
+                    val dy = event.y - lastY
+                    if (dx != 0f || dy != 0f) {
+                        ActiveInput.handle(InputEvent.PointerMove(dx, dy))
+                    }
+                }
+                lastX = event.x
+                lastY = event.y
+                if (event.actionMasked == MotionEvent.ACTION_MOVE) {
+                    handleCommonAction(event, buttonFallbackWhenDown = false)
+                }
+            }
+            MotionEvent.ACTION_HOVER_EXIT -> {
+                lastX = Float.NaN
+                lastY = Float.NaN
+            }
+            MotionEvent.ACTION_CANCEL -> {
+                lastX = Float.NaN
+                lastY = Float.NaN
+                syncButtonState(0)
+            }
+            else -> handleCommonAction(event, buttonFallbackWhenDown = false)
+        }
+        return true
+    }
+
+    fun reset() {
+        lastX = Float.NaN
+        lastY = Float.NaN
+        if (ActiveInput.current != null) {
+            syncButtonState(0)
+        } else {
+            pressedButtons = 0
+        }
+    }
+}
