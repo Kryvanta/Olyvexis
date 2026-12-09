@@ -94,6 +94,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent as ComposeKeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -119,6 +120,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
@@ -1932,6 +1934,69 @@ private fun hasWifi(context: Context): Boolean {
     return cm.getNetworkCapabilities(active)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
 }
 
+// Shared pill search bar used by StartMenu and SpotlightOverlay.
+@Composable
+internal fun FlyoutSearchBar(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    placeholder: String,
+    focusRequester: FocusRequester,
+    onSubmit: () -> Unit,
+    onPreviewKeyEvent: (ComposeKeyEvent) -> Boolean,
+    onClear: () -> Unit,
+    fontSize: TextUnit = 13.sp,
+    bottomPadding: Dp = 10.dp,
+) {
+    Column(Modifier.padding(start = 24.dp, end = 24.dp, top = 18.dp, bottom = bottomPadding)) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .height(40.dp)
+                .clip(RoundedCornerShape(20.dp))
+                .background(Color(0xFF1C1C1C))
+                .border(
+                    1.dp,
+                    if (query.isNotEmpty()) DesktopTheme.accent else Color(0xFF383838),
+                    RoundedCornerShape(20.dp),
+                )
+                .padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Icon(DeskIcons.Search, contentDescription = null, tint = DesktopTheme.accent, modifier = Modifier.size(16.dp))
+            Box(Modifier.weight(1f)) {
+                if (query.isEmpty()) {
+                    Text(placeholder, color = DesktopTheme.textDim, fontSize = fontSize, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                BasicTextField(
+                    value = query,
+                    onValueChange = onQueryChange,
+                    singleLine = true,
+                    textStyle = TextStyle(color = DesktopTheme.text, fontSize = fontSize),
+                    cursorBrush = SolidColor(DesktopTheme.accent),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
+                    keyboardActions = KeyboardActions(onGo = { onSubmit() }),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusRequester(focusRequester)
+                        .onPreviewKeyEvent(onPreviewKeyEvent),
+                )
+            }
+            if (query.isNotEmpty()) {
+                Box(
+                    Modifier
+                        .size(24.dp)
+                        .clip(CircleShape)
+                        .clickable(onClick = onClear),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(DeskIcons.Close, contentDescription = stringResource(R.string.desk_close), tint = DesktopTheme.textDim, modifier = Modifier.size(11.dp))
+                }
+            }
+        }
+    }
+}
+
 // Fluent Desktop Start Menu (unified scrollable layout)
 @Composable
 private fun StartMenu(
@@ -2031,64 +2096,26 @@ private fun StartMenu(
                 .pointerInput(Unit) { detectTapGestures { } },
         ) {
             // Pill Search Bar
-            Column(Modifier.padding(start = 24.dp, end = 24.dp, top = 18.dp, bottom = 10.dp)) {
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(40.dp)
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(Color(0xFF1C1C1C))
-                        .border(
-                            1.dp,
-                            if (query.isNotEmpty()) DesktopTheme.accent else Color(0xFF383838),
-                            RoundedCornerShape(20.dp),
-                        )
-                        .padding(horizontal = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(DeskIcons.Search, contentDescription = null, tint = DesktopTheme.accent, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(10.dp))
-                    Box(Modifier.weight(1f)) {
-                        if (query.isEmpty()) {
-                            Text(stringResource(R.string.desk_start_search_hint), color = DesktopTheme.textDim, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            FlyoutSearchBar(
+                query = query,
+                onQueryChange = { query = it },
+                placeholder = stringResource(R.string.desk_start_search_hint),
+                focusRequester = focus,
+                onSubmit = { filteredApps.firstOrNull()?.let(hideAndLaunch) },
+                onPreviewKeyEvent = { e ->
+                    when {
+                        e.type == KeyEventType.KeyDown && e.key == Key.Enter -> {
+                            filteredApps.firstOrNull()?.let(hideAndLaunch); true
                         }
-                        BasicTextField(
-                            value = query,
-                            onValueChange = { query = it },
-                            singleLine = true,
-                            textStyle = TextStyle(color = DesktopTheme.text, fontSize = 13.sp),
-                            cursorBrush = SolidColor(DesktopTheme.accent),
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
-                            keyboardActions = KeyboardActions(onGo = { filteredApps.firstOrNull()?.let(hideAndLaunch) }),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .focusRequester(focus)
-                                .onPreviewKeyEvent { e ->
-                                    when {
-                                        e.type == KeyEventType.KeyDown && e.key == Key.Enter -> {
-                                            filteredApps.firstOrNull()?.let(hideAndLaunch); true
-                                        }
-                                        e.type == KeyEventType.KeyDown && e.key == Key.Escape -> {
-                                            hideAndDismiss(); true
-                                        }
-                                        else -> false
-                                    }
-                                },
-                        )
-                    }
-                    if (query.isNotEmpty()) {
-                        Box(
-                            Modifier
-                                .size(24.dp)
-                                .clip(CircleShape)
-                                .clickable { query = "" },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(DeskIcons.Close, contentDescription = stringResource(R.string.desk_close), tint = DesktopTheme.textDim, modifier = Modifier.size(11.dp))
+                        e.type == KeyEventType.KeyDown && e.key == Key.Escape -> {
+                            hideAndDismiss(); true
                         }
+                        else -> false
                     }
-                }
-            }
+                },
+                onClear = { query = "" },
+                bottomPadding = 10.dp,
+            )
 
             // Unified Scrollable Body: Pinned -> Recommended -> All (List / Grid)
             LazyColumn(

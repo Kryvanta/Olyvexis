@@ -98,25 +98,6 @@ import kotlin.math.min
  * shows only the trackpad, or, in Laptop mode, the desktop itself.
  */
 
-internal object Phone {
-    val background = DeskColors.Background
-    val pad = DeskColors.SurfaceElevated
-    val padLandscape = Color.Black
-    val buttonFill = Color(0x80000000)
-    val buttonFillLandscape = DeskColors.SurfaceInteractive
-    val icon = Color.White.copy(alpha = 0.75f)
-    val caption = Color.White.copy(alpha = 0.6f)
-    val hint = Color.White.copy(alpha = 0.3f)
-    val hintFaint = Color.White.copy(alpha = 0.22f)
-    val field = DeskColors.SurfaceInteractive
-    val text = Color.White
-    val secondary = Color.White.copy(alpha = 0.6f)
-    val green = DeskColors.Success
-    val orange = DeskColors.Warning
-    val red = DeskColors.Error
-    val accent = DeskColors.Accent
-}
-
 /** Below this window height (dp) the controller drops the header and shows only the trackpad. */
 private const val COMPACT_HEIGHT_DP = 480
 
@@ -150,7 +131,7 @@ fun ControllerScreen(
     onInput: (InputEvent) -> Unit,
     onSendText: (text: String, enter: Boolean) -> Unit,
 ) {
-    // Same rule as iDesk (verticalSizeClass == .compact): go full-screen trackpad only when the
+    // Short window (landscape): go full-screen trackpad when vertical space is compact.
     // window is short, not merely wider than tall. The Z Flip cover screen is wider than tall but
     // has room for the status, banners and compose bar. screenHeightDp ignores the IME, so opening
     // the keyboard does not flip the layout.
@@ -164,14 +145,14 @@ fun ControllerScreen(
             keyboard?.hide()
         }
     }
-    // Like iDesk: typing in the compose field ends live typing; ending live typing puts the keyboard away.
+    // Typing in the compose field ends live typing; ending live typing hides the soft keyboard.
     LaunchedEffect(composeFocused) { if (composeFocused) onLiveTypingChange(false) }
     LaunchedEffect(liveTyping) { if (!liveTyping && !composeFocused) keyboard?.hide() }
     LaunchedEffect(inputReady) { if (!inputReady) onLiveTypingChange(false) }
     Box(
         Modifier
             .fillMaxSize()
-            .background(Phone.background),
+            .background(DeskColors.Background),
     ) {
         // Outermost, so switching layouts does not lose the keyboard.
         LiveTypingCatcher(liveTyping && inputReady, onStop = { onLiveTypingChange(false) }, onInput = onInput)
@@ -209,13 +190,13 @@ private fun Header(status: ControllerStatus, onMouseCheck: () -> Unit) {
             Icon(
                 DeskIcons.Monitor,
                 contentDescription = null,
-                tint = if (status.connected) Phone.green else Phone.orange,
+                tint = if (status.connected) DeskColors.Success else DeskColors.Warning,
                 modifier = Modifier.size(18.dp),
             )
             Spacer(Modifier.width(8.dp))
             Text(
                 status.title,
-                color = Phone.text,
+                color = DeskColors.TextPrimary,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
@@ -225,22 +206,22 @@ private fun Header(status: ControllerStatus, onMouseCheck: () -> Unit) {
             Text(
                 if (status.windows == 1) stringResource(R.string.windows_singular)
                 else stringResource(R.string.windows_plural, status.windows),
-                color = Phone.secondary,
+                color = DeskColors.TextCaption,
                 fontSize = 12.sp,
             )
         }
         status.detail?.let {
-            Text(it, color = Phone.secondary, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(it, color = DeskColors.TextCaption, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         DeviceStatus(onMouseCheck)
     }
 }
 
-/** Like iDesk: whether a real mouse / keyboard is plugged into the phone (USB, Bluetooth). */
+/** Whether a physical mouse or keyboard is connected to the phone (USB, Bluetooth). */
 @Composable
 private fun DeviceStatus(onMouseCheck: () -> Unit) {
     val (mouse, keyboard) = rememberInputDevices().value
-    // Tap: the Mouse check sheet, as in iDesk.
+    // Tap opens the Mouse check sheet.
     Row(Modifier.clip(RoundedCornerShape(DeskRadius.Small)).clickable(onClick = onMouseCheck), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
         DeviceLabel(DeskIcons.Mouse, stringResource(if (mouse) R.string.device_mouse_on else R.string.device_mouse_off), mouse)
         DeviceLabel(DeskIcons.Keyboard, stringResource(if (keyboard) R.string.device_keyboard_on else R.string.device_keyboard_off), keyboard)
@@ -249,7 +230,7 @@ private fun DeviceStatus(onMouseCheck: () -> Unit) {
 
 @Composable
 private fun DeviceLabel(icon: ImageVector, text: String, on: Boolean) {
-    val color = if (on) Phone.green else Phone.secondary
+    val color = if (on) DeskColors.Success else DeskColors.TextCaption
     Row(verticalAlignment = Alignment.CenterVertically) {
         Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(14.dp))
         Spacer(Modifier.width(4.dp))
@@ -289,7 +270,7 @@ private fun scanInputDevices(): Pair<Boolean, Boolean> {
 private const val SENTINEL = " "
 
 /**
- * Live typing (iDesk's "Typing" button): a hidden field holds the keyboard open and each key goes straight to the
+ * Live typing: a hidden field holds the keyboard open and forwards each key directly to the
  * desktop. A password-type field keeps the keyboard from composing words; the compose bar is for IME typing.
  */
 @OptIn(ExperimentalLayoutApi::class)
@@ -305,7 +286,7 @@ private fun LiveTypingCatcher(active: Boolean, onStop: () -> Unit, onInput: (Inp
         focus.requestFocus()
         keyboard?.show()
     }
-    // The keyboard was put away (Back, swipe down): live typing ends, as in iDesk.
+    // When the soft keyboard closes (Back, swipe down), live typing ends.
     LaunchedEffect(imeVisible) {
         if (imeVisible) imeSeen = true else if (imeSeen) onStop()
     }
@@ -347,7 +328,7 @@ private fun tapKey(onInput: (InputEvent) -> Unit, code: Int) {
 
 /** Compact notification banner below the status bar. */
 @Composable
-fun ControllerBanner(text: String, color: Color = Phone.orange, action: String? = null, onAction: (() -> Unit)? = null) {
+fun ControllerBanner(text: String, color: Color = DeskColors.Warning, action: String? = null, onAction: (() -> Unit)? = null) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -356,7 +337,7 @@ fun ControllerBanner(text: String, color: Color = Phone.orange, action: String? 
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(text, color = Phone.text, fontSize = 13.sp, modifier = Modifier.weight(1f))
+        Text(text, color = DeskColors.TextPrimary, fontSize = 13.sp, modifier = Modifier.weight(1f))
         if (action != null && onAction != null) {
             Spacer(Modifier.width(10.dp))
             Text(
@@ -385,7 +366,7 @@ private fun TrackpadArea(
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
     Column(
-        modifier.background(if (landscape) Phone.padLandscape else Phone.pad),
+        modifier.background(if (landscape) DeskColors.Background else DeskColors.SurfaceElevated),
     ) {
         Row(
             Modifier
@@ -434,9 +415,9 @@ private fun RoundButton(button: PadButton, landscape: Boolean) {
                 .clip(CircleShape)
                 .background(
                     when {
-                        button.active -> Phone.accent
-                        landscape -> Phone.buttonFillLandscape
-                        else -> Phone.buttonFill
+                        button.active -> DeskColors.Accent
+                        landscape -> DeskColors.SurfaceInteractive
+                        else -> DeskColors.OverlayScrim
                     },
                 )
                 .clickable(enabled = button.enabled, onClick = button.onClick),
@@ -445,7 +426,7 @@ private fun RoundButton(button: PadButton, landscape: Boolean) {
             Icon(
                 button.icon,
                 contentDescription = button.caption,
-                tint = if (button.active) DeskColors.OnAccent else Phone.icon,
+                tint = if (button.active) DeskColors.OnAccent else DeskColors.IconMuted,
                 modifier = Modifier.size(20.dp),
             )
         }
@@ -453,7 +434,7 @@ private fun RoundButton(button: PadButton, landscape: Boolean) {
         if (!landscape) {
             Text(
                 button.caption,
-                color = Phone.caption,
+                color = DeskColors.TextCaption,
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
@@ -481,8 +462,8 @@ private fun TrackpadHint(inputReady: Boolean, modifier: Modifier) {
         }
     } else {
         Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Icon(DeskIcons.Monitor, contentDescription = null, tint = Phone.hint, modifier = Modifier.size(40.dp))
-            Text(stringResource(R.string.trackpad_connect_hint), color = Phone.hint, fontSize = 14.sp)
+            Icon(DeskIcons.Monitor, contentDescription = null, tint = DeskColors.TextHint, modifier = Modifier.size(40.dp))
+            Text(stringResource(R.string.trackpad_connect_hint), color = DeskColors.TextHint, fontSize = 14.sp)
         }
     }
 }
@@ -496,10 +477,10 @@ private fun Gesture(icon: ImageVector, title: String, action: String) {
                 .border(1.dp, Color.White.copy(alpha = 0.12f), CircleShape),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(icon, contentDescription = null, tint = Phone.hint, modifier = Modifier.size(24.dp))
+            Icon(icon, contentDescription = null, tint = DeskColors.TextHint, modifier = Modifier.size(24.dp))
         }
-        Text(title, color = Phone.hint, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-        Text(action, color = Phone.hintFaint, fontSize = 11.sp)
+        Text(title, color = DeskColors.TextHint, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        Text(action, color = DeskColors.TextHintFaint, fontSize = 11.sp)
     }
 }
 
@@ -521,27 +502,27 @@ private fun ComposeBar(enabled: Boolean, onSend: (String, Boolean) -> Unit, onFo
             .fillMaxWidth()
             .height(44.dp)
             .clip(RoundedCornerShape(DeskRadius.Control))
-            .background(Phone.field)
+            .background(DeskColors.SurfaceInteractive)
             .alpha(if (enabled) 1f else 0.4f)
             .padding(start = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.weight(1f)) {
-            if (text.isEmpty()) Text(stringResource(R.string.compose_hint), color = Phone.secondary, fontSize = 15.sp)
+            if (text.isEmpty()) Text(stringResource(R.string.compose_hint), color = DeskColors.TextCaption, fontSize = 15.sp)
             BasicTextField(
                 value = text,
                 onValueChange = { text = it },
                 enabled = enabled,
                 singleLine = true,
-                textStyle = TextStyle(color = Phone.text, fontSize = 15.sp),
-                cursorBrush = SolidColor(Phone.accent),
+                textStyle = TextStyle(color = DeskColors.TextPrimary, fontSize = 15.sp),
+                cursorBrush = SolidColor(DeskColors.Accent),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                 keyboardActions = KeyboardActions(onSend = { submit(true) }),
                 modifier = Modifier.fillMaxWidth().onFocusChanged { onFocus(it.isFocused) },
             )
         }
         if (text.isEmpty()) {
-            // Like iDesk's paste button: types what was copied on the phone into the desktop.
+            // Pastes the phone clipboard contents into the desktop.
             Box(
                 Modifier
                     .size(44.dp)
@@ -550,7 +531,7 @@ private fun ComposeBar(enabled: Boolean, onSend: (String, Boolean) -> Unit, onFo
                     },
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(DeskIcons.Paste, contentDescription = stringResource(R.string.compose_paste), tint = Phone.secondary, modifier = Modifier.size(20.dp))
+                Icon(DeskIcons.Paste, contentDescription = stringResource(R.string.compose_paste), tint = DeskColors.TextCaption, modifier = Modifier.size(20.dp))
             }
         } else {
             Box(
@@ -559,7 +540,7 @@ private fun ComposeBar(enabled: Boolean, onSend: (String, Boolean) -> Unit, onFo
                     .clickable(enabled = enabled) { submit(false) },
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(DeskIcons.Send, contentDescription = stringResource(R.string.compose_send), tint = Phone.accent, modifier = Modifier.size(20.dp))
+                Icon(DeskIcons.Send, contentDescription = stringResource(R.string.compose_send), tint = DeskColors.Accent, modifier = Modifier.size(20.dp))
             }
         }
     }
@@ -599,7 +580,7 @@ private suspend fun PointerInputScope.trackpadGestures(
         var scrollVx = 0f
         var scrollVy = 0f
         var lastScrollTime = start
-        // Two fingers: scroll, or a pinch when they move apart/together more than they travel (as in iDesk).
+        // Two fingers: scroll, or pinch-to-zoom when finger spacing changes more than travel.
         var twoFingerMode = 0 // 0 undecided, 1 scroll, 2 pinch
         var pinchStartSpan = 0f
         var pinchLastSpan = 0f
@@ -709,7 +690,7 @@ private suspend fun PointerInputScope.trackpadGestures(
                 }
             } else if (travelled < slop && !multiTriggered) {
                 if (maxPointers >= 4) {
-                    // Four-finger tap: the app menu (iDesk), here the app drawer.
+                    // Four-finger tap: toggle the app drawer.
                     DesktopController.drawerOpen.value = !DesktopController.drawerOpen.value
                 } else if (maxPointers == 3) {
                     tapKey(onInput, KeyEvent.KEYCODE_BACK)

@@ -57,9 +57,15 @@ object DeskColors {
     val TextPrimary = Color(0xFFFFFFFF)
     val TextSecondary = Color(0xFFABABAB)
     val TextMuted = Color(0xFF8E8E8E)
+
+    val OverlayScrim = Color(0x80000000)
+    val IconMuted = Color.White.copy(alpha = 0.75f)
+    val TextCaption = Color.White.copy(alpha = 0.6f)
+    val TextHint = Color.White.copy(alpha = 0.3f)
+    val TextHintFaint = Color.White.copy(alpha = 0.22f)
 }
 
-/** Shared radius scale, same values as Trilith Desk.R_* and iDesk DeskStyle. */
+/** Shared corner radius scale for setup and controller UI. */
 object DeskRadius {
     val Small = 8.dp
     val Control = 12.dp

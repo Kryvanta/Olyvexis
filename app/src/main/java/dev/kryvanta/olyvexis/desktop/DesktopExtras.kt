@@ -334,81 +334,38 @@ internal fun SpotlightOverlay(
                 .pointerInput(Unit) { detectTapGestures { } },
         ) {
             // Top Full-Width Dark Pill Search Bar
-            Column(Modifier.padding(start = 24.dp, end = 24.dp, top = 18.dp, bottom = 14.dp)) {
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(40.dp)
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(Color(0xFF1C1C1C))
-                        .border(
-                            1.dp,
-                            if (query.isNotEmpty()) DesktopTheme.accent else Color(0xFF383838),
-                            RoundedCornerShape(20.dp),
-                        )
-                        .padding(horizontal = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Icon(DeskIcons.Search, contentDescription = null, tint = DesktopTheme.accent, modifier = Modifier.size(16.dp))
-                    Box(Modifier.weight(1f)) {
-                        if (query.isEmpty()) {
-                            Text(
-                                stringResource(R.string.desk_spotlight_hint),
-                                color = DesktopTheme.textDim,
-                                fontSize = 13.5.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+            FlyoutSearchBar(
+                query = query,
+                onQueryChange = {
+                    query = it
+                    selectedIndex = 0
+                },
+                placeholder = stringResource(R.string.desk_spotlight_hint),
+                focusRequester = focus,
+                onSubmit = runSelected,
+                onPreviewKeyEvent = { e ->
+                    if (e.type != KeyEventType.KeyDown) return@FlyoutSearchBar false
+                    when (e.key) {
+                        Key.Enter -> { runSelected(); true }
+                        Key.Escape -> { dismissAndHide(); true }
+                        Key.DirectionDown -> {
+                            if (results.isNotEmpty()) selectedIndex = (selectedIndex + 1) % results.size
+                            true
                         }
-                        BasicTextField(
-                            value = query,
-                            onValueChange = {
-                                query = it
-                                selectedIndex = 0
-                            },
-                            singleLine = true,
-                            textStyle = TextStyle(color = Color.White, fontSize = 13.5.sp),
-                            cursorBrush = SolidColor(DesktopTheme.accent),
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
-                            keyboardActions = KeyboardActions(onGo = { runSelected() }),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .focusRequester(focus)
-                                .onPreviewKeyEvent { e ->
-                                    if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                                    when (e.key) {
-                                        Key.Enter -> { runSelected(); true }
-                                        Key.Escape -> { dismissAndHide(); true }
-                                        Key.DirectionDown -> {
-                                            if (results.isNotEmpty()) selectedIndex = (selectedIndex + 1) % results.size
-                                            true
-                                        }
-                                        Key.DirectionUp -> {
-                                            if (results.isNotEmpty()) selectedIndex = (selectedIndex - 1 + results.size) % results.size
-                                            true
-                                        }
-                                        else -> false
-                                    }
-                                },
-                        )
-                    }
-                    if (query.isNotEmpty()) {
-                        Box(
-                            Modifier
-                                .size(24.dp)
-                                .clip(CircleShape)
-                                .clickable {
-                                    query = ""
-                                    selectedIndex = 0
-                                },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(DeskIcons.Close, contentDescription = stringResource(R.string.desk_close), tint = DesktopTheme.textDim, modifier = Modifier.size(11.dp))
+                        Key.DirectionUp -> {
+                            if (results.isNotEmpty()) selectedIndex = (selectedIndex - 1 + results.size) % results.size
+                            true
                         }
+                        else -> false
                     }
-                }
-            }
+                },
+                onClear = {
+                    query = ""
+                    selectedIndex = 0
+                },
+                fontSize = 13.5.sp,
+                bottomPadding = 14.dp,
+            )
 
             if (query.isBlank()) {
                 SearchHomeContent(
@@ -936,8 +893,8 @@ internal fun desktopShortcutRows(): List<Pair<String, String>> = listOf(
     "Meta + L" to stringResource(R.string.desk_shortcut_lock),
     "Meta + Shift + S" to stringResource(R.string.capture_screenshot),
     "Meta + Shift + R" to stringResource(R.string.capture_record),
-    "Meta + ← / →" to stringResource(R.string.desk_shortcut_snap),
-    "Meta + ↑ / ↓" to stringResource(R.string.desk_shortcut_maxmin),
+    "Meta + Left / Right" to stringResource(R.string.desk_shortcut_snap),
+    "Meta + Up / Down" to stringResource(R.string.desk_shortcut_maxmin),
     "Meta + D" to stringResource(R.string.desk_shortcut_desktop),
     "Alt + Tab" to stringResource(R.string.desk_shortcut_switch),
     "Alt + F4" to stringResource(R.string.desk_shortcut_close),

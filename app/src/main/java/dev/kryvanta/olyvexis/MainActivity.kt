@@ -39,14 +39,14 @@ import dev.kryvanta.olyvexis.shizuku.ShizukuState
 import dev.kryvanta.olyvexis.stream.StreamService
 import dev.kryvanta.olyvexis.stream.StreamSession
 import dev.kryvanta.olyvexis.stream.StreamState
-import dev.kryvanta.olyvexis.ui.OlyvexisTheme
 import dev.kryvanta.olyvexis.ui.ControllerBanner
 import dev.kryvanta.olyvexis.ui.ControllerScreen
 import dev.kryvanta.olyvexis.ui.ControllerStatus
+import dev.kryvanta.olyvexis.ui.DeskColors
 import dev.kryvanta.olyvexis.ui.DeskIcons
 import dev.kryvanta.olyvexis.ui.LaptopSheet
+import dev.kryvanta.olyvexis.ui.OlyvexisTheme
 import dev.kryvanta.olyvexis.ui.PadButton
-import dev.kryvanta.olyvexis.ui.Phone
 import dev.kryvanta.olyvexis.ui.SettingsSheet
 import dev.kryvanta.olyvexis.ui.ShizukuSheet
 import dev.kryvanta.olyvexis.ui.KeysSheet
@@ -59,8 +59,8 @@ import dev.kryvanta.olyvexis.ui.enterKey
 import kotlinx.coroutines.launch
 
 /**
- * Phone UI for Olyvexis: one trackpad controller screen with its buttons (Apps, Display, Typing, Sound, Laptop,
- * Settings, Keys) and their sheets. Starts the desktop on an external display as soon as one is plugged in.
+ * Phone UI for Olyvexis: trackpad controller screen with its action buttons (Display, Typing, Laptop,
+ * Settings) and sheets. Starts the desktop on an external display as soon as one is plugged in.
  */
 class MainActivity : ComponentActivity() {
     private fun capPhoneRefreshRate(cap60: Boolean) {
@@ -121,7 +121,7 @@ private fun Phone(onDesktopActiveChanged: (Boolean) -> Unit = {}) {
     var sheet by rememberSaveable { mutableStateOf(Sheet.None) }
     var welcome by rememberSaveable { mutableStateOf(!Welcome.seen(context)) }
     var liveTyping by rememberSaveable { mutableStateOf(false) }
-    /** The last run's crash report, shown once (iDesk: "closed unexpectedly last time"). */
+    /** The last run's crash report, shown once after an unexpected exit. */
     var crashReport by rememberSaveable { mutableStateOf(CrashReporter.takeLastReport(context)) }
     /** Display ID already auto-started in this connection so stopping doesn't immediately relaunch. */
     var autoStartedFor by remember { mutableIntStateOf(-1) }
@@ -188,7 +188,7 @@ private fun Phone(onDesktopActiveChanged: (Boolean) -> Unit = {}) {
         }
         (cable as? CableState.Failed)?.let { f ->
             add {
-                ControllerBanner(f.message, color = Phone.red, action = stringResource(R.string.action_retry)) {
+                ControllerBanner(f.message, color = DeskColors.Error, action = stringResource(R.string.action_retry)) {
                     external?.let { scope.launch { CableSession.start(context, it) } }
                 }
             }
@@ -221,7 +221,7 @@ private fun Phone(onDesktopActiveChanged: (Boolean) -> Unit = {}) {
         liveTyping = liveTyping,
         onLiveTypingChange = { liveTyping = it },
         onMouseCheck = { sheet = Sheet.MouseCheck },
-        // Laptop mode, phone sideways: the phone shows the desktop itself (iDesk).
+        // Laptop mode, phone sideways: the phone shows a live mirror of the desktop.
         phoneScreen = streamRunning?.takeIf { dev.kryvanta.olyvexis.desktop.ScreenCapture.supported }?.let { s ->
             { dev.kryvanta.olyvexis.ui.PhoneScreen(s.displayId, s.width, s.height, ActiveInput::handle) }
         },

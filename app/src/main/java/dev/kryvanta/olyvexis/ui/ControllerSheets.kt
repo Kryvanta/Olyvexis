@@ -83,10 +83,10 @@ private fun PhoneSheet(title: String, onDismiss: () -> Unit, content: @Composabl
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = SheetColor,
-        contentColor = Phone.text,
+        contentColor = DeskColors.TextPrimary,
     ) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
-            Text(title, color = Phone.text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            Text(title, color = DeskColors.TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(16.dp))
             content()
         }
@@ -94,7 +94,7 @@ private fun PhoneSheet(title: String, onDismiss: () -> Unit, content: @Composabl
 }
 
 @Composable
-private fun PrimaryButton(text: String, color: Color = Phone.accent, onClick: () -> Unit) {
+private fun PrimaryButton(text: String, color: Color = DeskColors.Accent, onClick: () -> Unit) {
     Button(
         onClick = onClick,
         colors = ButtonDefaults.buttonColors(containerColor = color, contentColor = Color.White),
@@ -114,9 +114,9 @@ private fun SettingRow(icon: ImageVector, title: String, onClick: (() -> Unit)? 
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, contentDescription = null, tint = Phone.icon, modifier = Modifier.size(20.dp))
+        Icon(icon, contentDescription = null, tint = DeskColors.IconMuted, modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(12.dp))
-        Text(title, color = Phone.text, fontSize = 15.sp, modifier = Modifier.weight(1f))
+        Text(title, color = DeskColors.TextPrimary, fontSize = 15.sp, modifier = Modifier.weight(1f))
         trailing()
     }
 }
@@ -132,11 +132,11 @@ fun LaptopSheet(state: StreamState, onStart: () -> Unit, onStop: () -> Unit, onD
             StreamState.Idle, is StreamState.Failed -> {
                 Text(
                     stringResource(R.string.sheet_laptop_desc),
-                    color = Phone.secondary,
+                    color = DeskColors.TextCaption,
                     fontSize = 14.sp,
                 )
                 Spacer(Modifier.height(10.dp))
-                Text(stringResource(R.string.stream_quality_label), color = Phone.secondary, fontSize = 12.sp)
+                Text(stringResource(R.string.stream_quality_label), color = DeskColors.TextCaption, fontSize = 12.sp)
                 Spacer(Modifier.height(6.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf(
@@ -149,14 +149,14 @@ fun LaptopSheet(state: StreamState, onStart: () -> Unit, onStop: () -> Unit, onD
                             Modifier
                                 .weight(1f)
                                 .clip(RoundedCornerShape(DeskRadius.Control))
-                                .background(if (active) Phone.accent else RowColor)
+                                .background(if (active) DeskColors.Accent else RowColor)
                                 .clickable { StreamSession.setQuality(context, q) }
                                 .padding(vertical = 8.dp, horizontal = 4.dp),
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
                                 stringResource(labelRes),
-                                color = if (active) Color.White else Phone.secondary,
+                                color = if (active) Color.White else DeskColors.TextCaption,
                                 fontSize = 12.sp,
                                 fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
                                 maxLines = 1,
@@ -166,16 +166,16 @@ fun LaptopSheet(state: StreamState, onStart: () -> Unit, onStop: () -> Unit, onD
                     }
                 }
                 Spacer(Modifier.height(10.dp))
-                Text(stringResource(R.string.sheet_laptop_open_access_warning), color = Phone.orange, fontSize = 12.sp)
+                Text(stringResource(R.string.sheet_laptop_open_access_warning), color = DeskColors.Warning, fontSize = 12.sp)
                 if (state is StreamState.Failed) {
                     Spacer(Modifier.height(10.dp))
-                    Text(state.message, color = Phone.red, fontSize = 13.sp)
+                    Text(state.message, color = DeskColors.Error, fontSize = 13.sp)
                 }
                 Spacer(Modifier.height(18.dp))
                 PrimaryButton(stringResource(R.string.sheet_laptop_start), onClick = onStart)
             }
             StreamState.Starting -> {
-                Text(stringResource(R.string.sheet_laptop_starting), color = Phone.secondary, fontSize = 14.sp)
+                Text(stringResource(R.string.sheet_laptop_starting), color = DeskColors.TextCaption, fontSize = 14.sp)
             }
             is StreamState.Running -> {
                 var copiedUrl by remember(state.urls) { mutableStateOf<String?>(null) }
@@ -211,16 +211,16 @@ fun LaptopSheet(state: StreamState, onStart: () -> Unit, onStop: () -> Unit, onD
                             Spacer(Modifier.height(6.dp))
                             Text(
                                 stringResource(R.string.sheet_laptop_qr_hint),
-                                color = Phone.secondary,
+                                color = DeskColors.TextCaption,
                                 fontSize = 12.sp,
                                 textAlign = TextAlign.Center,
                             )
                         }
                     }
-                    Text(stringResource(R.string.sheet_laptop_open_url), color = Phone.secondary, fontSize = 14.sp)
+                    Text(stringResource(R.string.sheet_laptop_open_url), color = DeskColors.TextCaption, fontSize = 14.sp)
                     Spacer(Modifier.height(10.dp))
                     if (state.urls.isEmpty()) {
-                        Text(stringResource(R.string.sheet_laptop_no_ip), color = Phone.orange, fontSize = 14.sp)
+                        Text(stringResource(R.string.sheet_laptop_no_ip), color = DeskColors.Warning, fontSize = 14.sp)
                     }
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         state.urls.forEach { url ->
@@ -240,7 +240,7 @@ fun LaptopSheet(state: StreamState, onStart: () -> Unit, onStop: () -> Unit, onD
                             ) {
                                 Text(
                                     url,
-                                    color = Phone.text,
+                                    color = DeskColors.TextPrimary,
                                     fontSize = 15.sp,
                                     fontFamily = FontFamily.Monospace,
                                     fontWeight = FontWeight.Medium,
@@ -249,7 +249,7 @@ fun LaptopSheet(state: StreamState, onStart: () -> Unit, onStop: () -> Unit, onD
                                 Spacer(Modifier.width(10.dp))
                                 Text(
                                     stringResource(if (isCopied) R.string.sheet_laptop_copied else R.string.sheet_laptop_copy),
-                                    color = if (isCopied) Phone.green else Phone.accent,
+                                    color = if (isCopied) DeskColors.Success else DeskColors.Accent,
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.SemiBold,
                                 )
@@ -258,7 +258,7 @@ fun LaptopSheet(state: StreamState, onStart: () -> Unit, onStop: () -> Unit, onD
                     }
                     if (state.urls.any { it.startsWith("https://") }) {
                         Spacer(Modifier.height(10.dp))
-                        Text(stringResource(R.string.sheet_laptop_cert_hint), color = Phone.secondary, fontSize = 12.sp)
+                        Text(stringResource(R.string.sheet_laptop_cert_hint), color = DeskColors.TextCaption, fontSize = 12.sp)
                     }
                     Spacer(Modifier.height(14.dp))
                     Row(
@@ -268,21 +268,21 @@ fun LaptopSheet(state: StreamState, onStart: () -> Unit, onStop: () -> Unit, onD
                         Text(
                             if (state.clients == 0) stringResource(R.string.status_no_viewers)
                             else stringResource(R.string.status_viewers_count, state.clients),
-                            color = if (state.clients == 0) Phone.secondary else Phone.green,
+                            color = if (state.clients == 0) DeskColors.TextCaption else DeskColors.Success,
                             fontSize = 13.sp,
                             modifier = Modifier.weight(1f),
                         )
                         Text(
                             "${state.width}x${state.height} · ${state.frameRate} fps",
-                            color = Phone.secondary,
+                            color = DeskColors.TextCaption,
                             fontSize = 12.sp,
                             fontFamily = FontFamily.Monospace,
                         )
                     }
                     Spacer(Modifier.height(8.dp))
-                    Text(stringResource(R.string.sheet_laptop_open_access_warning), color = Phone.orange, fontSize = 12.sp)
+                    Text(stringResource(R.string.sheet_laptop_open_access_warning), color = DeskColors.Warning, fontSize = 12.sp)
                     Spacer(Modifier.height(4.dp))
-                    Text(stringResource(R.string.sheet_laptop_http_warning), color = Phone.orange, fontSize = 12.sp)
+                    Text(stringResource(R.string.sheet_laptop_http_warning), color = DeskColors.Warning, fontSize = 12.sp)
                     Spacer(Modifier.height(20.dp))
                     PrimaryButton(stringResource(R.string.sheet_laptop_stop), color = DeskColors.SurfaceInteractive, onClick = onStop)
                 }
@@ -337,7 +337,7 @@ fun SettingsSheet(
                 Text(
                     if (shizuku == ShizukuState.Ready) stringResource(R.string.setting_shizuku_ready)
                     else stringResource(R.string.setting_shizuku_not_ready),
-                    color = if (shizuku == ShizukuState.Ready) Phone.green else Phone.orange,
+                    color = if (shizuku == ShizukuState.Ready) DeskColors.Success else DeskColors.Warning,
                     fontSize = 13.sp,
                 )
             }
@@ -357,24 +357,24 @@ fun SettingsSheet(
                     }
                 },
             ) {
-                Icon(DeskIcons.ChevronRight, contentDescription = null, tint = Phone.secondary, modifier = Modifier.size(18.dp))
+                Icon(DeskIcons.ChevronRight, contentDescription = null, tint = DeskColors.TextCaption, modifier = Modifier.size(18.dp))
             }
             unlockStatus?.let { msg ->
                 Text(
                     msg,
-                    color = Phone.secondary,
+                    color = DeskColors.TextCaption,
                     fontSize = 12.sp,
                     modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
                 )
             }
             SettingRow(DeskIcons.Mouse, stringResource(R.string.mouse_check_title), onClick = onMouseCheck) {
-                Icon(DeskIcons.ChevronRight, contentDescription = null, tint = Phone.secondary, modifier = Modifier.size(18.dp))
+                Icon(DeskIcons.ChevronRight, contentDescription = null, tint = DeskColors.TextCaption, modifier = Modifier.size(18.dp))
             }
             SettingRow(DeskIcons.Keys, stringResource(R.string.sheet_keys_title), onClick = onKeys) {
-                Icon(DeskIcons.ChevronRight, contentDescription = null, tint = Phone.secondary, modifier = Modifier.size(18.dp))
+                Icon(DeskIcons.ChevronRight, contentDescription = null, tint = DeskColors.TextCaption, modifier = Modifier.size(18.dp))
             }
             SettingRow(DeskIcons.Help, stringResource(R.string.setting_guide), onClick = onGuide) {
-                Icon(DeskIcons.ChevronRight, contentDescription = null, tint = Phone.secondary, modifier = Modifier.size(18.dp))
+                Icon(DeskIcons.ChevronRight, contentDescription = null, tint = DeskColors.TextCaption, modifier = Modifier.size(18.dp))
             }
             Spacer(Modifier.height(8.dp))
             UpdateRows()
@@ -384,17 +384,17 @@ fun SettingsSheet(
                     ?.setPrimaryClip(ClipData.newPlainText("Olyvexis diagnostics", report))
                 Toast.makeText(context, context.getString(R.string.setting_diagnostics_copied), Toast.LENGTH_SHORT).show()
             }) {
-                Icon(DeskIcons.ChevronRight, contentDescription = null, tint = Phone.secondary, modifier = Modifier.size(18.dp))
+                Icon(DeskIcons.ChevronRight, contentDescription = null, tint = DeskColors.TextCaption, modifier = Modifier.size(18.dp))
             }
             SettingRow(DeskIcons.Help, stringResource(R.string.setting_report_bug), onClick = {
                 UpdateChecker.openUrl(context, CrashReporter.bugReportUrl())
             }) {
-                Icon(DeskIcons.ChevronRight, contentDescription = null, tint = Phone.secondary, modifier = Modifier.size(18.dp))
+                Icon(DeskIcons.ChevronRight, contentDescription = null, tint = DeskColors.TextCaption, modifier = Modifier.size(18.dp))
             }
             Spacer(Modifier.height(4.dp))
             Text(
                 "Olyvexis ${BuildConfig.VERSION_NAME} · Kryvanta",
-                color = Phone.secondary,
+                color = DeskColors.TextCaption,
                 fontSize = 12.sp,
                 modifier = Modifier.fillMaxWidth(),
                 textAlign = TextAlign.Center,
@@ -407,16 +407,16 @@ fun SettingsSheet(
 private fun SliderRow(icon: ImageVector, title: String, value: Float, range: ClosedFloatingPointRange<Float>, onChange: (Float) -> Unit) {
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(DeskRadius.Control)).background(RowColor).padding(horizontal = 14.dp, vertical = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, contentDescription = null, tint = Phone.icon, modifier = Modifier.size(20.dp))
+            Icon(icon, contentDescription = null, tint = DeskColors.IconMuted, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(12.dp))
-            Text(title, color = Phone.text, fontSize = 15.sp)
+            Text(title, color = DeskColors.TextPrimary, fontSize = 15.sp)
         }
         Slider(value = value, onValueChange = onChange, valueRange = range, colors = sliderColors(), modifier = Modifier.fillMaxWidth())
     }
 }
 
 @Composable
-private fun sliderColors() = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = Phone.accent, inactiveTrackColor = DeskColors.BorderMedium)
+private fun sliderColors() = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = DeskColors.Accent, inactiveTrackColor = DeskColors.BorderMedium)
 
 @Composable
 private fun switchColors() = SwitchDefaults.colors(
@@ -433,7 +433,7 @@ fun ShizukuSheet(state: ShizukuState, onDismiss: () -> Unit) {
     PhoneSheet(stringResource(R.string.sheet_shizuku_title), onDismiss) {
         Text(
             stringResource(R.string.sheet_shizuku_desc),
-            color = Phone.secondary,
+            color = DeskColors.TextCaption,
             fontSize = 14.sp,
         )
         Spacer(Modifier.height(16.dp))
@@ -444,7 +444,7 @@ fun ShizukuSheet(state: ShizukuState, onDismiss: () -> Unit) {
 }
 
 // Updates
-/** Settings > updates, as in iDesk's Help section: check now, check automatically, and the update itself. */
+/** Settings update section: check now, auto-check toggle, and in-app update download. */
 @Composable
 private fun UpdateRows() {
     val context = LocalContext.current
@@ -455,13 +455,13 @@ private fun UpdateRows() {
     val step by UpdateChecker.step.collectAsState()
     available?.let { r ->
         SettingRow(DeskIcons.Download, stringResource(R.string.update_install, r.version), onClick = { UpdateChecker.download(context) }) {
-            Text(updateStepText(step) ?: "", color = Phone.secondary, fontSize = 13.sp)
+            Text(updateStepText(step) ?: "", color = DeskColors.TextCaption, fontSize = 13.sp)
         }
     }
     SettingRow(DeskIcons.Refresh, stringResource(R.string.setting_check_updates), onClick = { UpdateChecker.check(context, userAsked = true) }) {
         Text(
             if (checking) stringResource(R.string.update_checking) else result ?: "",
-            color = Phone.secondary,
+            color = DeskColors.TextCaption,
             fontSize = 12.sp,
             maxLines = 2,
             textAlign = TextAlign.End,
@@ -480,7 +480,7 @@ private fun updateStepText(step: UpdateChecker.Step?): String? = when (step) {
     null -> null
 }
 
-/** On the phone: a new version is out (iDesk's UpdateBanner). */
+/** Banner shown when a newer app release is available. */
 @Composable
 fun UpdateBanner() {
     val context = LocalContext.current
@@ -497,25 +497,25 @@ fun UpdateBanner() {
             .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(DeskIcons.Download, contentDescription = null, tint = Phone.accent, modifier = Modifier.size(22.dp))
+        Icon(DeskIcons.Download, contentDescription = null, tint = DeskColors.Accent, modifier = Modifier.size(22.dp))
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
-            Text(stringResource(R.string.update_available, r.version), color = Phone.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Text(stringResource(R.string.update_available, r.version), color = DeskColors.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
             Text(
                 updateStepText(step) ?: stringResource(R.string.update_banner_detail, UpdateChecker.current),
-                color = Phone.secondary,
+                color = DeskColors.TextCaption,
                 fontSize = 12.sp,
             )
         }
         Spacer(Modifier.width(8.dp))
         Text(
             stringResource(R.string.update_action),
-            color = if (step == null) DeskColors.OnAccent else Phone.secondary,
+            color = if (step == null) DeskColors.OnAccent else DeskColors.TextCaption,
             fontSize = 13.sp,
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier
                 .clip(RoundedCornerShape(99.dp))
-                .background(if (step == null) Phone.accent else DeskColors.SurfaceInteractive)
+                .background(if (step == null) DeskColors.Accent else DeskColors.SurfaceInteractive)
                 .clickable(enabled = step == null) { UpdateChecker.download(context) }
                 .padding(horizontal = 12.dp, vertical = 6.dp),
         )
@@ -526,13 +526,13 @@ fun UpdateBanner() {
                 .clickable { UpdateChecker.dismiss(context, r.version) },
             contentAlignment = Alignment.Center,
         ) {
-            Icon(DeskIcons.Close, contentDescription = null, tint = Phone.secondary, modifier = Modifier.size(16.dp))
+            Icon(DeskIcons.Close, contentDescription = null, tint = DeskColors.TextCaption, modifier = Modifier.size(16.dp))
         }
     }
 }
 
 // Keys
-/** Every gesture and key the desktop answers to, in one place (iDesk's Shortcuts sheet). */
+/** Reference sheet listing trackpad gestures and desktop keyboard shortcuts. */
 @Composable
 fun KeysSheet(onDismiss: () -> Unit) {
     val trackpad = listOf(
@@ -559,7 +559,7 @@ fun KeysSheet(onDismiss: () -> Unit) {
 
 @Composable
 private fun KeysSection(title: String, rows: List<Pair<String, String>>) {
-    Text(title, color = Phone.secondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+    Text(title, color = DeskColors.TextCaption, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
     Column(
         Modifier
             .fillMaxWidth()
@@ -569,15 +569,15 @@ private fun KeysSection(title: String, rows: List<Pair<String, String>>) {
     ) {
         rows.forEach { (keys, action) ->
             Row(Modifier.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(keys, color = Phone.text, fontSize = 14.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.width(140.dp))
-                Text(action, color = Phone.secondary, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                Text(keys, color = DeskColors.TextPrimary, fontSize = 14.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.width(140.dp))
+                Text(action, color = DeskColors.TextCaption, fontSize = 14.sp, modifier = Modifier.weight(1f))
             }
         }
     }
 }
 
 // Mouse check
-/** What the phone receives from a mouse, live, and the input devices Android reports (iDesk's Mouse check). */
+/** Live diagnostic sheet showing incoming mouse events and connected Android input devices. */
 @Composable
 fun MouseCheckSheet(onDismiss: () -> Unit) {
     val c by dev.kryvanta.olyvexis.input.MouseCheck.counters.collectAsState()
@@ -591,10 +591,10 @@ fun MouseCheckSheet(onDismiss: () -> Unit) {
     }
     PhoneSheet(stringResource(R.string.mouse_check_title), onDismiss) {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(stringResource(R.string.mouse_check_hint), color = Phone.secondary, fontSize = 14.sp)
+            Text(stringResource(R.string.mouse_check_hint), color = DeskColors.TextCaption, fontSize = 14.sp)
             Text(
                 stringResource(if (c.moves > 0) R.string.mouse_check_ok else R.string.mouse_check_waiting),
-                color = if (c.moves > 0) Phone.green else Phone.text,
+                color = if (c.moves > 0) DeskColors.Success else DeskColors.TextPrimary,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.SemiBold,
             )

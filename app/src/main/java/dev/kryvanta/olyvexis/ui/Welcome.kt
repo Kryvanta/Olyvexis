@@ -129,7 +129,7 @@ fun WelcomeScreen(onFinish: () -> Unit) {
         ) {
             Button(
                 onClick = { if (last) onFinish() else scope.launch { pager.animateScrollToPage(pager.currentPage + 1) } },
-                colors = ButtonDefaults.buttonColors(containerColor = Phone.accent, contentColor = Color.White),
+                colors = ButtonDefaults.buttonColors(containerColor = DeskColors.Accent, contentColor = Color.White),
                 shape = RoundedCornerShape(DeskRadius.Control),
                 modifier = Modifier.fillMaxWidth().height(50.dp),
             ) {
@@ -138,7 +138,7 @@ fun WelcomeScreen(onFinish: () -> Unit) {
             if (!last) {
                 Text(
                     stringResource(R.string.welcome_skip),
-                    color = Phone.secondary,
+                    color = DeskColors.TextCaption,
                     fontSize = 15.sp,
                     modifier = Modifier.clip(RoundedCornerShape(DeskRadius.Small)).clickable(onClick = onFinish).padding(8.dp),
                 )
@@ -157,7 +157,7 @@ private fun PageView(page: WelcomePage) {
             Icon(
                 page.icon,
                 contentDescription = null,
-                tint = Phone.accent,
+                tint = DeskColors.Accent,
                 modifier = Modifier.size(56.dp).align(Alignment.CenterHorizontally),
             )
             Text(
@@ -182,8 +182,8 @@ private fun PageView(page: WelcomePage) {
 @Composable
 private fun MarkIcon(mark: Mark, index: Int) {
     val (bg, label) = when (mark) {
-        Mark.Check -> Phone.accent to "✓"
-        Mark.Number -> Phone.accent to "${index + 1}"
+        Mark.Check -> DeskColors.Accent to "OK"
+        Mark.Number -> DeskColors.Accent to "${index + 1}"
         Mark.Caveat -> DeskColors.SurfaceInteractive to "i"
     }
     Box(
