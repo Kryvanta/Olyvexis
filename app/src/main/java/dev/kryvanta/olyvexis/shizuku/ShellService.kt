@@ -408,26 +408,30 @@ class ShellService(context: Context) : IShellService.Stub() {
         displays.remove(displayId)?.release()
     }
 
+    private fun shellQuote(arg: String): String = "'${arg.replace("'", "'\\''")}'"
+
     override fun startActivityOnDisplay(component: String, displayId: Int): ShellResult {
-        // Use `am start` as shell for consistent behavior across Android 11-17.
-        return runShell("am start --display $displayId -n $component", 10_000)
+        // Single-quote component names so inner Activity classes containing '$' (e.g. YouTube's Shell$HomeActivity) are not expanded by sh.
+        return runShell("am start --display $displayId -n ${shellQuote(component)}", 10_000)
     }
 
     override fun launchAppInWindow(component: String, displayId: Int): ShellResult {
         val pkg = component.substringBefore('/')
+        val qPkg = shellQuote(pkg)
+        val qComp = shellQuote(component)
         // Best-effort compat overrides so apps reflow natively to window dimensions rather than size-compat scaling.
-        runShell("am compat enable FORCE_RESIZE_APP $pkg", 2_000)
-        runShell("am compat enable OVERRIDE_ANY_ORIENTATION $pkg", 2_000)
-        runShell("am compat enable OVERRIDE_MIN_ASPECT_RATIO $pkg", 2_000)
+        runShell("am compat enable FORCE_RESIZE_APP $qPkg", 2_000)
+        runShell("am compat enable OVERRIDE_ANY_ORIENTATION $qPkg", 2_000)
+        runShell("am compat enable OVERRIDE_MIN_ASPECT_RATIO $qPkg", 2_000)
         // If the app is already running on the phone, `am start --display` just brings up its old
         // task on the phone (e.g. Chrome), so move any existing task to this display first.
         val moved = moveTasksToDisplay(pkg, displayId)
         if (!moved) {
             // Clear cached background processes bound to phone DPI before launching on the virtual display.
-            runShell("am force-stop $pkg", 2_000)
+            runShell("am force-stop $qPkg", 2_000)
         }
         // Fullscreen inside the window's own virtual display (do not let system wrap it as freeform).
-        val result = runShell("am start --display $displayId --windowingMode 1 -n $component", 10_000)
+        val result = runShell("am start --display $displayId --windowingMode 1 -n $qComp", 10_000)
         // Apps with a splash screen may launch their main activity onto the existing phone task
         // (e.g. App Market). Poll briefly and move any matching task back to the virtual display.
         repeat(4) {

@@ -1,10 +1,9 @@
 package dev.kryvanta.olyvexis.desktop
 
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.graphics.BitmapFactory
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.BatteryManager
@@ -16,15 +15,17 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
@@ -38,19 +39,16 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -58,19 +56,23 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
@@ -81,10 +83,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -98,13 +102,15 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -115,37 +121,79 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import dev.kryvanta.olyvexis.R
 import dev.kryvanta.olyvexis.ui.DeskIcons
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Calendar
-import java.util.Date
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 
-private object DesktopTheme {
-    // Frosted dark glass palette: 10% gray window surface, 20% active / 15% inactive title bar.
-    val taskbar = Color(0xD91C1C1E)
-    val panelGlass = Color(0xF22C2C2E)
-    val titleActive = Color(0xFF333333)
-    val titleInactive = Color(0xFF262626)
-    val windowBackground = Color(0xFF1A1A1A)
-    val borderLight = Color(0x21FFFFFF)
-    val borderAccent = Color(0xB30A84FF)
-    val accent = Color(0xFF0A84FF)
-    val accentBright = Color(0xFF409CFF)
+internal object DesktopTheme {
+    // Fluent 2 Dark flat neutral matte palette (Windows 11)
+    val panelRadius = 8.dp
+    val cardRadius = 4.dp
+    val flyoutWidth = 740.dp
+    val flyoutHeight = 660.dp
+    val taskbarBrush: Brush = SolidColor(Color(0xFF1C1C1C))
+    val panelGlass = Color(0xFF242424)
+    val panelBrush: Brush = SolidColor(Color(0xFF242424))
+    val panelFooter = Color(0xFF1C1C1C)
+    val specularBorder: Brush = SolidColor(Color(0xFF363636))
+    val card = Color(0xFF2D2D2D)
+    val cardHover = Color(0xFF353535)
+    val titleActive = Color(0xFF202020)
+    val titleInactive = Color(0xFF282828)
+    val windowBackground = Color(0xFF191919)
+    val borderLight = Color(0xFF343434)
+    val borderActive = Color(0xFF454545)
+    val accent = Color(0xFF60CDFF)
+    val accentBright = Color(0xFF99EBFF)
+    val onAccent = Color(0xFF000000)
     val text = Color(0xFFFFFFFF)
-    val textDim = Color(0x99EBEBF5)
+    val textDim = Color(0xFFA0A0A0)
 }
 
-/** Gradient wallpaper presets; see [DesktopController.wallpaper] for the other choices. */
-internal val WALLPAPERS = listOf(
-    listOf(Color(0.06f, 0.10f, 0.22f), Color(0.18f, 0.10f, 0.30f), Color(0.05f, 0.22f, 0.30f)),
-    listOf(Color(0.95f, 0.45f, 0.30f), Color(0.55f, 0.18f, 0.45f), Color(0.15f, 0.10f, 0.35f)),
-    listOf(Color(0.05f, 0.25f, 0.20f), Color(0.10f, 0.45f, 0.40f), Color(0.02f, 0.12f, 0.18f)),
-    listOf(Color(0.20f, 0.45f, 0.85f), Color(0.45f, 0.30f, 0.85f), Color(0.10f, 0.20f, 0.50f)),
-    listOf(Color(0.12f, 0.12f, 0.14f), Color(0.22f, 0.22f, 0.26f), Color(0.08f, 0.08f, 0.10f)),
+internal data class WallpaperPreset(
+    val drawableRes: Int,
+    val nameRes: Int,
 )
+
+internal val DESKTOP_WALLPAPERS = listOf(
+    WallpaperPreset(R.drawable.wall_olyvexis_azure, R.string.wallpaper_olyvexis_azure),
+    WallpaperPreset(R.drawable.wall_olyvexis_aurora, R.string.wallpaper_olyvexis_aurora),
+    WallpaperPreset(R.drawable.wall_olyvexis_prism, R.string.wallpaper_olyvexis_prism),
+    WallpaperPreset(R.drawable.wall_olyvexis_dusk, R.string.wallpaper_olyvexis_dusk),
+)
+
+private object WallpaperThumbCache {
+    private val thumbs = ConcurrentHashMap<Int, ImageBitmap>()
+
+    fun get(resId: Int): ImageBitmap? = thumbs[resId]
+
+    fun decodeAndCache(context: Context, resId: Int): ImageBitmap? {
+        thumbs[resId]?.let { return it }
+        val opts = BitmapFactory.Options().apply { inSampleSize = 4 }
+        return BitmapFactory.decodeResource(context.resources, resId, opts)
+            ?.asImageBitmap()
+            ?.also { thumbs.putIfAbsent(resId, it) }
+    }
+}
+
+@Composable
+internal fun rememberWallpaperThumb(resId: Int): ImageBitmap? {
+    val context = LocalContext.current
+    var bmp by remember(resId) { mutableStateOf(WallpaperThumbCache.get(resId)) }
+    LaunchedEffect(resId) {
+        if (bmp == null) {
+            bmp = withContext(Dispatchers.IO) { WallpaperThumbCache.decodeAndCache(context, resId) }
+        }
+    }
+    return bmp
+}
 
 private fun dynamicWallpaperColors(): List<Color> {
     val c = Calendar.getInstance()
@@ -174,6 +222,46 @@ private fun dynamicWallpaperColors(): List<Color> {
 }
 
 @Composable
+internal fun DesktopWallpaperLayer(
+    wallpaper: Int,
+    photoBitmap: ImageBitmap?,
+    modifier: Modifier = Modifier,
+    thumbnail: Boolean = false,
+) {
+    var dynamicColors by remember { mutableStateOf(dynamicWallpaperColors()) }
+    LaunchedEffect(wallpaper) {
+        if (wallpaper == -1) {
+            while (true) {
+                dynamicColors = dynamicWallpaperColors()
+                delay(60_000)
+            }
+        }
+    }
+    if (wallpaper == DesktopController.WALLPAPER_PHOTO && photoBitmap != null) {
+        Image(photoBitmap, contentDescription = null, contentScale = ContentScale.Crop, modifier = modifier)
+    } else if (wallpaper >= 0) {
+        val preset = DESKTOP_WALLPAPERS[wallpaper % DESKTOP_WALLPAPERS.size]
+        if (thumbnail) {
+            val thumb = rememberWallpaperThumb(preset.drawableRes)
+            if (thumb != null) {
+                Image(thumb, contentDescription = null, contentScale = ContentScale.Crop, modifier = modifier)
+            } else {
+                Box(modifier.background(Color(0xFF141820)))
+            }
+        } else {
+            Image(
+                painterResource(preset.drawableRes),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = modifier,
+            )
+        }
+    } else {
+        Box(modifier.background(Brush.linearGradient(dynamicColors, start = Offset.Zero, end = Offset(2200f, 1200f))))
+    }
+}
+
+@Composable
 internal fun Desktop() {
     val context = LocalContext.current
     LaunchedEffect(Unit) {
@@ -181,8 +269,6 @@ internal fun Desktop() {
     }
 
     val windows by DesktopController.windows.collectAsState()
-    val activeWorkspace by DesktopController.activeWorkspace.collectAsState()
-    val visibleWindows = remember(windows, activeWorkspace) { windows.filter { it.workspace == activeWorkspace } }
     val drawerOpen by DesktopController.drawerOpen.collectAsState()
     val spotlightOpen by DesktopController.spotlightOpen.collectAsState()
     val shortcutsOpen by DesktopController.shortcutsOpen.collectAsState()
@@ -192,8 +278,10 @@ internal fun Desktop() {
     val stickyNoteOpen by DesktopController.stickyNoteOpen.collectAsState()
     val stickyNoteText by DesktopController.stickyNoteText.collectAsState()
     val quickPanelOpen by DesktopController.quickPanelOpen.collectAsState()
+    val calendarPanelOpen by DesktopController.calendarPanelOpen.collectAsState()
     val imeBridgeOpen by DesktopController.imeBridgeOpen.collectAsState()
     val windowImeEnabled by DesktopController.windowImeEnabled.collectAsState()
+    val taskbarCentered by DesktopController.taskbarCentered.collectAsState()
     val switcherActive by DesktopController.switcherActive.collectAsState()
     val menu by DesktopController.contextMenu.collectAsState()
     val snapPreview by DesktopController.snapPreview.collectAsState()
@@ -201,8 +289,8 @@ internal fun Desktop() {
     val nightLight by DesktopController.nightLight.collectAsState()
     val nightLightMode by DesktopController.nightLightMode.collectAsState()
     val brightness by DesktopController.brightness.collectAsState()
-    val showWidgets by DesktopController.showWidgets.collectAsState()
     val autoHideTaskbar by DesktopController.autoHideTaskbar.collectAsState()
+    val doNotDisturb by DesktopController.doNotDisturb.collectAsState()
     val iconSize by DesktopController.iconSize.collectAsState()
     val recentPkgs by DesktopController.recentPackages.collectAsState()
     val pinsVersion by DesktopController.pinsVersion.collectAsState()
@@ -215,16 +303,8 @@ internal fun Desktop() {
     val screenDensity = LocalDensity.current.density
     SideEffect { DesktopController.density = screenDensity }
 
-    var dynamicColors by remember { mutableStateOf(dynamicWallpaperColors()) }
     val photo by DesktopController.photoWallpaper.collectAsState()
-    LaunchedEffect(wallpaper) {
-        if (wallpaper == -1) {
-            while (true) {
-                dynamicColors = dynamicWallpaperColors()
-                delay(60_000)
-            }
-        }
-    }
+    val photoBitmap = remember(photo) { photo?.asImageBitmap() }
 
     LaunchedEffect(nightLightMode) {
         DesktopController.refreshNightLightSchedule()
@@ -235,9 +315,6 @@ internal fun Desktop() {
             }
         }
     }
-
-    val bgColors = if (wallpaper < 0) dynamicColors else WALLPAPERS[wallpaper % WALLPAPERS.size]
-    val photoBitmap = remember(photo) { photo?.asImageBitmap() }
 
     fun togglePin(pkg: String, label: String) {
         val wasPinned = repository.isPinned(pkg)
@@ -257,8 +334,6 @@ internal fun Desktop() {
                 context.getString(R.string.wallpaper_choose_photo) to { DesktopController.wallpaperPicker?.invoke() },
                 (if (DesktopController.nightLight.value) context.getString(R.string.desk_menu_night_off)
                 else context.getString(R.string.desk_menu_night_on)) to { DesktopController.toggleNightLight() },
-                (if (DesktopController.showWidgets.value) context.getString(R.string.desk_widgets_off)
-                else context.getString(R.string.desk_widgets_on)) to { DesktopController.toggleWidgets() },
                 "" to {},
                 context.getString(R.string.desk_clipboard_title) to { DesktopController.clipboardOpen.value = true },
                 context.getString(R.string.desk_lock_action) to { DesktopController.lockDesktop() },
@@ -277,7 +352,6 @@ internal fun Desktop() {
     Box(
         Modifier
             .fillMaxSize()
-            .background(Brush.linearGradient(bgColors, start = Offset.Zero, end = Offset(2200f, 1200f)))
             .onSizeChanged {
                 DesktopController.onDesktopResized(it.width, it.height)
             }
@@ -285,9 +359,6 @@ internal fun Desktop() {
                 awaitPointerEventScope {
                     while (true) {
                         val e = awaitPointerEvent()
-                        // Menu rows own the entire click through release. The menu's
-                        // separate backdrop handles presses outside it.
-                        // A press already consumed by a child (an app window, a desktop icon) is not a desktop click.
                         if (e.type == PointerEventType.Press && DesktopController.contextMenu.value == null &&
                             e.changes.none { it.isConsumed }
                         ) {
@@ -296,6 +367,7 @@ internal fun Desktop() {
                                 val mx = pos.x.toInt()
                                 val my = pos.y.toInt()
                                 DesktopController.quickPanelOpen.value = false
+                                DesktopController.calendarPanelOpen.value = false
                                 DesktopController.contextMenu.value = DesktopContextMenu(
                                     x = mx,
                                     y = my,
@@ -307,7 +379,7 @@ internal fun Desktop() {
                                         "" to {},
                                         context.getString(R.string.desk_menu_next_wallpaper) to {
                                             val cur = DesktopController.wallpaper.value
-                                            val next = if (cur < 0) 0 else (cur + 1) % WALLPAPERS.size
+                                            val next = if (cur < 0) 0 else (cur + 1) % DESKTOP_WALLPAPERS.size
                                             DesktopController.setWallpaper(next)
                                         },
                                         context.getString(R.string.desk_menu_more) to { openMoreMenu(mx, my) },
@@ -317,32 +389,20 @@ internal fun Desktop() {
                                 )
                             } else {
                                 DesktopController.quickPanelOpen.value = false
+                                DesktopController.calendarPanelOpen.value = false
                             }
                         }
                     }
                 }
             },
     ) {
-        if (wallpaper == DesktopController.WALLPAPER_PHOTO && photoBitmap != null) {
-            Image(photoBitmap, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-        }
-        // Ambient glow and subtle watermark on preset wallpapers (matching iDesk)
-        if (wallpaper >= 0) {
-            Box(
-                Modifier.fillMaxSize().padding(bottom = 56.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    "Olyvexis",
-                    fontSize = 88.sp,
-                    fontWeight = FontWeight.Black,
-                    color = Color(0x0FFFFFFF),
-                    letterSpacing = (-1.5).sp,
-                )
-            }
-        }
+        DesktopWallpaperLayer(
+            wallpaper = wallpaper,
+            photoBitmap = photoBitmap,
+            modifier = Modifier.fillMaxSize(),
+        )
 
-        // Desktop shortcut icons (auto-wrapped columns)
+        // Desktop shortcut icons
         DesktopShortcuts(
             apps = pinned,
             iconSizeIndex = iconSize,
@@ -356,17 +416,8 @@ internal fun Desktop() {
                     ),
                 )
             },
-            modifier = Modifier.fillMaxSize().padding(start = 20.dp, top = 20.dp, bottom = 68.dp),
+            modifier = Modifier.fillMaxSize().padding(start = 20.dp, top = 20.dp, bottom = 60.dp),
         )
-
-        // Clock & calendar widgets at top-right, behind windows
-        if (showWidgets) {
-            DesktopWidgetsView(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(top = 20.dp, end = 20.dp),
-            )
-        }
 
         if (stickyNoteOpen) {
             StickyNoteCard(
@@ -375,7 +426,7 @@ internal fun Desktop() {
                 onClose = { DesktopController.toggleStickyNote() },
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(top = if (showWidgets) 300.dp else 20.dp, end = 20.dp),
+                    .padding(top = 20.dp, end = 20.dp),
             )
         }
 
@@ -383,41 +434,50 @@ internal fun Desktop() {
         snapPreview?.let { SnapPreviewOverlay(it) }
 
         // Windows sorted by always-on-top flag then Z-order
-        visibleWindows
+        windows
             .filter { !it.minimized }
             .sortedWith(compareBy<AppWindow> { it.keepOnTop }.thenBy { it.z })
             .forEach { window ->
                 key(window.id) { WindowFrame(window) }
             }
 
-        // Floating app drawer
+        // Fluent Desktop Start Menu
         AnimatedVisibility(
             visible = drawerOpen,
-            enter = fadeIn(tween(150)) + scaleIn(tween(160), initialScale = 0.96f),
-            exit = fadeOut(tween(120)) + scaleOut(tween(120), targetScale = 0.96f),
+            enter = fadeIn(tween(140)) + scaleIn(tween(160), initialScale = 0.96f),
+            exit = fadeOut(tween(110)) + scaleOut(tween(110), targetScale = 0.96f),
         ) {
-            AppDrawer(
+            StartMenu(
                 apps = apps,
+                pinnedApps = pinned,
                 recentPackages = recentPkgs,
-                isPinned = { repository.isPinned(it) },
+                centered = taskbarCentered,
                 onLaunch = {
                     DesktopController.drawerOpen.value = false
                     DesktopController.open(it)
                 },
                 onTogglePin = { togglePin(it.component.packageName, it.label) },
+                onOpenSettings = {
+                    DesktopController.drawerOpen.value = false
+                    DesktopController.settingsOpen.value = true
+                },
+                onLock = { DesktopController.lockDesktop() },
+                onExitDesktop = { DesktopController.exitDesktop() },
                 onDismiss = { DesktopController.drawerOpen.value = false },
             )
         }
 
-        // Spotlight (Meta + Space or Search button on taskbar)
+        // Windows 11 Search flyout (Meta + Space or Taskbar Search)
         AnimatedVisibility(
             visible = spotlightOpen,
-            enter = fadeIn(tween(130)) + scaleIn(tween(140), initialScale = 0.96f),
-            exit = fadeOut(tween(110)) + scaleOut(tween(110), targetScale = 0.96f),
+            enter = fadeIn(tween(150)) + slideInVertically(tween(160)) { it / 10 },
+            exit = fadeOut(tween(110)) + slideOutVertically(tween(110)) { it / 12 },
         ) {
             SpotlightOverlay(
                 apps = apps,
-                windows = visibleWindows,
+                windows = windows,
+                recentPackages = recentPkgs,
+                centered = taskbarCentered,
                 onDismiss = { DesktopController.spotlightOpen.value = false },
             )
         }
@@ -438,7 +498,7 @@ internal fun Desktop() {
             exit = fadeOut(tween(110)) + scaleOut(tween(110), targetScale = 0.96f),
         ) {
             DesktopSettingsOverlay(
-                wallpapers = WALLPAPERS,
+                photoBitmap = photoBitmap,
                 onDismiss = { DesktopController.settingsOpen.value = false },
                 onOpenAndroidSettings = { DesktopController.openAndroidSettings(context) },
             )
@@ -453,31 +513,24 @@ internal fun Desktop() {
             ClipboardHistoryOverlay(onDismiss = { DesktopController.clipboardOpen.value = false })
         }
 
-        // Quick Settings & running windows panel at bottom-right
+        val taskbarDp = with(LocalDensity.current) { DesktopController.TASKBAR.toDp() }
+
+        // Fluent Desktop Quick Settings flyout
         AnimatedVisibility(
             visible = quickPanelOpen,
-            enter = fadeIn(tween(140)) + scaleIn(tween(150), initialScale = 0.95f),
-            exit = fadeOut(tween(110)) + scaleOut(tween(110), targetScale = 0.95f),
+            enter = fadeIn(tween(140)) + scaleIn(tween(150), initialScale = 0.96f),
+            exit = fadeOut(tween(110)) + scaleOut(tween(110), targetScale = 0.96f),
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(end = 14.dp, bottom = with(LocalDensity.current) { DesktopController.TASKBAR.toDp() } + 10.dp),
+                .padding(end = 12.dp, bottom = taskbarDp + 10.dp),
         ) {
-            QuickPanel(
-                windows = visibleWindows,
+            QuickSettingsPanel(
                 nightLight = nightLight,
-                wallpaper = wallpaper,
                 brightness = brightness,
                 imeBridgeOpen = imeBridgeOpen,
                 windowImeEnabled = windowImeEnabled,
                 onToggleNightLight = { DesktopController.toggleNightLight() },
-                onDynamicWallpaper = DesktopController::resetWallpaper,
-                onMinimizeAll = { DesktopController.minimizeAll() },
                 onBrightnessChange = { DesktopController.setBrightness(it) },
-                onFocusWindow = {
-                    DesktopController.focus(it)
-                    DesktopController.quickPanelOpen.value = false
-                },
-                onCloseWindow = { DesktopController.close(it) },
                 onOpenDesktopSettings = {
                     DesktopController.quickPanelOpen.value = false
                     DesktopController.settingsOpen.value = true
@@ -489,6 +542,27 @@ internal fun Desktop() {
             )
         }
 
+        // Fluent Desktop Calendar & Open Windows flyout
+        AnimatedVisibility(
+            visible = calendarPanelOpen,
+            enter = fadeIn(tween(140)) + scaleIn(tween(150), initialScale = 0.96f),
+            exit = fadeOut(tween(110)) + scaleOut(tween(110), targetScale = 0.96f),
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 12.dp, bottom = taskbarDp + 10.dp),
+        ) {
+            CalendarPanel(
+                windows = windows,
+                doNotDisturb = doNotDisturb,
+                onToggleDnd = { DesktopController.toggleDoNotDisturb() },
+                onFocusWindow = {
+                    DesktopController.focus(it)
+                    DesktopController.calendarPanelOpen.value = false
+                },
+                onCloseWindow = { DesktopController.close(it) },
+            )
+        }
+
         // Desktop IME Bridge floating bar above the taskbar
         AnimatedVisibility(
             visible = imeBridgeOpen,
@@ -496,7 +570,7 @@ internal fun Desktop() {
             exit = fadeOut(tween(110)) + scaleOut(tween(110), targetScale = 0.97f),
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(bottom = with(LocalDensity.current) { DesktopController.TASKBAR.toDp() } + 10.dp),
+                .padding(bottom = taskbarDp + 10.dp),
         ) {
             DesktopImeBridgeBar(
                 topWindow = DesktopController.topWindow(),
@@ -504,17 +578,19 @@ internal fun Desktop() {
             )
         }
 
-        // Bottom taskbar (supports auto-hide when windows are open)
-        val hasOpenWindow = visibleWindows.any { !it.minimized }
+        // Bottom Fluent Desktop Taskbar
+        val hasOpenWindow = windows.any { !it.minimized }
         val bottomEdgeSource = remember { MutableInteractionSource() }
         val bottomEdgeHovered by bottomEdgeSource.collectIsHoveredAsState()
-        val taskbarShown = !autoHideTaskbar || !hasOpenWindow || drawerOpen || quickPanelOpen || spotlightOpen || settingsOpen || clipboardOpen || imeBridgeOpen || bottomEdgeHovered
+        val taskbarShown = !autoHideTaskbar || !hasOpenWindow || drawerOpen || quickPanelOpen ||
+            calendarPanelOpen || spotlightOpen || settingsOpen || clipboardOpen ||
+            imeBridgeOpen || bottomEdgeHovered
 
         Box(
             Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .height(with(LocalDensity.current) { DesktopController.TASKBAR.toDp() })
+                .height(taskbarDp)
                 .hoverable(bottomEdgeSource),
         ) {
             AnimatedVisibility(
@@ -525,19 +601,19 @@ internal fun Desktop() {
             ) {
                 Taskbar(
                     pinned = pinned,
-                    windows = visibleWindows,
-                    allWindows = windows,
-                    activeWorkspace = activeWorkspace,
+                    windows = windows,
+                    centered = taskbarCentered,
                     drawerOpen = drawerOpen,
                     spotlightOpen = spotlightOpen,
                     imeBridgeOpen = imeBridgeOpen,
                     quickPanelOpen = quickPanelOpen,
-                    onApps = { DesktopController.toggleOverlay(DesktopController.drawerOpen) },
-                    onSpotlight = { DesktopController.toggleOverlay(DesktopController.spotlightOpen) },
-                    onCycleWindows = { DesktopController.cycle() },
+                    calendarPanelOpen = calendarPanelOpen,
+                    onStart = { DesktopController.toggleOverlay(DesktopController.drawerOpen) },
+                    onSearch = { DesktopController.toggleOverlay(DesktopController.spotlightOpen) },
                     onShowDesktop = { DesktopController.minimizeAll() },
                     onToggleImeBridge = { DesktopController.toggleImeBridge() },
                     onToggleQuickPanel = { DesktopController.toggleOverlay(DesktopController.quickPanelOpen) },
+                    onToggleCalendarPanel = { DesktopController.toggleOverlay(DesktopController.calendarPanelOpen) },
                     onItemContextMenu = { app, w, gx, gy ->
                         val pkg = app.component.packageName
                         val pinnedNow = repository.isPinned(pkg)
@@ -550,12 +626,6 @@ internal fun Desktop() {
                                 add(context.getString(R.string.desk_win_snap_third_left) to { DesktopController.snap(w.id, DesktopController.Snap.LeftThird) })
                                 add(context.getString(R.string.desk_win_snap_third_center) to { DesktopController.snap(w.id, DesktopController.Snap.CenterThird) })
                                 add(context.getString(R.string.desk_win_snap_third_right) to { DesktopController.snap(w.id, DesktopController.Snap.RightThird) })
-                                add("" to {})
-                                for (ws in 0 until DesktopController.MAX_WORKSPACES) {
-                                    if (ws != w.workspace) {
-                                        add(context.getString(R.string.desk_move_workspace, ws + 1) to { DesktopController.moveWindowToWorkspace(w.id, ws) })
-                                    }
-                                }
                                 add("" to {})
                                 add(context.getString(R.string.desk_app_dpi_tiny) to { DesktopController.setAppDpiScale(w.id, 0.5f) })
                                 add(context.getString(R.string.desk_app_dpi_compact) to { DesktopController.setAppDpiScale(w.id, 0.75f) })
@@ -576,12 +646,12 @@ internal fun Desktop() {
 
         // Alt+Tab window switcher
         AnimatedVisibility(
-            visible = switcherActive && visibleWindows.isNotEmpty(),
+            visible = switcherActive && windows.isNotEmpty(),
             enter = fadeIn(tween(120)),
             exit = fadeOut(tween(150)),
             modifier = Modifier.align(Alignment.Center),
         ) {
-            WindowSwitcher(windows = visibleWindows, topId = DesktopController.topWindow()?.id)
+            WindowSwitcher(windows = windows, topId = DesktopController.topWindow()?.id)
         }
 
         menu?.let { m ->
@@ -601,11 +671,11 @@ internal fun Desktop() {
             toast?.let { msg ->
                 Box(
                     Modifier
-                        .shadow(14.dp, CircleShape)
-                        .clip(CircleShape)
+                        .shadow(14.dp, RoundedCornerShape(8.dp))
+                        .clip(RoundedCornerShape(8.dp))
                         .background(DesktopTheme.panelGlass)
-                        .border(1.dp, DesktopTheme.borderLight, CircleShape)
-                        .padding(horizontal = 18.dp, vertical = 9.dp),
+                        .border(1.dp, DesktopTheme.borderLight, RoundedCornerShape(8.dp))
+                        .padding(horizontal = 16.dp, vertical = 9.dp),
                 ) {
                     Text(msg, color = DesktopTheme.text, fontSize = 13.sp, fontWeight = FontWeight.Medium)
                 }
@@ -628,11 +698,10 @@ internal fun Desktop() {
             )
         }
 
-        // Software cursor isolated in its own composable so pointer movement does not recompose the desktop.
         CursorOverlay()
 
         if (lockOpen) {
-            DesktopLockOverlay(onUnlock = { DesktopController.lockOpen.value = false })
+            DesktopLockOverlay(photoBitmap = photoBitmap, onUnlock = { DesktopController.lockOpen.value = false })
         }
     }
 }
@@ -643,10 +712,13 @@ private fun SnapPreviewOverlay(snap: DesktopController.Snap) {
     val w = DesktopController.desktopWidth
     val h = DesktopController.desktopHeight - DesktopController.TASKBAR
     val halfW = w / 2
+    val wideW = w * 3 / 5
     val halfH = h / 2
     val (xPx, yPx, widthPx, heightPx) = when (snap) {
         DesktopController.Snap.Left -> listOf(8, 8, halfW - 12, h - 16)
         DesktopController.Snap.Right -> listOf(halfW + 4, 8, w - halfW - 12, h - 16)
+        DesktopController.Snap.LeftWide -> listOf(8, 8, wideW - 12, h - 16)
+        DesktopController.Snap.RightNarrow -> listOf(wideW + 4, 8, w - wideW - 12, h - 16)
         DesktopController.Snap.Top -> listOf(8, 8, w - 16, h - 16)
         DesktopController.Snap.LeftThird -> listOf(8, 8, w / 3 - 12, h - 16)
         DesktopController.Snap.CenterThird -> listOf(w / 3 + 4, 8, w / 3 - 8, h - 16)
@@ -660,9 +732,9 @@ private fun SnapPreviewOverlay(snap: DesktopController.Snap) {
         Modifier
             .offset { IntOffset(xPx, yPx) }
             .size(with(density) { widthPx.toDp() }, with(density) { heightPx.coerceAtLeast(100).toDp() })
-            .clip(RoundedCornerShape(14.dp))
-            .background(Color(0x280A84FF))
-            .border(2.dp, Color(0x990A84FF), RoundedCornerShape(14.dp)),
+            .clip(RoundedCornerShape(10.dp))
+            .background(DesktopTheme.accent.copy(alpha = 0.16f))
+            .border(1.5.dp, DesktopTheme.accent.copy(alpha = 0.68f), RoundedCornerShape(10.dp)),
     )
 }
 
@@ -674,6 +746,7 @@ private fun CursorOverlay() {
 
 @Composable
 private fun MouseCursor(x: Float, y: Float) {
+    val path = remember { Path() }
     Canvas(
         Modifier
             .graphicsLayer {
@@ -682,16 +755,15 @@ private fun MouseCursor(x: Float, y: Float) {
             }
             .size(18.dp, 24.dp),
     ) {
-        val path = Path().apply {
-            moveTo(0f, 0f)
-            lineTo(0f, size.height * 0.85f)
-            lineTo(size.width * 0.28f, size.height * 0.64f)
-            lineTo(size.width * 0.48f, size.height)
-            lineTo(size.width * 0.62f, size.height * 0.94f)
-            lineTo(size.width * 0.44f, size.height * 0.6f)
-            lineTo(size.width * 0.8f, size.height * 0.6f)
-            close()
-        }
+        path.reset()
+        path.moveTo(0f, 0f)
+        path.lineTo(0f, size.height * 0.85f)
+        path.lineTo(size.width * 0.28f, size.height * 0.64f)
+        path.lineTo(size.width * 0.48f, size.height)
+        path.lineTo(size.width * 0.62f, size.height * 0.94f)
+        path.lineTo(size.width * 0.44f, size.height * 0.6f)
+        path.lineTo(size.width * 0.8f, size.height * 0.6f)
+        path.close()
         drawPath(path, Color.White)
         drawPath(path, Color.Black, style = Stroke(1.1.dp.toPx()))
     }
@@ -700,7 +772,7 @@ private fun MouseCursor(x: Float, y: Float) {
 @Composable
 private fun DesktopMenu(x: Int, y: Int, items: List<Pair<String, () -> Unit>>) {
     val density = LocalDensity.current
-    val menuW = with(density) { 250.dp.roundToPx() }
+    val menuW = with(density) { 244.dp.roundToPx() }
     val contentHeightDp = items.sumOf { if (it.first.isEmpty()) 9L else 32L }.toInt() + 12
     val menuH = with(density) { contentHeightDp.dp.roundToPx() }
     val maxX = (DesktopController.desktopWidth - menuW - 8).coerceAtLeast(0)
@@ -708,18 +780,17 @@ private fun DesktopMenu(x: Int, y: Int, items: List<Pair<String, () -> Unit>>) {
     Column(
         Modifier
             .offset { IntOffset(x.coerceIn(0, maxX), y.coerceIn(0, maxY)) }
-            .width(250.dp.coerceAtMost(with(density) { DesktopController.desktopWidth.toDp() }))
-            .shadow(16.dp, RoundedCornerShape(10.dp))
-            .clip(RoundedCornerShape(10.dp))
-            .background(DesktopTheme.panelGlass)
-            .border(1.dp, DesktopTheme.borderLight, RoundedCornerShape(10.dp))
-            // Menu padding and separators are inside the menu, too.
+            .width(244.dp.coerceAtMost(with(density) { DesktopController.desktopWidth.toDp() }))
+            .shadow(18.dp, RoundedCornerShape(DesktopTheme.panelRadius))
+            .clip(RoundedCornerShape(DesktopTheme.panelRadius))
+            .background(DesktopTheme.panelBrush)
+            .border(1.dp, DesktopTheme.specularBorder, RoundedCornerShape(DesktopTheme.panelRadius))
             .pointerInput(Unit) {
                 awaitPointerEventScope {
                     while (true) awaitPointerEvent()
                 }
             }
-            .padding(6.dp),
+            .padding(5.dp),
     ) {
         items.forEach { (label, action) ->
             if (label.isEmpty()) {
@@ -735,8 +806,8 @@ private fun DesktopMenu(x: Int, y: Int, items: List<Pair<String, () -> Unit>>) {
                     DesktopController.contextMenu.value = null
                     action()
                 }) {
-                    Box(Modifier.height(32.dp).padding(horizontal = 10.dp), contentAlignment = Alignment.CenterStart) {
-                        Text(label, color = DesktopTheme.text, fontSize = 13.sp)
+                    Box(Modifier.height(30.dp).padding(horizontal = 10.dp), contentAlignment = Alignment.CenterStart) {
+                        Text(label, color = DesktopTheme.text, fontSize = 12.5.sp)
                     }
                 }
             }
@@ -751,16 +822,36 @@ private fun HoverRow(onClick: () -> Unit, content: @Composable () -> Unit) {
     Box(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(6.dp))
-            .background(if (hovered) DesktopTheme.accent.copy(alpha = 0.6f) else Color.Transparent)
+            .clip(RoundedCornerShape(4.dp))
+            .background(if (hovered) Color(0x1CFFFFFF) else Color.Transparent)
             .hoverable(source)
             .clickable(interactionSource = source, indication = null, onClick = onClick),
     ) { content() }
 }
 
-// icon app
+internal fun Modifier.onSecondaryClick(
+    key: Any? = Unit,
+    onPrimary: () -> Unit,
+    onSecondary: () -> Unit,
+): Modifier = composed {
+    val currentPrimary by rememberUpdatedState(onPrimary)
+    val currentSecondary by rememberUpdatedState(onSecondary)
+    pointerInput(key) {
+        var pressedSecondary = false
+        awaitPointerEventScope {
+            while (true) {
+                val e = awaitPointerEvent()
+                if (e.type == PointerEventType.Press) pressedSecondary = e.buttons.isSecondaryPressed
+                if (e.type == PointerEventType.Release && e.changes.any { it.previousPressed }) {
+                    if (pressedSecondary) currentSecondary() else currentPrimary()
+                }
+            }
+        }
+    }
+}
+
 @Composable
-private fun AppIcon(app: LaunchableApp, size: Dp, modifier: Modifier = Modifier) {
+internal fun AppIcon(app: LaunchableApp, size: Dp, modifier: Modifier = Modifier) {
     val bmp = rememberAppIcon(app)
     if (bmp != null) {
         Image(
@@ -768,19 +859,18 @@ private fun AppIcon(app: LaunchableApp, size: Dp, modifier: Modifier = Modifier)
             contentDescription = app.label,
             modifier = modifier
                 .size(size)
-                .clip(RoundedCornerShape(size * 0.24f)),
+                .clip(RoundedCornerShape(size * 0.2f)),
         )
     } else {
         Box(
             modifier
                 .size(size)
-                .clip(RoundedCornerShape(size * 0.24f))
+                .clip(RoundedCornerShape(size * 0.2f))
                 .background(Color(0x28FFFFFF)),
         )
     }
 }
 
-// desktop wallpaper & icons
 @Composable
 private fun DesktopShortcuts(
     apps: List<LaunchableApp>,
@@ -790,9 +880,9 @@ private fun DesktopShortcuts(
     modifier: Modifier = Modifier,
 ) {
     val iconDp = when (iconSizeIndex) {
-        0 -> 38.dp
-        2 -> 56.dp
-        else -> 46.dp
+        0 -> 36.dp
+        2 -> 52.dp
+        else -> 44.dp
     }
     val cellWidth = when (iconSizeIndex) {
         0 -> 78.dp
@@ -800,9 +890,9 @@ private fun DesktopShortcuts(
         else -> 86.dp
     }
     val rowStep = when (iconSizeIndex) {
-        0 -> 88
-        2 -> 108
-        else -> 96
+        0 -> 86
+        2 -> 106
+        else -> 94
     }
     BoxWithConstraints(modifier) {
         val rows = (maxHeight.value / rowStep.toFloat()).toInt().coerceAtLeast(1)
@@ -821,12 +911,12 @@ private fun DesktopShortcuts(
                                     val pos = coordinates.positionInRoot()
                                     itemOffset = IntOffset(pos.x.toInt(), pos.y.toInt())
                                 }
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(if (hovered) Color(0x29FFFFFF) else Color.Transparent)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(if (hovered) Color(0x26FFFFFF) else Color.Transparent)
                                 .border(
                                     1.dp,
-                                    if (hovered) Color(0x2EFFFFFF) else Color.Transparent,
-                                    RoundedCornerShape(12.dp),
+                                    if (hovered) Color(0x33FFFFFF) else Color.Transparent,
+                                    RoundedCornerShape(6.dp),
                                 )
                                 .hoverable(source)
                                 .pointerInput(app.component, iconSizeIndex) {
@@ -847,21 +937,18 @@ private fun DesktopShortcuts(
                                 .padding(vertical = 8.dp, horizontal = 4.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
-                            AppIcon(app, iconDp, Modifier.shadow(6.dp, RoundedCornerShape(11.dp)))
+                            AppIcon(app, iconDp, Modifier.shadow(6.dp, RoundedCornerShape(9.dp)))
                             Spacer(Modifier.height(6.dp))
                             Text(
                                 app.label,
                                 color = DesktopTheme.text,
-                                fontSize = 12.sp,
+                                fontSize = 11.5.sp,
                                 fontWeight = FontWeight.Medium,
                                 maxLines = 2,
                                 textAlign = TextAlign.Center,
                                 overflow = TextOverflow.Ellipsis,
-                                style = TextStyle(shadow = Shadow(Color(0xE6000000), Offset(0f, 1.5f), 6f)),
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .background(Color(0x52000000))
-                                    .padding(horizontal = 5.dp, vertical = 1.dp),
+                                style = TextStyle(shadow = Shadow(Color(0xF0000000), Offset(0f, 1.5f), 6f)),
+                                modifier = Modifier.padding(horizontal = 3.dp, vertical = 1.dp),
                             )
                         }
                     }
@@ -871,156 +958,173 @@ private fun DesktopShortcuts(
     }
 }
 
-// taskbar
+// Fluent Desktop Taskbar
 @Composable
 private fun Taskbar(
     pinned: List<LaunchableApp>,
     windows: List<AppWindow>,
-    allWindows: List<AppWindow>,
-    activeWorkspace: Int,
+    centered: Boolean,
     drawerOpen: Boolean,
     spotlightOpen: Boolean,
     imeBridgeOpen: Boolean,
     quickPanelOpen: Boolean,
-    onApps: () -> Unit,
-    onSpotlight: () -> Unit,
-    onCycleWindows: () -> Unit,
+    calendarPanelOpen: Boolean,
+    onStart: () -> Unit,
+    onSearch: () -> Unit,
     onShowDesktop: () -> Unit,
     onToggleImeBridge: () -> Unit,
     onToggleQuickPanel: () -> Unit,
+    onToggleCalendarPanel: () -> Unit,
     onItemContextMenu: (LaunchableApp, AppWindow?, Int, Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val density = LocalDensity.current
     val top = DesktopController.topWindow()
-    val pinnedPackages = pinned.map { it.component.packageName }.toSet()
-    val running = windows.map { it.app }.distinctBy { it.component.packageName }
-        .filterNot { it.component.packageName in pinnedPackages }
+    val pinnedPackages = remember(pinned) { pinned.mapTo(HashSet()) { it.component.packageName } }
+    val running = remember(windows, pinnedPackages) {
+        windows.map { it.app }.distinctBy { it.component.packageName }
+            .filterNot { it.component.packageName in pinnedPackages }
+    }
+    val windowsByPkg = remember(windows) { windows.groupBy { it.app.component.packageName } }
 
-    Row(
+    Column(
         modifier
             .fillMaxWidth()
             .height(with(density) { DesktopController.TASKBAR.toDp() })
-            .background(DesktopTheme.taskbar)
-            .padding(start = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+            .background(DesktopTheme.taskbarBrush),
     ) {
-        Row(
+        Box(
             Modifier
-                .weight(1f)
-                .fillMaxHeight()
-                .horizontalScroll(rememberScrollState()),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(Color(0xFF2D2D32)),
+        )
+        BoxWithConstraints(
+            Modifier
+                .fillMaxSize()
+                .padding(horizontal = 8.dp),
         ) {
-            TaskbarIconButton(active = drawerOpen, onClick = onApps) {
-                Canvas(Modifier.size(14.dp)) { drawAppsGlyph(Color.White) }
-            }
-            TaskbarIconButton(active = spotlightOpen, onClick = onSpotlight) {
-                Icon(DeskIcons.Search, contentDescription = stringResource(R.string.desk_search_title), tint = Color.White, modifier = Modifier.size(14.dp))
-            }
-            TaskbarIconButton(active = false, onClick = onCycleWindows) {
-                Icon(DeskIcons.Recents, contentDescription = stringResource(R.string.desk_recent), tint = Color.White, modifier = Modifier.size(14.dp))
-            }
-            TaskbarIconButton(active = false, onClick = onShowDesktop) {
-                Icon(DeskIcons.Home, contentDescription = stringResource(R.string.desk_home), tint = Color.White, modifier = Modifier.size(14.dp))
-            }
-            TaskbarIconButton(active = false, onClick = { DesktopController.topWindow()?.let { DesktopController.sendBack(it.id) } }) {
-                Icon(DeskIcons.ArrowBack, contentDescription = "Back", tint = Color.White, modifier = Modifier.size(14.dp))
-            }
-            TaskbarIconButton(active = imeBridgeOpen, onClick = onToggleImeBridge) {
-                Icon(DeskIcons.Keyboard, contentDescription = stringResource(R.string.desk_ime_bridge), tint = Color.White, modifier = Modifier.size(14.dp))
-            }
-
-            // Compact 1..4 workspace pills
+            // Reserve 256dp per side when centered so centered icons never overlap the right system tray.
+            val useCenter = centered && maxWidth >= 760.dp
+            val stripMaxWidth = if (useCenter) (maxWidth - 512.dp).coerceAtLeast(240.dp) else (maxWidth - 256.dp).coerceAtLeast(240.dp)
             Row(
-                Modifier.padding(horizontal = 4.dp),
+                Modifier
+                    .align(if (useCenter) Alignment.Center else Alignment.CenterStart)
+                    .padding(start = if (useCenter) 0.dp else 4.dp)
+                    .widthIn(max = stripMaxWidth)
+                    .horizontalScroll(rememberScrollState()),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
             ) {
-                for (ws in 0 until DesktopController.MAX_WORKSPACES) {
-                    val active = ws == activeWorkspace
-                    val hasWins = allWindows.any { it.workspace == ws }
-                    Box(
-                        Modifier
-                            .size(width = 24.dp, height = 28.dp)
-                            .clip(RoundedCornerShape(7.dp))
-                            .background(if (active) DesktopTheme.accent else Color(0x16FFFFFF))
-                            .clickable { DesktopController.switchWorkspace(ws) },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            "${ws + 1}",
-                            color = if (active) Color.White else DesktopTheme.textDim,
-                            fontSize = 11.sp,
-                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                        )
-                        if (!active && hasWins) {
-                            Box(
-                                Modifier
-                                    .align(Alignment.BottomCenter)
-                                    .padding(bottom = 2.dp)
-                                    .size(3.dp)
-                                    .clip(CircleShape)
-                                    .background(DesktopTheme.accentBright),
-                            )
-                        }
-                    }
+                TaskbarButtonTile(
+                    active = drawerOpen,
+                    contentDescription = stringResource(R.string.desk_start),
+                    onClick = onStart,
+                ) {
+                    Canvas(Modifier.size(24.dp)) { drawOlyvexisStartGlyph() }
+                }
+
+                TaskbarSearchPill(
+                    active = spotlightOpen,
+                    onClick = onSearch,
+                )
+
+                (pinned + running).forEach { app ->
+                    val appWindows = windowsByPkg[app.component.packageName].orEmpty()
+                    val w = appWindows.maxByOrNull { it.z }
+                    val focused = w != null && w.id == top?.id && !w.minimized
+                    val isRunning = w != null
+                    TaskbarAppPill(
+                        app = app,
+                        running = isRunning,
+                        focused = focused,
+                        minimized = w?.minimized == true,
+                        onClick = {
+                            if (w == null) DesktopController.open(app) else DesktopController.toggleFromTaskbar(w.id)
+                        },
+                        onRightClick = { gx, gy -> onItemContextMenu(app, w, gx, gy) },
+                    )
                 }
             }
 
-            // Vertical hairline divider between system controls and apps
-            Box(
-                Modifier
-                    .padding(horizontal = 4.dp)
-                    .width(1.dp)
-                    .height(24.dp)
-                    .background(Color(0x40FFFFFF)),
-            )
+            // Right system tray
+            Row(
+                Modifier.align(Alignment.CenterEnd),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                val hasFocused = top != null
+                if (hasFocused) {
+                    TraySmallButton(
+                        active = false,
+                        enabled = true,
+                        onClick = { top?.let { DesktopController.sendBack(it.id) } },
+                    ) {
+                        Icon(
+                            DeskIcons.ArrowBack,
+                            contentDescription = stringResource(R.string.desk_back),
+                            tint = Color.White,
+                            modifier = Modifier.size(14.dp),
+                        )
+                    }
+                }
 
-            (pinned + running).forEach { app ->
-                val appWindows = windows.filter { it.app.component.packageName == app.component.packageName }
-                val w = appWindows.maxByOrNull { it.z }
-                val focused = w != null && w.id == top?.id && !w.minimized
-                val isRunning = w != null
-                TaskbarAppPill(
-                    app = app,
-                    running = isRunning,
-                    focused = focused,
-                    minimized = w?.minimized == true,
-                    onClick = {
-                        if (w == null) DesktopController.open(app) else DesktopController.toggleFromTaskbar(w.id)
-                    },
-                    onRightClick = { gx, gy ->
-                        onItemContextMenu(app, w, gx, gy)
-                    },
+                TraySmallButton(
+                    active = imeBridgeOpen,
+                    enabled = true,
+                    onClick = onToggleImeBridge,
+                ) {
+                    Icon(
+                        DeskIcons.Keyboard,
+                        contentDescription = stringResource(R.string.desk_ime_bridge),
+                        tint = if (imeBridgeOpen) DesktopTheme.accent else Color.White,
+                        modifier = Modifier.size(15.dp),
+                    )
+                }
+
+                QuickTrayPill(
+                    active = quickPanelOpen,
+                    onClick = onToggleQuickPanel,
                 )
+
+                ClockTrayPill(
+                    active = calendarPanelOpen,
+                    onClick = onToggleCalendarPanel,
+                )
+
+                // Far-right Show Desktop edge strip
+                val showDeskSource = remember { MutableInteractionSource() }
+                val showDeskHovered by showDeskSource.collectIsHoveredAsState()
+                Row(
+                    Modifier
+                        .height(36.dp)
+                        .width(10.dp)
+                        .clickable(
+                            interactionSource = showDeskSource,
+                            indication = null,
+                            onClickLabel = stringResource(R.string.desk_quick_show_desktop),
+                            onClick = onShowDesktop,
+                        )
+                        .hoverable(showDeskSource),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        Modifier
+                            .width(1.dp)
+                            .height(18.dp)
+                            .background(if (showDeskHovered) Color(0x88FFFFFF) else Color(0x40FFFFFF)),
+                    )
+                    Spacer(Modifier.weight(1f))
+                }
             }
         }
-
-        SystemTray(
-            active = quickPanelOpen,
-            onClick = onToggleQuickPanel,
-        )
-
-        // Far right: Show desktop strip
-        val showDeskSource = remember { MutableInteractionSource() }
-        val showDeskHovered by showDeskSource.collectIsHoveredAsState()
-        Box(
-            Modifier
-                .width(8.dp)
-                .height(48.dp)
-                .background(if (showDeskHovered) Color(0x33FFFFFF) else Color.Transparent)
-                .hoverable(showDeskSource)
-                .clickable(interactionSource = showDeskSource, indication = null, onClick = onShowDesktop),
-        )
     }
 }
 
 @Composable
-private fun TaskbarIconButton(
+private fun TaskbarButtonTile(
     active: Boolean,
+    contentDescription: String,
     onClick: () -> Unit,
     content: @Composable () -> Unit,
 ) {
@@ -1028,23 +1132,57 @@ private fun TaskbarIconButton(
     val hovered by source.collectIsHoveredAsState()
     Box(
         Modifier
-            .size(width = 36.dp, height = 40.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .background(if (hovered) Color(0x24FFFFFF) else Color.Transparent)
+            .size(40.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(
+                when {
+                    active -> Color(0x28FFFFFF)
+                    hovered -> Color(0x16FFFFFF)
+                    else -> Color.Transparent
+                },
+            )
             .hoverable(source)
-            .clickable(interactionSource = source, indication = null, onClick = onClick),
+            .clickable(interactionSource = source, indication = null, onClickLabel = contentDescription, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Box(
-            Modifier
-                .size(30.dp)
-                .shadow(2.dp, RoundedCornerShape(8.dp))
-                .clip(RoundedCornerShape(8.dp))
-                .background(if (active) DesktopTheme.accent else Color(0xE6424242)),
-            contentAlignment = Alignment.Center,
-        ) {
-            content()
-        }
+        content()
+    }
+}
+
+@Composable
+private fun TaskbarSearchPill(
+    active: Boolean,
+    onClick: () -> Unit,
+) {
+    val source = remember { MutableInteractionSource() }
+    val hovered by source.collectIsHoveredAsState()
+    Row(
+        Modifier
+            .width(164.dp)
+            .height(34.dp)
+            .clip(RoundedCornerShape(17.dp))
+            .background(
+                when {
+                    active -> Color(0xFF333338)
+                    hovered -> Color(0xFF333338)
+                    else -> Color(0xFF28282C)
+                },
+            )
+            .border(1.dp, Color(0xFF3A3A40), RoundedCornerShape(17.dp))
+            .hoverable(source)
+            .clickable(interactionSource = source, indication = null, onClick = onClick)
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Icon(DeskIcons.Search, contentDescription = null, tint = Color(0xFF7DD3FC), modifier = Modifier.size(15.dp))
+        Text(
+            stringResource(R.string.desk_settings_search),
+            color = Color(0xCCFFFFFF),
+            fontSize = 12.5.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -1062,332 +1200,500 @@ private fun TaskbarAppPill(
     var menuPosition by remember { mutableStateOf(IntOffset.Zero) }
     Box(
         Modifier
-            .size(width = 38.dp, height = 40.dp)
+            .width(44.dp)
+            .height(40.dp)
             .onGloballyPositioned { coordinates ->
                 val position = coordinates.positionInRoot()
                 menuPosition = IntOffset(position.x.toInt(), position.y.toInt())
             }
-            .clip(RoundedCornerShape(10.dp))
-            .background(if (hovered) Color(0x24FFFFFF) else Color.Transparent)
+            .clip(RoundedCornerShape(8.dp))
+            .background(
+                when {
+                    focused -> Color(0x22FFFFFF)
+                    hovered -> Color(0x16FFFFFF)
+                    else -> Color.Transparent
+                },
+            )
+            .border(1.dp, if (focused) Color(0x20FFFFFF) else Color.Transparent, RoundedCornerShape(8.dp))
             .hoverable(source)
-            .pointerInput(app.component, running) {
-                awaitPointerEventScope {
-                    while (true) {
-                        val e = awaitPointerEvent()
-                        if (e.type == PointerEventType.Release) {
-                            if (e.buttons.isSecondaryPressed) onRightClick(menuPosition.x, menuPosition.y) else onClick()
-                        }
-                    }
-                }
-            },
-        contentAlignment = Alignment.Center,
+            .onSecondaryClick(
+                key = app.component,
+                onPrimary = onClick,
+                onSecondary = { onRightClick(menuPosition.x, menuPosition.y) },
+            ),
     ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            AppIcon(app, 28.dp, Modifier.alpha(if (minimized) 0.55f else 1f))
-            if (running) {
-                Box(
-                    Modifier
-                        .size(4.dp)
-                        .clip(CircleShape)
-                        .background(if (focused) DesktopTheme.accent else Color(0x8CFFFFFF)),
-                )
-            }
+        AppIcon(
+            app,
+            28.dp,
+            Modifier
+                .align(Alignment.Center)
+                .shadow(4.dp, RoundedCornerShape(7.dp))
+                .alpha(if (minimized) 0.55f else 1f),
+        )
+        if (running) {
+            Box(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 2.dp)
+                    .width(if (focused) 16.dp else 6.dp)
+                    .height(3.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(if (focused) DesktopTheme.accent else Color(0x9EFFFFFF)),
+            )
         }
     }
 }
 
 @Composable
-private fun SystemTray(active: Boolean, onClick: () -> Unit) {
+private fun TraySmallButton(
+    active: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    val source = remember { MutableInteractionSource() }
+    val hovered by source.collectIsHoveredAsState()
+    Box(
+        Modifier
+            .size(width = 30.dp, height = 36.dp)
+            .clip(RoundedCornerShape(4.dp))
+            .background(
+                when {
+                    active -> Color(0x24FFFFFF)
+                    enabled && hovered -> Color(0x14FFFFFF)
+                    else -> Color.Transparent
+                },
+            )
+            .hoverable(source)
+            .clickable(enabled = enabled, interactionSource = source, indication = null, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        content()
+    }
+}
+
+@Composable
+private fun QuickTrayPill(active: Boolean, onClick: () -> Unit) {
     val context = LocalContext.current
-    var now by remember { mutableStateOf(Date()) }
     var battery by remember { mutableStateOf(readBattery(context)) }
     var wifi by remember { mutableStateOf(hasWifi(context)) }
+    var muted by remember { mutableStateOf(DesktopController.readMediaVolume(context) <= 0.01f) }
     LaunchedEffect(Unit) {
         while (true) {
-            now = Date()
             battery = readBattery(context)
             wifi = hasWifi(context)
-            delay(15_000)
+            muted = DesktopController.readMediaVolume(context) <= 0.01f
+            delay(5_000)
         }
     }
     val source = remember { MutableInteractionSource() }
     val hovered by source.collectIsHoveredAsState()
     Row(
         Modifier
-            .height(48.dp)
+            .height(36.dp)
+            .clip(RoundedCornerShape(4.dp))
             .background(
                 when {
-                    active -> Color(0x2BFFFFFF)
-                    hovered -> Color(0x18FFFFFF)
+                    active -> Color(0x26FFFFFF)
+                    hovered -> Color(0x16FFFFFF)
                     else -> Color.Transparent
                 },
             )
             .hoverable(source)
             .clickable(interactionSource = source, indication = null, onClick = onClick)
-            .padding(horizontal = 14.dp),
+            .padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Canvas(Modifier.size(16.dp)) { drawWifiGlyph(if (wifi) DesktopTheme.text else DesktopTheme.textDim.copy(alpha = 0.4f)) }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Canvas(Modifier.size(width = 20.dp, height = 11.dp)) {
-                drawBatteryGlyph(DesktopTheme.text, battery.first / 100f, battery.second)
-            }
-            Spacer(Modifier.width(4.dp))
-            Text("${battery.first}%", color = DesktopTheme.text, fontSize = 12.sp)
+        Canvas(Modifier.size(14.dp)) {
+            drawWifiGlyph(if (wifi) DesktopTheme.text else DesktopTheme.textDim.copy(alpha = 0.4f))
         }
-        val timeFmt = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
-        val dateFmt = remember { SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()) }
-        Column(horizontalAlignment = Alignment.End) {
-            Text(timeFmt.format(now), color = DesktopTheme.text, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-            Text(dateFmt.format(now), color = DesktopTheme.textDim, fontSize = 11.sp)
+        Icon(
+            if (muted) DeskIcons.VolumeMute else DeskIcons.VolumeHigh,
+            contentDescription = null,
+            tint = DesktopTheme.text,
+            modifier = Modifier.size(14.dp),
+        )
+        Canvas(Modifier.size(width = 18.dp, height = 10.dp)) {
+            drawBatteryGlyph(DesktopTheme.text, battery.first / 100f, battery.second)
         }
     }
 }
 
-// Quick Panel (settings & windows)
 @Composable
-private fun QuickPanel(
-    windows: List<AppWindow>,
+private fun ClockTrayPill(active: Boolean, onClick: () -> Unit) {
+    val now = rememberClockDate()
+    val source = remember { MutableInteractionSource() }
+    val hovered by source.collectIsHoveredAsState()
+    val timeFmt = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
+    val dateFmt = remember { SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()) }
+    Column(
+        Modifier
+            .height(36.dp)
+            .clip(RoundedCornerShape(4.dp))
+            .background(
+                when {
+                    active -> Color(0x26FFFFFF)
+                    hovered -> Color(0x16FFFFFF)
+                    else -> Color.Transparent
+                },
+            )
+            .hoverable(source)
+            .clickable(interactionSource = source, indication = null, onClick = onClick)
+            .padding(horizontal = 8.dp),
+        horizontalAlignment = Alignment.End,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Text(timeFmt.format(now), color = DesktopTheme.text, fontSize = 12.5.sp, fontWeight = FontWeight.Medium, lineHeight = 14.sp)
+        Text(dateFmt.format(now), color = Color(0xFF9CA8BC), fontSize = 10.5.sp, lineHeight = 12.sp)
+    }
+}
+
+// Fluent Desktop Quick Settings Flyout
+@Composable
+private fun QuickSettingsPanel(
     nightLight: Boolean,
-    wallpaper: Int,
     brightness: Float,
     imeBridgeOpen: Boolean,
     windowImeEnabled: Boolean,
     onToggleNightLight: () -> Unit,
-    onDynamicWallpaper: () -> Unit,
-    onMinimizeAll: () -> Unit,
     onBrightnessChange: (Float) -> Unit,
-    onFocusWindow: (Int) -> Unit,
-    onCloseWindow: (Int) -> Unit,
     onOpenDesktopSettings: () -> Unit,
     onOpenAndroidSettings: () -> Unit,
 ) {
-    val now = rememberClockDate()
+    val context = LocalContext.current
+    val autoHide by DesktopController.autoHideTaskbar.collectAsState()
+    val stickyNoteOpen by DesktopController.stickyNoteOpen.collectAsState()
+    val doNotDisturb by DesktopController.doNotDisturb.collectAsState()
+    val recording by ScreenCapture.recording.collectAsState()
+    var battery by remember { mutableStateOf(readBattery(context)) }
+    var quickPage by remember { mutableIntStateOf(0) }
+    var volume by remember { mutableFloatStateOf(DesktopController.readMediaVolume(context)) }
+    LaunchedEffect(Unit) {
+        var tick = 0
+        while (true) {
+            volume = DesktopController.readMediaVolume(context)
+            if (tick % 10 == 0) battery = readBattery(context)
+            tick++
+            delay(1_500)
+        }
+    }
+
     Column(
         Modifier
-            .width(340.dp)
-            .shadow(24.dp, RoundedCornerShape(18.dp))
-            .clip(RoundedCornerShape(18.dp))
-            .background(DesktopTheme.panelGlass)
-            .border(1.dp, DesktopTheme.borderLight, RoundedCornerShape(18.dp))
-            .pointerInput(Unit) { detectTapGestures { } }
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+            .widthIn(max = 412.dp)
+            .fillMaxWidth()
+            .shadow(28.dp, RoundedCornerShape(DesktopTheme.panelRadius))
+            .clip(RoundedCornerShape(DesktopTheme.panelRadius))
+            .background(DesktopTheme.panelBrush)
+            .border(
+                1.dp,
+                DesktopTheme.specularBorder,
+                RoundedCornerShape(DesktopTheme.panelRadius),
+            )
+            .pointerInput(Unit) { detectTapGestures { } },
     ) {
-        val timeFmt = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
-        val dateFmt = remember { SimpleDateFormat("EEEE, dd MMMM yyyy", Locale.getDefault()) }
-        Column {
-            Text(
-                timeFmt.format(now),
-                color = DesktopTheme.text,
-                fontSize = 26.sp,
-                fontWeight = FontWeight.Bold,
-            )
-            Text(
-                dateFmt.format(now),
-                color = DesktopTheme.textDim,
-                fontSize = 12.sp,
-            )
-        }
-
-        // Quick toggles, two per row
-        val showWidgets by DesktopController.showWidgets.collectAsState()
-        val autoHide by DesktopController.autoHideTaskbar.collectAsState()
-        val stickyNoteOpen by DesktopController.stickyNoteOpen.collectAsState()
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                QuickTile(
-                    icon = DeskIcons.NightLight,
-                    label = stringResource(R.string.desk_quick_night),
-                    active = nightLight,
-                    onClick = onToggleNightLight,
-                    modifier = Modifier.weight(1f),
-                )
-                QuickTile(
-                    icon = DeskIcons.Wallpaper,
-                    label = stringResource(if (wallpaper == -1) R.string.desk_quick_dynamic_on else R.string.desk_quick_dynamic_off),
-                    active = wallpaper == -1,
-                    onClick = onDynamicWallpaper,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                QuickTile(
-                    icon = DeskIcons.AppsGrid,
-                    label = stringResource(R.string.desk_quick_widgets),
-                    active = showWidgets,
-                    onClick = { DesktopController.toggleWidgets() },
-                    modifier = Modifier.weight(1f),
-                )
-                QuickTile(
-                    icon = DeskIcons.Monitor,
-                    label = stringResource(R.string.desk_quick_autohide),
-                    active = autoHide,
-                    onClick = { DesktopController.toggleAutoHideTaskbar() },
-                    modifier = Modifier.weight(1f),
-                )
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                QuickTile(
-                    icon = DeskIcons.AppsGrid,
-                    label = stringResource(R.string.desk_note_title),
-                    active = stickyNoteOpen,
-                    onClick = { DesktopController.toggleStickyNote() },
-                    modifier = Modifier.weight(1f),
-                )
-                QuickTile(
-                    icon = DeskIcons.Search,
-                    label = stringResource(R.string.desk_clipboard_title),
-                    active = false,
-                    onClick = {
-                        DesktopController.quickPanelOpen.value = false
-                        DesktopController.clipboardOpen.value = true
-                    },
-                    modifier = Modifier.weight(1f),
-                )
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                QuickTile(
-                    icon = DeskIcons.Home,
-                    label = stringResource(R.string.desk_quick_show_desktop),
-                    active = false,
-                    onClick = onMinimizeAll,
-                    modifier = Modifier.weight(1f),
-                )
-                QuickTile(
-                    icon = DeskIcons.Monitor,
-                    label = stringResource(R.string.desk_lock_action),
-                    active = false,
-                    onClick = { DesktopController.lockDesktop() },
-                    modifier = Modifier.weight(1f),
-                )
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                QuickTile(
-                    icon = DeskIcons.Keyboard,
-                    label = stringResource(R.string.desk_ime_bridge),
-                    active = imeBridgeOpen,
-                    onClick = {
-                        DesktopController.quickPanelOpen.value = false
-                        DesktopController.toggleImeBridge()
-                    },
-                    modifier = Modifier.weight(1f),
-                )
-                QuickTile(
-                    icon = DeskIcons.Keyboard,
-                    label = stringResource(R.string.desk_window_ime),
-                    active = windowImeEnabled,
-                    onClick = { DesktopController.setWindowImeEnabled(!windowImeEnabled) },
-                    modifier = Modifier.weight(1f),
-                )
-            }
-            // Screenshot and screen recording (iDesk's ScreenRecorder).
-            val recording by ScreenCapture.recording.collectAsState()
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                QuickTile(
-                    icon = DeskIcons.Wallpaper,
-                    label = stringResource(R.string.capture_screenshot),
-                    active = false,
-                    onClick = {
-                        DesktopController.quickPanelOpen.value = false
-                        ScreenCapture.screenshot()
-                    },
-                    modifier = Modifier.weight(1f),
-                )
-                QuickTile(
-                    icon = DeskIcons.Stop,
-                    label = stringResource(if (recording) R.string.capture_stop_recording else R.string.capture_record),
-                    active = recording,
-                    onClick = {
-                        DesktopController.quickPanelOpen.value = false
-                        ScreenCapture.toggleRecording()
-                    },
-                    modifier = Modifier.weight(1f),
-                )
-            }
-        }
-
-        // Brightness slider
+        // Upper 3x2 Tiles + Vertical Page Dots Indicator
         Row(
             Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .background(Color(0x16FFFFFF))
-                .padding(horizontal = 12.dp, vertical = 4.dp),
+                .padding(start = 20.dp, end = 10.dp, top = 20.dp, bottom = 18.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Icon(DeskIcons.Brightness, contentDescription = null, tint = DesktopTheme.text, modifier = Modifier.size(18.dp))
-            Slider(
-                value = brightness,
-                onValueChange = onBrightnessChange,
-                valueRange = 0.35f..1f,
-                modifier = Modifier.weight(1f),
-                colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = DesktopTheme.accent),
-            )
-            Text("${(brightness * 100).toInt()}%", color = DesktopTheme.textDim, fontSize = 11.sp)
-        }
-
-        // Running windows list
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(
-                if (windows.isEmpty()) stringResource(R.string.desk_quick_no_windows)
-                else stringResource(R.string.desk_quick_open_windows, windows.size),
-                color = DesktopTheme.textDim,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-            )
-            if (windows.isNotEmpty()) {
-                LazyColumn(Modifier.fillMaxWidth().height((windows.size.coerceAtMost(4) * 44).dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    items(windows, key = { it.id }) { w ->
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .height(40.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(Color(0x12FFFFFF))
-                                .clickable { onFocusWindow(w.id) }
-                                .padding(horizontal = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            AppIcon(w.app, 20.dp)
-                            Text(w.app.label, color = DesktopTheme.text, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                            Box(
-                                Modifier
-                                    .size(22.dp)
-                                    .clip(CircleShape)
-                                    .background(Color(0x1EFFFFFF))
-                                    .clickable { onCloseWindow(w.id) },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(DeskIcons.Close, contentDescription = stringResource(R.string.desk_close), tint = DesktopTheme.textDim, modifier = Modifier.size(12.dp))
-                            }
-                        }
+            Column(
+                Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                if (quickPage == 0) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        QuickTile(
+                            icon = DeskIcons.NightLight,
+                            label = stringResource(R.string.desk_quick_night),
+                            active = nightLight,
+                            onClick = onToggleNightLight,
+                            modifier = Modifier.weight(1f),
+                        )
+                        QuickTile(
+                            icon = DeskIcons.Monitor,
+                            label = stringResource(R.string.desk_quick_autohide),
+                            active = autoHide,
+                            onClick = { DesktopController.toggleAutoHideTaskbar() },
+                            modifier = Modifier.weight(1f),
+                        )
+                        QuickTile(
+                            icon = DeskIcons.Keyboard,
+                            label = stringResource(R.string.desk_ime_bridge),
+                            active = imeBridgeOpen,
+                            onClick = {
+                                DesktopController.quickPanelOpen.value = false
+                                DesktopController.toggleImeBridge()
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        QuickTile(
+                            icon = DeskIcons.Camera,
+                            label = stringResource(R.string.capture_screenshot),
+                            active = false,
+                            onClick = {
+                                DesktopController.quickPanelOpen.value = false
+                                ScreenCapture.screenshot()
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
+                        QuickTile(
+                            icon = if (recording) DeskIcons.Stop else DeskIcons.Record,
+                            label = stringResource(if (recording) R.string.capture_stop_recording else R.string.capture_record),
+                            active = recording,
+                            onClick = {
+                                DesktopController.quickPanelOpen.value = false
+                                ScreenCapture.toggleRecording()
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
+                        QuickTile(
+                            icon = DeskIcons.Note,
+                            label = stringResource(R.string.desk_note_title),
+                            active = stickyNoteOpen,
+                            onClick = { DesktopController.toggleStickyNote() },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                } else {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        QuickTile(
+                            icon = DeskIcons.Clipboard,
+                            label = stringResource(R.string.desk_clipboard_title),
+                            active = false,
+                            onClick = {
+                                DesktopController.quickPanelOpen.value = false
+                                DesktopController.clipboardOpen.value = true
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
+                        QuickTile(
+                            icon = DeskIcons.Keyboard,
+                            label = stringResource(R.string.desk_window_ime),
+                            active = windowImeEnabled,
+                            onClick = { DesktopController.setWindowImeEnabled(!windowImeEnabled) },
+                            modifier = Modifier.weight(1f),
+                        )
+                        QuickTile(
+                            icon = DeskIcons.DoNotDisturb,
+                            label = stringResource(R.string.desk_quick_dnd),
+                            active = doNotDisturb,
+                            onClick = { DesktopController.toggleDoNotDisturb() },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        QuickTile(
+                            icon = DeskIcons.Lock,
+                            label = stringResource(R.string.desk_lock_action),
+                            active = false,
+                            onClick = { DesktopController.lockDesktop() },
+                            modifier = Modifier.weight(1f),
+                        )
+                        QuickTile(
+                            icon = DeskIcons.Minimize,
+                            label = stringResource(R.string.desk_quick_show_desktop),
+                            active = false,
+                            onClick = { DesktopController.minimizeAll() },
+                            modifier = Modifier.weight(1f),
+                        )
+                        QuickTile(
+                            icon = DeskIcons.Settings,
+                            label = stringResource(R.string.desk_quick_android_settings),
+                            active = false,
+                            onClick = onOpenAndroidSettings,
+                            modifier = Modifier.weight(1f),
+                        )
                     }
                 }
             }
+
+            Spacer(Modifier.width(4.dp))
+
+            // Right-edge vertical 2-page dots + chevron (Quick Settings pager)
+            val pagerSource = remember { MutableInteractionSource() }
+            val pagerHovered by pagerSource.collectIsHoveredAsState()
+            Column(
+                Modifier
+                    .width(24.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(if (pagerHovered) Color(0x14FFFFFF) else Color.Transparent)
+                    .hoverable(pagerSource)
+                    .clickable(interactionSource = pagerSource, indication = null) { quickPage = if (quickPage == 0) 1 else 0 }
+                    .padding(vertical = 10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Box(
+                    Modifier
+                        .size(if (quickPage == 0) 6.dp else 4.dp)
+                        .clip(CircleShape)
+                        .background(if (quickPage == 0) DesktopTheme.text else DesktopTheme.textDim.copy(alpha = 0.5f)),
+                )
+                Box(
+                    Modifier
+                        .size(if (quickPage == 1) 6.dp else 4.dp)
+                        .clip(CircleShape)
+                        .background(if (quickPage == 1) DesktopTheme.text else DesktopTheme.textDim.copy(alpha = 0.5f)),
+                )
+                Icon(
+                    DeskIcons.ChevronDown,
+                    contentDescription = null,
+                    tint = DesktopTheme.textDim,
+                    modifier = Modifier
+                        .size(11.dp)
+                        .graphicsLayer { rotationZ = if (quickPage == 1) 180f else 0f },
+                )
+            }
         }
 
-        // Android Quick Settings footer: Desktop Settings & Android System Settings
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            QuickTile(
-                icon = DeskIcons.Settings,
-                label = stringResource(R.string.desk_quick_settings),
-                active = false,
-                onClick = onOpenDesktopSettings,
-                modifier = Modifier.weight(1f),
+        // Full-width divider above sliders
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFF303030)))
+
+        // Brightness & Volume sliders in solid dark tray
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .background(Color(0xFF1F1F1F))
+                .padding(horizontal = 20.dp, vertical = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Icon(DeskIcons.Brightness, contentDescription = null, tint = DesktopTheme.text, modifier = Modifier.size(18.dp))
+                FluentSlider(
+                    value = brightness,
+                    onValueChange = onBrightnessChange,
+                    modifier = Modifier.weight(1f),
+                    valueRange = 0.35f..1f,
+                )
+                Spacer(Modifier.width(14.dp))
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Icon(
+                    if (volume <= 0.01f) DeskIcons.VolumeMute else DeskIcons.VolumeHigh,
+                    contentDescription = stringResource(R.string.desk_quick_volume),
+                    tint = DesktopTheme.text,
+                    modifier = Modifier
+                        .size(18.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .clickable { volume = DesktopController.toggleMute(context) },
+                )
+                FluentSlider(
+                    value = volume,
+                    onValueChange = {
+                        volume = it
+                        DesktopController.setMediaVolume(context, it)
+                    },
+                    modifier = Modifier.weight(1f),
+                    valueRange = 0f..1f,
+                )
+                Icon(
+                    DeskIcons.ChevronRight,
+                    contentDescription = stringResource(R.string.desk_quick_android_settings),
+                    tint = DesktopTheme.textDim,
+                    modifier = Modifier
+                        .size(14.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .clickable { onOpenAndroidSettings() },
+                )
+            }
+        }
+
+        // Bottom Fluent footer bar
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFF303030)))
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .height(48.dp)
+                .background(DesktopTheme.panelFooter)
+                .padding(horizontal = 18.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Canvas(Modifier.size(width = 18.dp, height = 10.dp)) {
+                drawBatteryGlyph(DesktopTheme.text, battery.first / 100f, battery.second)
+            }
+            Spacer(Modifier.width(6.dp))
+            Text("${battery.first}%", color = DesktopTheme.text, fontSize = 12.sp)
+            Spacer(Modifier.weight(1f))
+            FooterIconButton(icon = DeskIcons.Settings, label = stringResource(R.string.desk_quick_settings), onClick = onOpenDesktopSettings)
+        }
+    }
+}
+
+@Composable
+internal fun FluentSlider(
+    value: Float,
+    onValueChange: (Float) -> Unit,
+    modifier: Modifier = Modifier,
+    valueRange: ClosedFloatingPointRange<Float> = 0f..1f,
+) {
+    val currentOnChange by rememberUpdatedState(onValueChange)
+    var trackWidthPx by remember { mutableFloatStateOf(1f) }
+    val span = (valueRange.endInclusive - valueRange.start).coerceAtLeast(0.0001f)
+    val fraction = ((value - valueRange.start) / span).coerceIn(0f, 1f)
+    val density = LocalDensity.current
+    val thumbSizePx = with(density) { 20.dp.toPx() }
+
+    fun valueAt(xPx: Float): Float {
+        val usable = (trackWidthPx - thumbSizePx).coerceAtLeast(1f)
+        val f = ((xPx - thumbSizePx / 2f) / usable).coerceIn(0f, 1f)
+        return valueRange.start + f * span
+    }
+
+    Box(
+        modifier
+            .height(24.dp)
+            .onSizeChanged { trackWidthPx = it.width.toFloat().coerceAtLeast(1f) }
+            .pointerInput(valueRange) {
+                detectTapGestures { pos -> currentOnChange(valueAt(pos.x)) }
+            }
+            .pointerInput(valueRange) {
+                detectHorizontalDragGestures(
+                    onDragStart = { pos -> currentOnChange(valueAt(pos.x)) },
+                ) { change, _ ->
+                    change.consume()
+                    currentOnChange(valueAt(change.position.x))
+                }
+            },
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        // Track (4dp rounded pill)
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(4.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(Color(0xFF555555)),
+        ) {
+            Box(
+                Modifier
+                    .fillMaxWidth(fraction)
+                    .fillMaxHeight()
+                    .background(DesktopTheme.accent),
             )
-            QuickTile(
-                icon = DeskIcons.Monitor,
-                label = stringResource(R.string.desk_quick_android_settings),
-                active = false,
-                onClick = onOpenAndroidSettings,
-                modifier = Modifier.weight(1f),
+        }
+
+        // Thumb (20dp flat dark circle with crisp rim + 10dp accent core)
+        val offsetPx = ((trackWidthPx - thumbSizePx).coerceAtLeast(0f) * fraction).toInt()
+        Box(
+            Modifier
+                .offset { IntOffset(offsetPx, 0) }
+                .size(20.dp)
+                .clip(CircleShape)
+                .background(Color(0xFF3A3A3A))
+                .border(1.dp, Color(0xFF4A4A4A), CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                Modifier
+                    .size(10.dp)
+                    .clip(CircleShape)
+                    .background(DesktopTheme.accent),
             )
         }
     }
@@ -1403,25 +1709,173 @@ private fun QuickTile(
 ) {
     val source = remember { MutableInteractionSource() }
     val hovered by source.collectIsHoveredAsState()
-    Row(
-        modifier
-            .height(48.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(
-                when {
-                    active -> DesktopTheme.accent.copy(alpha = 0.78f)
-                    hovered -> Color(0x26FFFFFF)
-                    else -> Color(0x16FFFFFF)
-                },
-            )
-            .hoverable(source)
-            .clickable(interactionSource = source, indication = null, onClick = onClick)
-            .padding(horizontal = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    Column(
+        modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(7.dp),
     ) {
-        Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(17.dp))
-        Text(label, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(54.dp)
+                .clip(RoundedCornerShape(4.dp))
+                .background(
+                    when {
+                        active -> DesktopTheme.accent
+                        hovered -> DesktopTheme.cardHover
+                        else -> DesktopTheme.card
+                    },
+                )
+                .border(1.dp, if (active) DesktopTheme.accent else Color(0xFF383838), RoundedCornerShape(4.dp))
+                .hoverable(source)
+                .clickable(interactionSource = source, indication = null, onClick = onClick),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                icon,
+                contentDescription = label,
+                tint = if (active) DesktopTheme.onAccent else DesktopTheme.text,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+        Box(
+            Modifier.fillMaxWidth().height(28.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                label,
+                color = DesktopTheme.text,
+                fontSize = 11.5.sp,
+                lineHeight = 13.5.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+            )
+        }
+    }
+}
+
+@Composable
+private fun FooterIconButton(icon: ImageVector, label: String, onClick: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    val hovered by source.collectIsHoveredAsState()
+    Box(
+        Modifier
+            .size(34.dp)
+            .clip(CircleShape)
+            .background(if (hovered) Color(0x1EFFFFFF) else Color.Transparent)
+            .hoverable(source)
+            .clickable(interactionSource = source, indication = null, onClickLabel = label, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = label, tint = DesktopTheme.text, modifier = Modifier.size(15.dp))
+    }
+}
+
+// Desktop Calendar & Open Windows Flyout
+@Composable
+private fun CalendarPanel(
+    windows: List<AppWindow>,
+    doNotDisturb: Boolean,
+    onToggleDnd: () -> Unit,
+    onFocusWindow: (Int) -> Unit,
+    onCloseWindow: (Int) -> Unit,
+) {
+    val now = rememberClockDate()
+    val dateFmt = remember { SimpleDateFormat("EEEE, dd MMMM yyyy", Locale.getDefault()) }
+    val density = LocalDensity.current
+    val maxPanelH = with(density) { (DesktopController.desktopHeight - DesktopController.TASKBAR - 24).coerceAtLeast(240).toDp() }
+    Column(
+        Modifier
+            .widthIn(max = 336.dp)
+            .fillMaxWidth()
+            .heightIn(max = maxPanelH)
+            .shadow(24.dp, RoundedCornerShape(DesktopTheme.panelRadius))
+            .clip(RoundedCornerShape(DesktopTheme.panelRadius))
+            .background(DesktopTheme.panelBrush)
+            .border(1.dp, DesktopTheme.specularBorder, RoundedCornerShape(DesktopTheme.panelRadius))
+            .pointerInput(Unit) { detectTapGestures { } }
+            .verticalScroll(rememberScrollState())
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                dateFmt.format(now).replaceFirstChar { it.uppercase() },
+                color = DesktopTheme.text,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.weight(1f),
+            )
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(if (doNotDisturb) DesktopTheme.accent else DesktopTheme.card)
+                    .clickable { onToggleDnd() }
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+            ) {
+                Text(
+                    stringResource(R.string.desk_quick_dnd),
+                    color = if (doNotDisturb) DesktopTheme.onAccent else DesktopTheme.textDim,
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.Medium,
+                )
+            }
+        }
+
+        MonthCalendarWidget(now)
+
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                if (windows.isEmpty()) stringResource(R.string.desk_quick_no_windows)
+                else stringResource(R.string.desk_quick_open_windows, windows.size),
+                color = DesktopTheme.textDim,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+            if (windows.isNotEmpty()) {
+                LazyColumn(
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 180.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    items(windows, key = { it.id }) { w ->
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .height(38.dp)
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(DesktopTheme.card)
+                                .clickable { onFocusWindow(w.id) }
+                                .padding(horizontal = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            AppIcon(w.app, 18.dp)
+                            Text(
+                                w.app.label,
+                                color = DesktopTheme.text,
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Box(
+                                Modifier
+                                    .size(22.dp)
+                                    .clip(RoundedCornerShape(4.dp))
+                                    .background(Color(0x16FFFFFF))
+                                    .clickable { onCloseWindow(w.id) },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(DeskIcons.Close, contentDescription = stringResource(R.string.desk_close), tint = DesktopTheme.textDim, modifier = Modifier.size(11.dp))
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -1430,26 +1884,26 @@ private fun QuickTile(
 private fun WindowSwitcher(windows: List<AppWindow>, topId: Int?) {
     Row(
         Modifier
-            .shadow(24.dp, RoundedCornerShape(20.dp))
-            .clip(RoundedCornerShape(20.dp))
-            .background(DesktopTheme.panelGlass)
-            .border(1.dp, DesktopTheme.borderLight, RoundedCornerShape(20.dp))
-            .padding(16.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+            .shadow(24.dp, RoundedCornerShape(DesktopTheme.panelRadius))
+            .clip(RoundedCornerShape(DesktopTheme.panelRadius))
+            .background(DesktopTheme.panelBrush)
+            .border(1.dp, DesktopTheme.specularBorder, RoundedCornerShape(DesktopTheme.panelRadius))
+            .padding(14.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         windows.sortedByDescending { it.z }.take(7).forEach { w ->
             val selected = w.id == topId
             Column(
                 Modifier
-                    .width(116.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(if (selected) DesktopTheme.accent.copy(alpha = 0.42f) else Color.Transparent)
-                    .border(1.dp, if (selected) DesktopTheme.accentBright else Color.Transparent, RoundedCornerShape(14.dp))
-                    .padding(12.dp),
+                    .width(114.dp)
+                    .clip(RoundedCornerShape(DesktopTheme.cardRadius))
+                    .background(if (selected) DesktopTheme.accent.copy(alpha = 0.18f) else Color.Transparent)
+                    .border(1.5.dp, if (selected) DesktopTheme.accent else Color.Transparent, RoundedCornerShape(DesktopTheme.cardRadius))
+                    .padding(10.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                AppIcon(w.app, 48.dp)
+                AppIcon(w.app, 44.dp)
                 Text(
                     w.app.label,
                     color = DesktopTheme.text,
@@ -1472,36 +1926,51 @@ private fun readBattery(context: Context): Pair<Int, Boolean> {
     return (if (level >= 0) level * 100 / scale else 0) to plugged
 }
 
-@Suppress("DEPRECATION")
 private fun hasWifi(context: Context): Boolean {
-    val cm = context.getSystemService(ConnectivityManager::class.java)
-    return cm.allNetworks.any { cm.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true }
+    val cm = context.getSystemService(ConnectivityManager::class.java) ?: return false
+    val active = cm.activeNetwork ?: return false
+    return cm.getNetworkCapabilities(active)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
 }
 
-// app drawer
-/**
- * App drawer: frosted floating panel at bottom-left above the app button, featuring a search
- * field (type immediately to filter), Recent and All Apps sections in a 3-column grid.
- * Right-click an app to pin/unpin it to the desktop and taskbar.
- */
+// Fluent Desktop Start Menu (unified scrollable layout)
 @Composable
-private fun AppDrawer(
+private fun StartMenu(
     apps: List<LaunchableApp>,
+    pinnedApps: List<LaunchableApp>,
     recentPackages: List<String>,
-    isPinned: (String) -> Boolean,
+    centered: Boolean,
     onLaunch: (LaunchableApp) -> Unit,
     onTogglePin: (LaunchableApp) -> Unit,
+    onOpenSettings: () -> Unit,
+    onLock: () -> Unit,
+    onExitDesktop: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     var query by remember { mutableStateOf("") }
-    val shown = remember(apps, query) {
-        val q = foldAccents(query.trim())
-        if (q.isEmpty()) apps else apps.filter { foldAccents(it.label).contains(q) }
-    }
+    var allAsGrid by remember { mutableStateOf(false) }
+
+    val pinnedPkgSet = remember(pinnedApps) { pinnedApps.mapTo(HashSet()) { it.component.packageName } }
+    val sortedApps = remember(apps) { apps.sortedBy { foldAccents(it.label) } }
     val recentApps = remember(apps, recentPackages) {
         val byPkg = apps.associateBy { it.component.packageName }
-        recentPackages.mapNotNull { byPkg[it] }.take(LAUNCHER_COLUMNS)
+        recentPackages.mapNotNull { byPkg[it] }.take(6)
     }
+    val hasRecent = recentApps.isNotEmpty()
+    val recommendedApps = remember(recentApps, sortedApps) {
+        recentApps.ifEmpty { sortedApps.take(3) }
+    }
+    val recommendedRows = remember(recommendedApps) { recommendedApps.chunked(3) }
+    val filteredApps = remember(sortedApps, query) {
+        val q = foldAccents(query.trim())
+        if (q.isEmpty()) sortedApps else sortedApps.filter { foldAccents(it.label).contains(q) }
+    }
+    val groupedAll = remember(sortedApps) {
+        sortedApps.groupBy {
+            val ch = foldAccents(it.label).firstOrNull()?.uppercaseChar() ?: '#'
+            if (ch in 'A'..'Z') ch.toString() else "#"
+        }
+    }
+
     val focus = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
     val softKeyboard = LocalSoftwareKeyboardController.current
@@ -1523,403 +1992,817 @@ private fun AppDrawer(
     }
     LaunchedEffect(Unit) {
         runCatching { focus.requestFocus() }
-        softKeyboard?.hide()
+        if (hasPhysicalKeyboard()) softKeyboard?.hide()
     }
+
     val density = LocalDensity.current
     val taskbar = with(density) { DesktopController.TASKBAR.toDp() }
-    val maxHeight = with(density) { (DesktopController.desktopHeight - DesktopController.TASKBAR).toDp() } - 16.dp
+    val maxHeight = with(density) { (DesktopController.desktopHeight - DesktopController.TASKBAR).toDp() } - 24.dp
 
-    // Click outside to dismiss without dimming the desktop.
     BoxWithConstraints(
         Modifier
             .fillMaxSize()
             .padding(bottom = taskbar)
             .pointerInput(Unit) { detectTapGestures { hideAndDismiss() } },
     ) {
+        val panelW = DesktopTheme.flyoutWidth.coerceAtMost((maxWidth - 32.dp).coerceAtLeast(320.dp))
+        val panelH = DesktopTheme.flyoutHeight.coerceAtMost(maxHeight.coerceAtLeast(280.dp))
+        val gridCols = if (panelW >= 600.dp) 6 else 4
+        val pinnedGrid = remember(pinnedApps, sortedApps, gridCols) {
+            (pinnedApps + sortedApps).distinctBy { it.component.packageName }.take(gridCols * 2)
+        }
+        val pinnedRows = remember(pinnedGrid, gridCols) { pinnedGrid.chunked(gridCols) }
+        val sortedRows = remember(sortedApps, gridCols) { sortedApps.chunked(gridCols) }
+
         Column(
             Modifier
-                .align(Alignment.BottomStart)
-                .padding(start = 8.dp, bottom = 8.dp)
-                .width(LAUNCHER_WIDTH.coerceAtMost((maxWidth - 16.dp).coerceAtLeast(1.dp)))
-                .heightIn(max = maxHeight.coerceAtLeast(1.dp))
-                .shadow(20.dp, RoundedCornerShape(16.dp))
-                .clip(RoundedCornerShape(16.dp))
-                .background(DesktopTheme.panelGlass)
-                .border(1.dp, DesktopTheme.borderLight, RoundedCornerShape(16.dp))
-                .pointerInput(Unit) { detectTapGestures { } }
-                .padding(14.dp),
+                .align(if (centered) Alignment.BottomCenter else Alignment.BottomStart)
+                .padding(start = if (centered) 0.dp else 12.dp, bottom = 12.dp)
+                .width(panelW)
+                .height(panelH)
+                .shadow(24.dp, RoundedCornerShape(DesktopTheme.panelRadius))
+                .clip(RoundedCornerShape(DesktopTheme.panelRadius))
+                .background(DesktopTheme.panelBrush)
+                .border(
+                    1.dp,
+                    DesktopTheme.specularBorder,
+                    RoundedCornerShape(DesktopTheme.panelRadius),
+                )
+                .pointerInput(Unit) { detectTapGestures { } },
         ) {
-            Text(stringResource(R.string.desk_apps), color = DesktopTheme.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 4.dp, top = 2.dp))
-            Spacer(Modifier.height(10.dp))
+            // Pill Search Bar
+            Column(Modifier.padding(start = 24.dp, end = 24.dp, top = 18.dp, bottom = 10.dp)) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(40.dp)
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(Color(0xFF1C1C1C))
+                        .border(
+                            1.dp,
+                            if (query.isNotEmpty()) DesktopTheme.accent else Color(0xFF383838),
+                            RoundedCornerShape(20.dp),
+                        )
+                        .padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(DeskIcons.Search, contentDescription = null, tint = DesktopTheme.accent, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Box(Modifier.weight(1f)) {
+                        if (query.isEmpty()) {
+                            Text(stringResource(R.string.desk_start_search_hint), color = DesktopTheme.textDim, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        BasicTextField(
+                            value = query,
+                            onValueChange = { query = it },
+                            singleLine = true,
+                            textStyle = TextStyle(color = DesktopTheme.text, fontSize = 13.sp),
+                            cursorBrush = SolidColor(DesktopTheme.accent),
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
+                            keyboardActions = KeyboardActions(onGo = { filteredApps.firstOrNull()?.let(hideAndLaunch) }),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .focusRequester(focus)
+                                .onPreviewKeyEvent { e ->
+                                    when {
+                                        e.type == KeyEventType.KeyDown && e.key == Key.Enter -> {
+                                            filteredApps.firstOrNull()?.let(hideAndLaunch); true
+                                        }
+                                        e.type == KeyEventType.KeyDown && e.key == Key.Escape -> {
+                                            hideAndDismiss(); true
+                                        }
+                                        else -> false
+                                    }
+                                },
+                        )
+                    }
+                    if (query.isNotEmpty()) {
+                        Box(
+                            Modifier
+                                .size(24.dp)
+                                .clip(CircleShape)
+                                .clickable { query = "" },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(DeskIcons.Close, contentDescription = stringResource(R.string.desk_close), tint = DesktopTheme.textDim, modifier = Modifier.size(11.dp))
+                        }
+                    }
+                }
+            }
+
+            // Unified Scrollable Body: Pinned -> Recommended -> All (List / Grid)
+            LazyColumn(
+                Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                if (query.isNotBlank()) {
+                    if (filteredApps.isEmpty()) {
+                        item(key = "no_match") {
+                            Text(
+                                stringResource(R.string.desk_no_app_match, query),
+                                color = DesktopTheme.textDim,
+                                fontSize = 13.sp,
+                                modifier = Modifier.padding(vertical = 16.dp),
+                            )
+                        }
+                    } else {
+                        items(filteredApps, key = { "srch:" + it.component.flattenToString() }) { app ->
+                            StartListRow(
+                                app = app,
+                                pinned = app.component.packageName in pinnedPkgSet,
+                                onLaunch = hideAndLaunch,
+                                onTogglePin = onTogglePin,
+                            )
+                        }
+                    }
+                } else {
+                    // Pinned Section
+                    item(key = "hdr_pinned") {
+                        Text(
+                            stringResource(R.string.desk_start_pinned),
+                            color = DesktopTheme.text,
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(top = 6.dp, bottom = 6.dp),
+                        )
+                    }
+                    items(pinnedRows, key = { row -> "pin:" + row.first().component.flattenToString() }) { rowApps ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            rowApps.forEach { app ->
+                                StartGridTile(
+                                    app = app,
+                                    pinned = app.component.packageName in pinnedPkgSet,
+                                    onLaunch = hideAndLaunch,
+                                    onTogglePin = onTogglePin,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                            repeat(gridCols - rowApps.size) { Spacer(Modifier.weight(1f)) }
+                        }
+                    }
+
+                    // Recommended Section
+                    if (recommendedApps.isNotEmpty()) {
+                        item(key = "hdr_rec") {
+                            Text(
+                                stringResource(R.string.desk_start_recommended),
+                                color = DesktopTheme.text,
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(top = 12.dp, bottom = 4.dp),
+                            )
+                        }
+                        items(recommendedRows, key = { row -> "rec:" + row.first().component.flattenToString() }) { rowApps ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                rowApps.forEach { app ->
+                                    StartRecommendedRow(
+                                        app = app,
+                                        subtitleRes = if (hasRecent) R.string.desk_recent else R.string.desk_recommended_suggested,
+                                        onClick = { hideAndLaunch(app) },
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                                repeat(3 - rowApps.size) { Spacer(Modifier.weight(1f)) }
+                            }
+                        }
+                    }
+
+                    // All Section Header with View: List / Grid Toggle
+                    item(key = "hdr_all") {
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(top = 14.dp, bottom = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                stringResource(R.string.desk_start_all),
+                                color = DesktopTheme.text,
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.weight(1f),
+                            )
+                            StartHeaderPill(
+                                label = stringResource(if (allAsGrid) R.string.desk_start_view_grid else R.string.desk_start_view_list),
+                                trailing = DeskIcons.ChevronDown,
+                                onClick = { allAsGrid = !allAsGrid },
+                            )
+                        }
+                    }
+
+                    if (!allAsGrid) {
+                        groupedAll.forEach { (letter, list) ->
+                            item(key = "let:$letter") {
+                                Text(
+                                    letter,
+                                    color = Color(0xFF7DD3FC),
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(start = 10.dp, top = 10.dp, bottom = 3.dp),
+                                )
+                            }
+                            items(list, key = { "all:" + it.component.flattenToString() }) { app ->
+                                StartListRow(
+                                    app = app,
+                                    pinned = app.component.packageName in pinnedPkgSet,
+                                    onLaunch = hideAndLaunch,
+                                    onTogglePin = onTogglePin,
+                                )
+                            }
+                        }
+                    } else {
+                        items(sortedRows, key = { row -> "grid:" + row.first().component.flattenToString() }) { rowApps ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                rowApps.forEach { app ->
+                                    StartGridTile(
+                                        app = app,
+                                        pinned = app.component.packageName in pinnedPkgSet,
+                                        onLaunch = hideAndLaunch,
+                                        onTogglePin = onTogglePin,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                                repeat(gridCols - rowApps.size) { Spacer(Modifier.weight(1f)) }
+                            }
+                        }
+                    }
+                }
+                item(key = "bottom_pad") { Spacer(Modifier.height(10.dp)) }
+            }
+
+            // Start Menu Footer (Profile on left; Settings / Lock / Exit on right)
+            Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFF303030)))
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .height(30.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(Color(0x14FFFFFF))
-                    .padding(horizontal = 10.dp),
+                    .height(58.dp)
+                    .background(DesktopTheme.panelFooter)
+                    .padding(horizontal = 24.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(DeskIcons.Search, contentDescription = null, tint = DesktopTheme.textDim, modifier = Modifier.size(14.dp))
-                Spacer(Modifier.width(8.dp))
-                Box(Modifier.weight(1f)) {
-                    if (query.isEmpty()) Text(stringResource(R.string.desk_search_apps), color = DesktopTheme.textDim, fontSize = 13.sp)
-                    BasicTextField(
-                        value = query,
-                        onValueChange = { query = it },
-                        singleLine = true,
-                        textStyle = TextStyle(color = DesktopTheme.text, fontSize = 13.sp),
-                        cursorBrush = SolidColor(DesktopTheme.accent),
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
-                        keyboardActions = KeyboardActions(onGo = { shown.firstOrNull()?.let(hideAndLaunch) }),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .focusRequester(focus)
-                            .onPreviewKeyEvent { e ->
-                                when {
-                                    e.type == KeyEventType.KeyDown && e.key == Key.Enter -> {
-                                        shown.firstOrNull()?.let(hideAndLaunch); true
-                                    }
-                                    e.type == KeyEventType.KeyDown && e.key == Key.Escape -> {
-                                        hideAndDismiss(); true
-                                    }
-                                    else -> false
-                                }
-                            },
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Box(
+                        Modifier
+                            .size(32.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFF333333))
+                            .border(1.dp, Color(0xFF444444), CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text("O", color = Color.White, fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Text("Olyvexis", color = DesktopTheme.text, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        stringResource(R.string.desk_settings_desktop_mode),
+                        color = DesktopTheme.textDim,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Normal,
                     )
                 }
-            }
-            Spacer(Modifier.height(8.dp))
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(LAUNCHER_COLUMNS),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                if (query.isBlank() && recentApps.isNotEmpty()) {
-                    item(span = { GridItemSpan(LAUNCHER_COLUMNS) }) { LauncherSection(stringResource(R.string.desk_recent)) }
-                    items(recentApps, key = { "recent:" + it.component.flattenToString() }) { app ->
-                        LauncherTile(app, isPinned(app.component.packageName), hideAndLaunch, onTogglePin)
-                    }
-                    item(span = { GridItemSpan(LAUNCHER_COLUMNS) }) { LauncherSection(stringResource(R.string.desk_all_apps)) }
-                }
-                if (shown.isEmpty()) {
-                    item(span = { GridItemSpan(LAUNCHER_COLUMNS) }) {
-                        Text(stringResource(R.string.desk_no_app_match, query), color = DesktopTheme.textDim, fontSize = 13.sp, modifier = Modifier.padding(8.dp))
-                    }
-                }
-                items(shown, key = { it.component.flattenToString() }) { app ->
-                    LauncherTile(app, isPinned(app.component.packageName), hideAndLaunch, onTogglePin)
-                }
+                Spacer(Modifier.weight(1f))
+                FooterIconButton(icon = DeskIcons.Settings, label = stringResource(R.string.desk_quick_settings), onClick = onOpenSettings)
+                Spacer(Modifier.width(6.dp))
+                FooterIconButton(icon = DeskIcons.Lock, label = stringResource(R.string.desk_lock_action), onClick = onLock)
+                Spacer(Modifier.width(6.dp))
+                FooterIconButton(icon = DeskIcons.Power, label = stringResource(R.string.desk_start_power), onClick = onExitDesktop)
             }
         }
     }
 }
 
-private const val LAUNCHER_COLUMNS = 3
-private val LAUNCHER_WIDTH = 14.dp * 2 + 104.dp * 3 + 6.dp * 2
-
 @Composable
-private fun LauncherSection(title: String) {
-    Text(title, color = DesktopTheme.textDim, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 4.dp, top = 6.dp, bottom = 2.dp))
-}
-
-@Composable
-private fun LauncherTile(app: LaunchableApp, pinned: Boolean, onLaunch: (LaunchableApp) -> Unit, onTogglePin: (LaunchableApp) -> Unit) {
+private fun StartHeaderPill(
+    label: String,
+    trailing: ImageVector? = null,
+    onClick: () -> Unit,
+) {
     val source = remember { MutableInteractionSource() }
     val hovered by source.collectIsHoveredAsState()
-    Column(
+    Row(
         Modifier
-            .height(88.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .background(if (hovered) Color(0x24FFFFFF) else Color.Transparent)
+            .clip(RoundedCornerShape(4.dp))
+            .background(if (hovered) Color(0xFF363636) else Color(0xFF2D2D2D))
+            .border(1.dp, Color(0xFF3A3A3A), RoundedCornerShape(4.dp))
             .hoverable(source)
-            .pointerInput(app.component) {
-                var pressedSecondary = false
-                awaitPointerEventScope {
-                    while (true) {
-                        val e = awaitPointerEvent()
-                        if (e.type == PointerEventType.Release) {
-                            // Left click: launch. Right click: pin/unpin.
-                            if (e.changes.any { it.previousPressed }) {
-                                if (pressedSecondary) onTogglePin(app) else onLaunch(app)
-                            }
-                        }
-                        if (e.type == PointerEventType.Press) pressedSecondary = e.buttons.isSecondaryPressed
-                    }
-                }
-            },
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
+            .clickable(interactionSource = source, indication = null, onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Box {
-            AppIcon(app, 40.dp)
-            if (pinned) {
-                Box(Modifier.align(Alignment.TopEnd).size(8.dp).clip(CircleShape).background(DesktopTheme.accent))
-            }
-        }
-        Spacer(Modifier.height(8.dp))
-        Text(app.label, color = DesktopTheme.text, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 4.dp))
+        Text(label, color = DesktopTheme.text, fontSize = 11.5.sp, fontWeight = FontWeight.Medium)
+        if (trailing != null) Icon(trailing, contentDescription = null, tint = DesktopTheme.text, modifier = Modifier.size(12.dp))
     }
 }
 
-// windows
+@Composable
+private fun StartGridTile(
+    app: LaunchableApp,
+    pinned: Boolean,
+    onLaunch: (LaunchableApp) -> Unit,
+    onTogglePin: (LaunchableApp) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val source = remember { MutableInteractionSource() }
+    val hovered by source.collectIsHoveredAsState()
+    Box(
+        modifier
+            .height(86.dp)
+            .clip(RoundedCornerShape(4.dp))
+            .background(if (hovered) Color(0x18FFFFFF) else Color.Transparent)
+            .hoverable(source)
+            .onSecondaryClick(
+                key = app.component,
+                onPrimary = { onLaunch(app) },
+                onSecondary = { onTogglePin(app) },
+            )
+            .padding(horizontal = 6.dp, vertical = 6.dp),
+    ) {
+        if (pinned) {
+            Box(
+                Modifier
+                    .align(Alignment.TopEnd)
+                    .size(5.dp)
+                    .clip(CircleShape)
+                    .background(DesktopTheme.accent.copy(alpha = 0.7f)),
+            )
+        }
+        Column(
+            Modifier.fillMaxSize(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            AppIcon(app, 38.dp)
+            Spacer(Modifier.height(7.dp))
+            Text(
+                app.label,
+                color = DesktopTheme.text,
+                fontSize = 12.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+                lineHeight = 14.sp,
+            )
+        }
+    }
+}
+
+@Composable
+private fun StartRecommendedRow(
+    app: LaunchableApp,
+    subtitleRes: Int,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val source = remember { MutableInteractionSource() }
+    val hovered by source.collectIsHoveredAsState()
+    Row(
+        modifier
+            .height(52.dp)
+            .clip(RoundedCornerShape(4.dp))
+            .background(if (hovered) Color(0xFF323232) else Color.Transparent)
+            .hoverable(source)
+            .clickable(interactionSource = source, indication = null, onClick = onClick)
+            .padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        AppIcon(app, 32.dp)
+        Column(Modifier.weight(1f)) {
+            Text(app.label, color = DesktopTheme.text, fontSize = 12.5.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(stringResource(subtitleRes), color = DesktopTheme.textDim, fontSize = 11.sp, maxLines = 1)
+        }
+    }
+}
+
+@Composable
+private fun StartListRow(
+    app: LaunchableApp,
+    pinned: Boolean,
+    onLaunch: (LaunchableApp) -> Unit,
+    onTogglePin: (LaunchableApp) -> Unit,
+) {
+    val source = remember { MutableInteractionSource() }
+    val hovered by source.collectIsHoveredAsState()
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(44.dp)
+            .clip(RoundedCornerShape(DesktopTheme.cardRadius))
+            .background(if (hovered) Color(0x18FFFFFF) else Color.Transparent)
+            .hoverable(source)
+            .onSecondaryClick(
+                key = app.component,
+                onPrimary = { onLaunch(app) },
+                onSecondary = { onTogglePin(app) },
+            )
+            .padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        AppIcon(app, 28.dp)
+        Text(app.label, color = DesktopTheme.text, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        if (pinned) {
+            Icon(
+                DeskIcons.Pin,
+                contentDescription = stringResource(R.string.desk_pin_taskbar),
+                tint = DesktopTheme.accent.copy(alpha = 0.7f),
+                modifier = Modifier.size(12.dp),
+            )
+        }
+    }
+}
+
+// Desktop App Window + Snap Layouts
 @Composable
 private fun WindowFrame(window: AppWindow) {
     val density = LocalDensity.current
     fun px(value: Int): Dp = with(density) { value.toDp() }
     val focused = DesktopController.topWindow()?.id == window.id
     val maximized = window.restoreBounds != null
-    // 10dp corner radius when floating, 6dp when maximized.
-    val shape = if (maximized) RoundedCornerShape(6.dp) else RoundedCornerShape(10.dp)
+    val shape = if (maximized) RoundedCornerShape(0.dp) else RoundedCornerShape(8.dp)
 
     var shown by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { shown = true }
-    val appear by animateFloatAsState(if (shown) 1f else 0f, tween(160), label = "appear")
+    val appear by animateFloatAsState(if (shown) 1f else 0f, tween(150), label = "appear")
     val edge = 12
     val focusManager = LocalFocusManager.current
     val context = LocalContext.current
     var titlePos by remember { mutableStateOf(IntOffset.Zero) }
 
-    Column(
+    var snapMenuOpen by remember { mutableStateOf(false) }
+    val maxBtnSource = remember { MutableInteractionSource() }
+    val snapPopupSource = remember { MutableInteractionSource() }
+    val maxHovered by maxBtnSource.collectIsHoveredAsState()
+    val popupHovered by snapPopupSource.collectIsHoveredAsState()
+
+    LaunchedEffect(maxHovered, popupHovered) {
+        if (maxHovered || popupHovered) {
+            if (maxHovered && !snapMenuOpen) delay(280)
+            snapMenuOpen = true
+        } else if (snapMenuOpen) {
+            delay(260)
+            if (!maxHovered && !popupHovered) snapMenuOpen = false
+        }
+    }
+
+    Box(
         Modifier
             .offset { IntOffset(window.x, window.y) }
             .graphicsLayer {
                 alpha = appear
-                scaleX = 0.94f + 0.06f * appear
-                scaleY = 0.94f + 0.06f * appear
+                scaleX = 0.95f + 0.05f * appear
+                scaleY = 0.95f + 0.05f * appear
             }
-            .width(px(window.width))
-            .let { if (maximized) it else it.shadow(if (focused) 6.dp else 2.dp, shape) }
-            .clip(shape)
-            .border(1.dp, if (focused) DesktopTheme.borderAccent else DesktopTheme.borderLight, shape)
-            .background(DesktopTheme.windowBackground)
-            // A press on the window takes keyboard focus from desktop text fields, so typing goes to the app.
-            .pointerInput(Unit) {
-                awaitPointerEventScope {
-                    while (true) {
-                        if (awaitPointerEvent(PointerEventPass.Initial).type == PointerEventType.Press) focusManager.clearFocus()
-                    }
-                }
-            },
+            .width(px(window.width)),
     ) {
-        // Window title bar
-        Box(
+        Column(
             Modifier
                 .fillMaxWidth()
-                .height(px(DesktopController.TITLE_BAR))
-                .background(if (focused) DesktopTheme.titleActive else DesktopTheme.titleInactive)
-                .onGloballyPositioned { coords ->
-                    val pos = coords.positionInRoot()
-                    titlePos = IntOffset(pos.x.toInt(), pos.y.toInt())
-                }
-                .pointerInput(window.id) {
+                .let { if (maximized) it else it.shadow(if (focused) 14.dp else 4.dp, shape) }
+                .clip(shape)
+                .border(1.dp, if (focused) DesktopTheme.borderActive else DesktopTheme.borderLight, shape)
+                .background(DesktopTheme.windowBackground)
+                .pointerInput(Unit) {
                     awaitPointerEventScope {
                         while (true) {
-                            val e = awaitPointerEvent(PointerEventPass.Initial)
-                            if (e.type == PointerEventType.Press && e.buttons.isSecondaryPressed) {
-                                DesktopController.focus(window.id)
-                                val pos = e.changes.first().position
-                                e.changes.forEach { it.consume() }
-                                DesktopController.contextMenu.value = DesktopContextMenu(
-                                    x = titlePos.x + pos.x.toInt(),
-                                    y = titlePos.y + pos.y.toInt(),
-                                    items = listOf(
-                                        context.getString(R.string.desk_win_refit) to { DesktopController.restartInWindow(window.id) },
-                                        context.getString(R.string.desk_win_aspect) to { DesktopController.togglePhoneAspect(window.id) },
-                                        "" to {},
-                                        context.getString(R.string.desk_app_dpi_tiny) to { DesktopController.setAppDpiScale(window.id, 0.5f) },
-                                        context.getString(R.string.desk_app_dpi_compact) to { DesktopController.setAppDpiScale(window.id, 0.75f) },
-                                        context.getString(R.string.desk_app_dpi_normal) to { DesktopController.setAppDpiScale(window.id, 1f) },
-                                        context.getString(R.string.desk_app_dpi_large) to { DesktopController.setAppDpiScale(window.id, 1.25f) },
-                                        "" to {},
-                                        context.getString(R.string.desk_win_close) to { DesktopController.close(window.id) },
-                                    ),
-                                )
-                            }
+                            if (awaitPointerEvent(PointerEventPass.Initial).type == PointerEventType.Press) focusManager.clearFocus()
                         }
-                    }
-                }
-                .pointerInput(window.id) {
-                    detectTapGestures(
-                        onPress = { DesktopController.focus(window.id) },
-                        onDoubleTap = { DesktopController.toggleMaximize(window.id) },
-                    )
-                }
-                .pointerInput(window.id) {
-                    detectDragGestures(
-                        onDragStart = { DesktopController.focus(window.id) },
-                        onDragEnd = {
-                            val snap = DesktopController.snapPreview.value
-                            DesktopController.snapPreview.value = null
-                            if (snap != null) {
-                                DesktopController.snap(window.id, snap)
-                            } else {
-                                DesktopController.commitMove(window.id)
-                            }
-                        },
-                        onDragCancel = {
-                            DesktopController.snapPreview.value = null
-                        },
-                    ) { change, drag ->
-                        change.consume()
-                        val current = DesktopController.windows.value.firstOrNull { it.id == window.id } ?: window
-                        val p = Offset(current.x + change.position.x, current.y + change.position.y)
-                        val corner = 80
-                        val bottomLimit = DesktopController.desktopHeight - DesktopController.TASKBAR - corner
-                        DesktopController.snapPreview.value = when {
-                            p.x <= edge && p.y <= corner -> DesktopController.Snap.TopLeft
-                            p.x >= DesktopController.desktopWidth - edge && p.y <= corner -> DesktopController.Snap.TopRight
-                            p.x <= edge && p.y >= bottomLimit -> DesktopController.Snap.BottomLeft
-                            p.x >= DesktopController.desktopWidth - edge && p.y >= bottomLimit -> DesktopController.Snap.BottomRight
-                            p.x <= edge -> DesktopController.Snap.Left
-                            p.x >= DesktopController.desktopWidth - edge -> DesktopController.Snap.Right
-                            p.y <= edge -> DesktopController.Snap.Top
-                            else -> null
-                        }
-                        DesktopController.move(window.id, drag.x.toInt(), drag.y.toInt())
                     }
                 },
         ) {
-            Row(
-                Modifier.fillMaxSize().padding(start = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            // Fluent Title Bar (36dp)
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(px(DesktopController.TITLE_BAR))
+                    .background(if (focused) DesktopTheme.titleActive else DesktopTheme.titleInactive)
+                    .onGloballyPositioned { coords ->
+                        val pos = coords.positionInRoot()
+                        titlePos = IntOffset(pos.x.toInt(), pos.y.toInt())
+                    }
+                    .pointerInput(window.id) {
+                        awaitPointerEventScope {
+                            while (true) {
+                                val e = awaitPointerEvent(PointerEventPass.Initial)
+                                if (e.type == PointerEventType.Press && e.buttons.isSecondaryPressed) {
+                                    DesktopController.focus(window.id)
+                                    val pos = e.changes.first().position
+                                    e.changes.forEach { it.consume() }
+                                    DesktopController.contextMenu.value = DesktopContextMenu(
+                                        x = titlePos.x + pos.x.toInt(),
+                                        y = titlePos.y + pos.y.toInt(),
+                                        items = listOf(
+                                            context.getString(R.string.desk_win_refit) to { DesktopController.restartInWindow(window.id) },
+                                            context.getString(R.string.desk_win_aspect) to { DesktopController.togglePhoneAspect(window.id) },
+                                            "" to {},
+                                            context.getString(R.string.desk_app_dpi_tiny) to { DesktopController.setAppDpiScale(window.id, 0.5f) },
+                                            context.getString(R.string.desk_app_dpi_compact) to { DesktopController.setAppDpiScale(window.id, 0.75f) },
+                                            context.getString(R.string.desk_app_dpi_normal) to { DesktopController.setAppDpiScale(window.id, 1f) },
+                                            context.getString(R.string.desk_app_dpi_large) to { DesktopController.setAppDpiScale(window.id, 1.25f) },
+                                            "" to {},
+                                            context.getString(R.string.desk_win_close) to { DesktopController.close(window.id) },
+                                        ),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    .pointerInput(window.id) {
+                        detectTapGestures(
+                            onPress = { DesktopController.focus(window.id) },
+                            onDoubleTap = { DesktopController.toggleMaximize(window.id) },
+                        )
+                    }
+                    .pointerInput(window.id) {
+                        detectDragGestures(
+                            onDragStart = { DesktopController.focus(window.id) },
+                            onDragEnd = {
+                                val snap = DesktopController.snapPreview.value
+                                DesktopController.snapPreview.value = null
+                                if (snap != null) DesktopController.snap(window.id, snap)
+                                else DesktopController.commitMove(window.id)
+                            },
+                            onDragCancel = { DesktopController.snapPreview.value = null },
+                        ) { change, drag ->
+                            change.consume()
+                            val current = DesktopController.windows.value.firstOrNull { it.id == window.id } ?: window
+                            val p = Offset(current.x + change.position.x, current.y + change.position.y)
+                            val corner = 80
+                            val bottomLimit = DesktopController.desktopHeight - DesktopController.TASKBAR - corner
+                            DesktopController.snapPreview.value = when {
+                                p.x <= edge && p.y <= corner -> DesktopController.Snap.TopLeft
+                                p.x >= DesktopController.desktopWidth - edge && p.y <= corner -> DesktopController.Snap.TopRight
+                                p.x <= edge && p.y >= bottomLimit -> DesktopController.Snap.BottomLeft
+                                p.x >= DesktopController.desktopWidth - edge && p.y >= bottomLimit -> DesktopController.Snap.BottomRight
+                                p.x <= edge -> DesktopController.Snap.Left
+                                p.x >= DesktopController.desktopWidth - edge -> DesktopController.Snap.Right
+                                p.y <= edge -> DesktopController.Snap.Top
+                                else -> null
+                            }
+                            DesktopController.move(window.id, drag.x.toInt(), drag.y.toInt())
+                        }
+                    },
             ) {
-                AppIcon(window.app, 16.dp)
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    window.app.label,
-                    color = if (focused) DesktopTheme.text else DesktopTheme.textDim,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                TitleRoundButton(
-                    active = window.keepOnTop,
-                    activeColor = Color(0xFFFFD60A),
-                    onClick = { DesktopController.toggleKeepOnTop(window.id) },
-                    modifier = Modifier.padding(horizontal = 4.dp),
+                Row(
+                    Modifier.fillMaxSize().padding(start = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(
-                        DeskIcons.Pin,
-                        contentDescription = null,
-                        tint = if (window.keepOnTop) Color.Black else DesktopTheme.textDim,
-                        modifier = Modifier.size(11.dp),
+                    AppIcon(window.app, 16.dp)
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        window.app.label,
+                        color = if (focused) DesktopTheme.text else DesktopTheme.textDim,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Normal,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
                     )
+                    TitleRoundButton(
+                        active = window.keepOnTop,
+                        activeColor = DesktopTheme.accent,
+                        onClick = { DesktopController.toggleKeepOnTop(window.id) },
+                        modifier = Modifier.padding(horizontal = 3.dp),
+                    ) {
+                        Icon(
+                            DeskIcons.Pin,
+                            contentDescription = stringResource(if (window.keepOnTop) R.string.desk_unpinned else R.string.desk_pinned_on_top),
+                            tint = if (window.keepOnTop) DesktopTheme.onAccent else DesktopTheme.textDim,
+                            modifier = Modifier.size(11.dp),
+                        )
+                    }
+                    WindowControl(
+                        label = stringResource(R.string.desk_win_aspect),
+                        width = 32.dp,
+                        onClick = { DesktopController.togglePhoneAspect(window.id) },
+                    ) { drawAspectGlyph(it, portrait = window.width < window.height) }
+                    WindowControl(
+                        label = stringResource(R.string.desk_win_refit),
+                        width = 32.dp,
+                        onClick = { DesktopController.restartInWindow(window.id) },
+                    ) { drawRefreshGlyph(it) }
+                    WindowControl(
+                        label = stringResource(R.string.desk_win_minimize),
+                        width = 44.dp,
+                        onClick = { DesktopController.minimize(window.id) },
+                    ) { drawMinimizeGlyph(it) }
+                    WindowControl(
+                        label = stringResource(if (maximized) R.string.desk_win_restore else R.string.desk_win_maximize),
+                        width = 44.dp,
+                        interactionSource = maxBtnSource,
+                        onClick = {
+                            snapMenuOpen = false
+                            DesktopController.toggleMaximize(window.id)
+                        },
+                        onSecondaryClick = { snapMenuOpen = !snapMenuOpen },
+                    ) { if (maximized) drawRestoreGlyph(it) else drawMaximizeGlyph(it) }
+                    WindowControl(
+                        label = stringResource(R.string.desk_win_close),
+                        width = 44.dp,
+                        hoverColor = Color(0xFFC42B1C),
+                        onClick = { DesktopController.close(window.id) },
+                    ) { drawCloseGlyph(it) }
                 }
-                WindowControl(stringResource(R.string.desk_win_aspect), { DesktopController.togglePhoneAspect(window.id) }) {
-                    drawAspectGlyph(it, portrait = window.width < window.height)
+            }
+
+            Box(Modifier.fillMaxWidth().height(px(window.height))) {
+                AppSurface(window)
+
+                if (window.displayId == null && window.error == null) {
+                    Column(
+                        Modifier.fillMaxSize().background(Color(0xFF141414)),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        AppIcon(window.app, 52.dp)
+                        Spacer(Modifier.height(12.dp))
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(22.dp),
+                            color = DesktopTheme.accent,
+                            strokeWidth = 2.dp,
+                        )
+                    }
                 }
-                WindowControl(stringResource(R.string.desk_win_refit), { DesktopController.restartInWindow(window.id) }) {
-                    drawRefreshGlyph(it)
+
+                window.error?.let {
+                    Column(
+                        Modifier
+                            .fillMaxSize()
+                            .background(Color(0xEC181818))
+                            .padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        Text(
+                            stringResource(R.string.desk_win_error, window.app.label),
+                            color = Color(0xFFFF8A80),
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Text(it, color = DesktopTheme.textDim, fontSize = 12.sp, textAlign = TextAlign.Center, maxLines = 4)
+                        Spacer(Modifier.height(12.dp))
+                        Box(
+                            Modifier
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(DesktopTheme.accent)
+                                .clickable { DesktopController.retryLaunch(window.id) }
+                                .padding(horizontal = 14.dp, vertical = 7.dp),
+                        ) {
+                            Text(stringResource(R.string.action_retry), color = DesktopTheme.onAccent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
                 }
-                WindowControl(stringResource(R.string.desk_win_minimize), { DesktopController.minimize(window.id) }) {
-                    drawMinimizeGlyph(it)
+
+                if (!maximized) {
+                    val handle = 7.dp
+                    ResizeHandle(window, Modifier.align(Alignment.CenterEnd).width(handle).fillMaxHeight()) { d ->
+                        DesktopController.resizeFrame(window.id, d.x.toInt(), 0)
+                    }
+                    ResizeHandle(window, Modifier.align(Alignment.BottomCenter).height(handle).fillMaxWidth()) { d ->
+                        DesktopController.resizeFrame(window.id, 0, d.y.toInt())
+                    }
+                    ResizeHandle(window, Modifier.align(Alignment.CenterStart).width(handle).fillMaxHeight()) { d ->
+                        DesktopController.resizeFromLeft(window.id, d.x.toInt(), 0)
+                    }
+                    ResizeHandle(window, Modifier.align(Alignment.BottomStart).size(18.dp)) { d ->
+                        DesktopController.resizeFromLeft(window.id, d.x.toInt(), d.y.toInt())
+                    }
+                    ResizeHandle(window, Modifier.align(Alignment.BottomEnd).size(20.dp)) { d ->
+                        DesktopController.resizeFrame(window.id, d.x.toInt(), d.y.toInt())
+                    }
+                    Canvas(Modifier.align(Alignment.BottomEnd).size(12.dp).padding(2.dp)) { drawResizeGlyph(Color(0x66FFFFFF)) }
                 }
-                WindowControl(
-                    stringResource(if (maximized) R.string.desk_win_restore else R.string.desk_win_maximize),
-                    { DesktopController.toggleMaximize(window.id) },
-                ) {
-                    if (maximized) drawRestoreGlyph(it) else drawMaximizeGlyph(it)
-                }
-                WindowControl(
-                    stringResource(R.string.desk_win_close),
-                    { DesktopController.close(window.id) },
-                    hoverColor = Color(0xFFC42B1C),
-                ) { drawCloseGlyph(it) }
             }
         }
 
-        Box(Modifier.fillMaxWidth().height(px(window.height))) {
-            AppSurface(window)
+        // Snap Layouts Popup beneath Maximize button
+        if (snapMenuOpen) {
+            SnapLayoutsPopup(
+                interactionSource = snapPopupSource,
+                onSnap = { side ->
+                    snapMenuOpen = false
+                    DesktopController.snap(window.id, side)
+                },
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = px(DesktopController.TITLE_BAR) + 4.dp, end = 24.dp)
+                    .zIndex(10f),
+            )
+        }
+    }
+}
 
-            if (window.displayId == null && window.error == null) {
-                Column(
-                    Modifier.fillMaxSize().background(Color(0xFF0B0E15)),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    AppIcon(window.app, 52.dp)
-                    Spacer(Modifier.height(12.dp))
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(22.dp),
-                        color = DesktopTheme.accentBright,
-                        strokeWidth = 2.dp,
-                    )
-                }
+@Composable
+private fun SnapLayoutsPopup(
+    interactionSource: MutableInteractionSource,
+    onSnap: (DesktopController.Snap) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier
+            .width(236.dp)
+            .shadow(20.dp, RoundedCornerShape(DesktopTheme.panelRadius))
+            .clip(RoundedCornerShape(DesktopTheme.panelRadius))
+            .background(DesktopTheme.panelBrush)
+            .border(1.dp, DesktopTheme.specularBorder, RoundedCornerShape(DesktopTheme.panelRadius))
+            .hoverable(interactionSource)
+            .padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            stringResource(R.string.desk_snap_layouts),
+            color = DesktopTheme.textDim,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Medium,
+        )
+        // Row 1: 50/50 Split | 60/40 Split
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.weight(1f).height(46.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                SnapZoneTile(Modifier.weight(1f).fillMaxHeight()) { onSnap(DesktopController.Snap.Left) }
+                SnapZoneTile(Modifier.weight(1f).fillMaxHeight()) { onSnap(DesktopController.Snap.Right) }
             }
-
-            window.error?.let {
-                Column(
-                    Modifier
-                        .fillMaxSize()
-                        .background(Color(0xE6111520))
-                        .padding(24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    Text(
-                        stringResource(R.string.desk_win_error, window.app.label),
-                        color = Color(0xFFFF8A80),
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    Text(it, color = DesktopTheme.textDim, fontSize = 12.sp, textAlign = TextAlign.Center, maxLines = 4)
-                    Spacer(Modifier.height(12.dp))
-                    Box(
-                        Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(DesktopTheme.accent)
-                            .clickable { DesktopController.retryLaunch(window.id) }
-                            .padding(horizontal = 14.dp, vertical = 7.dp),
-                    ) {
-                        Text(stringResource(R.string.action_retry), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                    }
-                }
+            Row(Modifier.weight(1f).height(46.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                SnapZoneTile(Modifier.weight(3f).fillMaxHeight()) { onSnap(DesktopController.Snap.LeftWide) }
+                SnapZoneTile(Modifier.weight(2f).fillMaxHeight()) { onSnap(DesktopController.Snap.RightNarrow) }
             }
-
-            if (!maximized) {
-                val handle = 7.dp
-                ResizeHandle(window, Modifier.align(Alignment.CenterEnd).width(handle).fillMaxHeight()) { d ->
-                    DesktopController.resizeFrame(window.id, d.x.toInt(), 0)
+        }
+        // Row 2: 3 Columns | 4 Quarters
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.weight(1f).height(46.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                SnapZoneTile(Modifier.weight(1f).fillMaxHeight()) { onSnap(DesktopController.Snap.LeftThird) }
+                SnapZoneTile(Modifier.weight(1f).fillMaxHeight()) { onSnap(DesktopController.Snap.CenterThird) }
+                SnapZoneTile(Modifier.weight(1f).fillMaxHeight()) { onSnap(DesktopController.Snap.RightThird) }
+            }
+            Column(Modifier.weight(1f).height(46.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                    SnapZoneTile(Modifier.weight(1f).fillMaxHeight()) { onSnap(DesktopController.Snap.TopLeft) }
+                    SnapZoneTile(Modifier.weight(1f).fillMaxHeight()) { onSnap(DesktopController.Snap.TopRight) }
                 }
-                ResizeHandle(window, Modifier.align(Alignment.BottomCenter).height(handle).fillMaxWidth()) { d ->
-                    DesktopController.resizeFrame(window.id, 0, d.y.toInt())
+                Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                    SnapZoneTile(Modifier.weight(1f).fillMaxHeight()) { onSnap(DesktopController.Snap.BottomLeft) }
+                    SnapZoneTile(Modifier.weight(1f).fillMaxHeight()) { onSnap(DesktopController.Snap.BottomRight) }
                 }
-                ResizeHandle(window, Modifier.align(Alignment.CenterStart).width(handle).fillMaxHeight()) { d ->
-                    DesktopController.resizeFromLeft(window.id, d.x.toInt(), 0)
-                }
-                ResizeHandle(window, Modifier.align(Alignment.BottomStart).size(18.dp)) { d ->
-                    DesktopController.resizeFromLeft(window.id, d.x.toInt(), d.y.toInt())
-                }
-                ResizeHandle(window, Modifier.align(Alignment.BottomEnd).size(20.dp)) { d ->
-                    DesktopController.resizeFrame(window.id, d.x.toInt(), d.y.toInt())
-                }
-                Canvas(Modifier.align(Alignment.BottomEnd).size(12.dp).padding(2.dp)) { drawResizeGlyph(Color(0x66FFFFFF)) }
             }
         }
     }
 }
 
 @Composable
-private fun WindowControl(
-    label: String,
-    onClick: () -> Unit,
-    hoverColor: Color = Color(0x26FFFFFF),
-    glyph: DrawScope.(Color) -> Unit,
-) {
+private fun SnapZoneTile(modifier: Modifier = Modifier, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     val hovered by source.collectIsHoveredAsState()
     Box(
+        modifier
+            .clip(RoundedCornerShape(4.dp))
+            .background(if (hovered) DesktopTheme.accent else Color(0xFF454548))
+            .border(1.dp, if (hovered) DesktopTheme.accentBright else Color(0x28FFFFFF), RoundedCornerShape(4.dp))
+            .hoverable(source)
+            .clickable(interactionSource = source, indication = null, onClick = onClick),
+    )
+}
+
+@Composable
+private fun WindowControl(
+    label: String,
+    width: Dp = 44.dp,
+    hoverColor: Color = Color(0x1EFFFFFF),
+    interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
+    onClick: () -> Unit,
+    onSecondaryClick: (() -> Unit)? = null,
+    glyph: DrawScope.(Color) -> Unit,
+) {
+    val hovered by interactionSource.collectIsHoveredAsState()
+    Box(
         Modifier
-            .width(34.dp)
+            .width(width)
             .fillMaxHeight()
             .background(if (hovered) hoverColor else Color.Transparent)
-            .hoverable(source)
-            .clickable(interactionSource = source, indication = null, onClickLabel = label, onClick = onClick),
+            .hoverable(interactionSource)
+            .then(
+                if (onSecondaryClick != null) {
+                    Modifier.pointerInput(onSecondaryClick, onClick) {
+                        var secondary = false
+                        awaitPointerEventScope {
+                            while (true) {
+                                val e = awaitPointerEvent()
+                                if (e.type == PointerEventType.Press) secondary = e.buttons.isSecondaryPressed
+                                if (e.type == PointerEventType.Release && e.changes.any { it.previousPressed }) {
+                                    if (secondary) onSecondaryClick() else onClick()
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    Modifier.clickable(interactionSource = interactionSource, indication = null, onClickLabel = label, onClick = onClick)
+                },
+            ),
         contentAlignment = Alignment.Center,
     ) {
         Canvas(Modifier.size(10.dp)) { glyph(DesktopTheme.text) }
@@ -1938,12 +2821,12 @@ private fun TitleRoundButton(
     val hovered by source.collectIsHoveredAsState()
     Box(
         modifier
-            .size(20.dp)
-            .clip(CircleShape)
+            .size(22.dp)
+            .clip(RoundedCornerShape(4.dp))
             .background(
                 when {
-                    active -> activeColor.copy(alpha = 0.85f)
-                    hovered -> Color(0x28FFFFFF)
+                    active -> activeColor
+                    hovered -> Color(0x24FFFFFF)
                     else -> Color.Transparent
                 },
             )
@@ -1972,23 +2855,43 @@ private fun ResizeHandle(window: AppWindow, modifier: Modifier, onDrag: (Offset)
 }
 
 // Canvas icon helpers
-private fun DrawScope.drawAppsGlyph(color: Color) {
-    val r = size.minDimension / 10
-    for (i in 0..2) for (j in 0..2) {
-        drawCircle(color, r, Offset(size.width * (0.17f + 0.33f * i), size.height * (0.17f + 0.33f * j)))
-    }
+private val StartGlyphTileColors = listOf(Color(0xFF67E8F9), Color(0xFF0EA5E9), Color(0xFF1D4ED8))
+private val StartGlyphBorderBrush = Brush.verticalGradient(listOf(Color(0x70FFFFFF), Color.Transparent))
+
+private fun DrawScope.drawOlyvexisStartGlyph() {
+    val tileRadius = CornerRadius(6.dp.toPx())
+    val tileBrush = Brush.linearGradient(
+        colors = StartGlyphTileColors,
+        start = Offset.Zero,
+        end = Offset(size.width, size.height),
+    )
+    drawRoundRect(brush = tileBrush, cornerRadius = tileRadius)
+    drawRoundRect(
+        brush = StartGlyphBorderBrush,
+        cornerRadius = tileRadius,
+        style = Stroke(width = 1.dp.toPx()),
+    )
+    drawCircle(
+        color = Color.White,
+        radius = size.minDimension * 0.28f,
+        style = Stroke(width = 2.4.dp.toPx()),
+    )
+    drawCircle(
+        color = Color.White,
+        radius = 1.9.dp.toPx(),
+    )
 }
 
 private fun DrawScope.drawMinimizeGlyph(color: Color) {
-    drawLine(color, Offset(0f, size.height * 0.55f), Offset(size.width, size.height * 0.55f), 1.6.dp.toPx(), StrokeCap.Round)
+    drawLine(color, Offset(0f, size.height * 0.55f), Offset(size.width, size.height * 0.55f), 1.3.dp.toPx(), StrokeCap.Round)
 }
 
 private fun DrawScope.drawMaximizeGlyph(color: Color) {
-    drawRect(color, style = Stroke(1.4.dp.toPx()))
+    drawRect(color, style = Stroke(1.2.dp.toPx()))
 }
 
 private fun DrawScope.drawAspectGlyph(color: Color, portrait: Boolean) {
-    val stroke = Stroke(1.3.dp.toPx())
+    val stroke = Stroke(1.2.dp.toPx())
     if (portrait) {
         val h = size.height * 0.72f
         val top = (size.height - h) / 2f
@@ -2001,7 +2904,7 @@ private fun DrawScope.drawAspectGlyph(color: Color, portrait: Boolean) {
 }
 
 private fun DrawScope.drawRefreshGlyph(color: Color) {
-    val w = 1.4.dp.toPx()
+    val w = 1.3.dp.toPx()
     drawArc(
         color = color,
         startAngle = -35f,
@@ -2014,14 +2917,14 @@ private fun DrawScope.drawRefreshGlyph(color: Color) {
 }
 
 private fun DrawScope.drawRestoreGlyph(color: Color) {
-    val s = size.minDimension * 0.72f
-    val stroke = Stroke(1.3.dp.toPx())
+    val s = size.minDimension * 0.74f
+    val stroke = Stroke(1.2.dp.toPx())
     drawRect(color, Offset(size.width - s, 0f), Size(s, s), style = stroke)
     drawRect(color, Offset(0f, size.height - s), Size(s, s), style = stroke)
 }
 
 private fun DrawScope.drawCloseGlyph(color: Color) {
-    val w = 1.6.dp.toPx()
+    val w = 1.3.dp.toPx()
     drawLine(color, Offset.Zero, Offset(size.width, size.height), w, StrokeCap.Round)
     drawLine(color, Offset(size.width, 0f), Offset(0f, size.height), w, StrokeCap.Round)
 }
@@ -2033,7 +2936,7 @@ private fun DrawScope.drawResizeGlyph(color: Color) {
 }
 
 private fun DrawScope.drawWifiGlyph(color: Color) {
-    val w = 1.6.dp.toPx()
+    val w = 1.5.dp.toPx()
     val center = Offset(size.width / 2, size.height * 0.9f)
     for (k in 1..3) {
         val r = size.minDimension * 0.28f * k
@@ -2046,15 +2949,15 @@ private fun DrawScope.drawWifiGlyph(color: Color) {
 }
 
 private fun DrawScope.drawBatteryGlyph(color: Color, level: Float, charging: Boolean) {
-    val w = 1.3.dp.toPx()
+    val w = 1.2.dp.toPx()
     val body = Size(size.width * 0.88f, size.height)
-    drawRoundRect(color, size = body, cornerRadius = CornerRadius(3.dp.toPx()), style = Stroke(w))
+    drawRoundRect(color, size = body, cornerRadius = CornerRadius(2.5.dp.toPx()), style = Stroke(w))
     drawRect(color, Offset(body.width, size.height * 0.3f), Size(size.width * 0.12f, size.height * 0.4f))
     val fill = if (level < 0.2f && !charging) Color(0xFFFF6B6B) else if (charging) Color(0xFF4ADE80) else color
     drawRoundRect(
         fill,
         topLeft = Offset(w * 1.5f, w * 1.5f),
         size = Size((body.width - w * 3) * level.coerceIn(0f, 1f), body.height - w * 3),
-        cornerRadius = CornerRadius(1.5.dp.toPx()),
+        cornerRadius = CornerRadius(1.2.dp.toPx()),
     )
 }

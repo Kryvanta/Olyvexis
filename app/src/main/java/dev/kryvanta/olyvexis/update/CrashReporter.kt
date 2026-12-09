@@ -44,35 +44,33 @@ object CrashReporter {
         } else {
             null
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            val lastSeen = prefs.getLong(KEY_EXIT_SEEN, 0L)
-            val am = app.getSystemService(ActivityManager::class.java)
-            val exit = runCatching {
-                am?.getHistoricalProcessExitReasons(app.packageName, 0, 1)?.firstOrNull()
-            }.getOrNull()
-            if (lastSeen == 0L) {
-                prefs.edit().putLong(KEY_EXIT_SEEN, exit?.timestamp ?: System.currentTimeMillis()).apply()
-            } else if (exit != null && exit.timestamp > lastSeen) {
-                prefs.edit().putLong(KEY_EXIT_SEEN, exit.timestamp).apply()
-                val kind = when (exit.reason) {
-                    ApplicationExitInfo.REASON_CRASH_NATIVE -> "Native crash"
-                    ApplicationExitInfo.REASON_ANR -> "Not responding (ANR)"
-                    ApplicationExitInfo.REASON_CRASH -> if (text == null) "Crash" else null
-                    ApplicationExitInfo.REASON_LOW_MEMORY -> "Closed by Android: low memory"
-                    else -> null
-                }
-                if (kind != null && text == null) {
-                    val stamp = SimpleDateFormat("yyyy-MM-dd HH:mm:ss Z", Locale.US).format(Date(exit.timestamp))
-                    text = buildString {
-                        appendLine("Exception: $kind")
-                        appendLine("Time: $stamp")
-                        appendLine("Olyvexis: ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
-                        appendLine("Device: $device")
-                        appendLine("Status: ${exit.status}")
-                        appendLine("Description: ${exit.description.orEmpty()}")
-                        appendLine("Memory sample: PSS ${exit.pss} kB, RSS ${exit.rss} kB")
-                    }
+        val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val lastSeen = prefs.getLong(KEY_EXIT_SEEN, 0L)
+        val am = app.getSystemService(ActivityManager::class.java)
+        val exit = runCatching {
+            am?.getHistoricalProcessExitReasons(app.packageName, 0, 1)?.firstOrNull()
+        }.getOrNull()
+        if (lastSeen == 0L) {
+            prefs.edit().putLong(KEY_EXIT_SEEN, exit?.timestamp ?: System.currentTimeMillis()).apply()
+        } else if (exit != null && exit.timestamp > lastSeen) {
+            prefs.edit().putLong(KEY_EXIT_SEEN, exit.timestamp).apply()
+            val kind = when (exit.reason) {
+                ApplicationExitInfo.REASON_CRASH_NATIVE -> "Native crash"
+                ApplicationExitInfo.REASON_ANR -> "Not responding (ANR)"
+                ApplicationExitInfo.REASON_CRASH -> if (text == null) "Crash" else null
+                ApplicationExitInfo.REASON_LOW_MEMORY -> "Closed by Android: low memory"
+                else -> null
+            }
+            if (kind != null && text == null) {
+                val stamp = SimpleDateFormat("yyyy-MM-dd HH:mm:ss Z", Locale.US).format(Date(exit.timestamp))
+                text = buildString {
+                    appendLine("Exception: $kind")
+                    appendLine("Time: $stamp")
+                    appendLine("Olyvexis: ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+                    appendLine("Device: $device")
+                    appendLine("Status: ${exit.status}")
+                    appendLine("Description: ${exit.description.orEmpty()}")
+                    appendLine("Memory sample: PSS ${exit.pss} kB, RSS ${exit.rss} kB")
                 }
             }
         }

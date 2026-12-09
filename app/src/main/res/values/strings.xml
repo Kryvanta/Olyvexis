@@ -127,10 +127,7 @@
     <string name="notif_watching"> · %1$d watching</string>
 
     <!-- Desktop UI -->
-    <string name="desk_apps">Apps</string>
-    <string name="desk_search_apps">Search apps...</string>
     <string name="desk_recent">Recent</string>
-    <string name="desk_all_apps">All apps</string>
     <string name="desk_open_app">Open %1$s</string>
     <string name="desk_pin_taskbar">Pin to taskbar</string>
     <string name="desk_unpin_taskbar">Unpin from taskbar</string>
@@ -142,8 +139,6 @@
     <string name="desk_menu_minimize_all">Minimize all windows</string>
     <string name="desk_menu_close_all">Close all windows</string>
     <string name="desk_quick_night">Night Light</string>
-    <string name="desk_quick_dynamic_on">Dynamic (On)</string>
-    <string name="desk_quick_dynamic_off">Dynamic wallpaper</string>
     <string name="desk_quick_show_desktop">Show desktop</string>
     <string name="desk_quick_no_windows">No open windows</string>
     <string name="desk_quick_open_windows">Open windows (%1$d)</string>
@@ -157,8 +152,7 @@
     <string name="desk_win_close">Close window</string>
     <string name="desk_win_error">Could not open %1$s</string>
 
-    <!-- Quick Search, Widgets, Shortcuts, Settings & Auto-hide -->
-    <string name="desk_search_title">Quick Search</string>
+    <!-- Quick Search, Shortcuts, Settings & Auto-hide -->
     <string name="desk_spotlight_hint">Search apps, windows, or calculate (e.g. 12*3+4)...</string>
     <string name="desk_spotlight_answer">Answer</string>
     <string name="desk_spotlight_copy_hint">Press Enter to copy</string>
@@ -166,9 +160,6 @@
     <string name="desk_spotlight_app">App</string>
     <string name="desk_spotlight_action">Action</string>
     <string name="desk_copied">Copied %1$s</string>
-    <string name="desk_widgets_on">Show widgets</string>
-    <string name="desk_widgets_off">Hide widgets</string>
-    <string name="desk_quick_widgets">Widgets</string>
     <string name="desk_quick_autohide">Auto-hide bar</string>
     <string name="desk_shortcuts_title">Keyboard &amp; Trackpad Shortcuts</string>
     <string name="desk_menu_shortcuts">Keyboard shortcuts</string>
@@ -181,12 +172,10 @@
     <string name="desk_shortcut_close">Close window</string>
     <string name="desk_shortcut_help">Keyboard shortcuts</string>
     <string name="desk_shortcut_esc">Close overlay / menu</string>
-    <string name="desk_settings_wallpaper">Wallpaper</string>
     <string name="desk_settings_wallpaper_dynamic">Dynamic</string>
     <string name="desk_settings_brightness">Brightness</string>
     <string name="desk_settings_android">Android System Settings</string>
     <string name="desk_settings_android_desc">Open full device settings in a desktop window</string>
-    <string name="desk_settings_open">Open</string>
     <string name="desk_quick_settings">Desktop Settings</string>
     <string name="desk_quick_android_settings">System Settings</string>
     <string name="desk_clipboard_title">Clipboard History</string>
@@ -201,9 +190,6 @@
     <string name="desk_win_snap_third_left">Snap to left third</string>
     <string name="desk_win_snap_third_center">Snap to center third</string>
     <string name="desk_win_snap_third_right">Snap to right third</string>
-    <string name="desk_widget_focus">Focus timer</string>
-    <string name="desk_widget_start">Start</string>
-    <string name="desk_widget_reset">Reset</string>
     <string name="desk_widget_weekdays">M,T,W,T,F,S,S</string>
     <string name="desk_menu_more">More...</string>
 
@@ -261,16 +247,6 @@
     <string name="wallpaper_choose_photo">Choose a photo...</string>
     <string name="wallpaper_use_photo">Use my photo</string>
     <string name="wallpaper_photo_failed">Could not open that photo.</string>
-    <string name="widget_clock">Clock</string>
-    <string name="widget_month">Month</string>
-    <string name="widget_weather">Weather</string>
-    <string name="widget_events">Upcoming events</string>
-    <string name="widget_notes">Notes</string>
-    <string name="widget_weather_permission">Allow Location for Olyvexis to see the weather.</string>
-    <string name="widget_location_unavailable">Location unavailable.</string>
-    <string name="widget_weather_unavailable">Weather unavailable.</string>
-    <string name="widget_events_permission">Allow Calendar for Olyvexis to see your events.</string>
-    <string name="widget_events_none">Nothing in the next 7 days.</string>
     <string name="mouse_check_title">Mouse check</string>
     <string name="mouse_check_hint">Move the mouse over this screen, press each button and turn the wheel.</string>
     <string name="mouse_check_ok">The phone receives the mouse.</string>
@@ -287,7 +263,6 @@
     <string name="mouse_check_kind_gamepad">Controller</string>
     <string name="mouse_check_kind_keyboard">Keyboard</string>
     <string name="mouse_check_none">No USB or Bluetooth input devices</string>
-    <string name="desk_home">Home</string>
     <string name="desk_close">Close</string>
     <string name="desk_no_app_match">No app named “%1$s”</string>
     <string name="stream_quality_label">Stream quality</string>
@@ -311,10 +286,7 @@
     <string name="desk_display_scale">Display scale</string>
     <string name="desk_win_aspect">Switch phone / desktop ratio</string>
     <string name="desk_win_refit">Reload app to fit window</string>
-    <string name="desk_settings_general">General</string>
     <string name="desk_settings_displays">Displays</string>
-    <string name="desk_settings_desktop_dock">Desktop &amp; Dock</string>
-    <string name="desk_settings_wallpaper_tab">Wallpaper</string>
     <string name="desk_settings_trackpad_mouse">Trackpad &amp; Mouse</string>
     <string name="desk_settings_search">Search</string>
     <string name="desk_settings_desktop_mode">Desktop Mode</string>
@@ -325,14 +297,11 @@
     <string name="desk_settings_desc_multitasking">Manage window shortcuts and quick desktop window actions.</string>
     <string name="desk_settings_desc_lock">Protect the desktop with quick lock, auto-lock timer, and clipboard history.</string>
     <string name="desk_settings_desc_input">Adjust pointer speed, scrolling speed, direction, and acceleration.</string>
-    <string name="desk_move_workspace">Move to Workspace %1$d</string>
     <string name="desk_app_dpi_tiny">App density: Tiny (50%)</string>
     <string name="desk_app_dpi_compact">App density: Compact (75%)</string>
     <string name="desk_app_dpi_normal">App density: Normal (100%)</string>
     <string name="desk_app_dpi_large">App density: Large (125%)</string>
-    <string name="desk_shortcut_workspace">Switch workspace</string>
-    <string name="desk_shortcut_move_workspace">Move window to workspace</string>
-    <string name="desk_layouts_title">Workspace layouts</string>
+    <string name="desk_layouts_title">Saved layouts</string>
     <string name="desk_layout_hint">Layout name (e.g. Work)</string>
     <string name="desk_layout_save">Save current</string>
     <string name="desk_layouts_empty">Open windows in this workspace to save a layout preset.</string>
@@ -354,4 +323,62 @@
     <string name="desk_window_ime_setting">Show on-screen keyboard inside app windows</string>
     <string name="desk_high_refresh_rate">High refresh rate (120Hz+)</string>
     <string name="desk_mouse_as_touch_setting">Send mouse clicks as touch (better for games)</string>
+
+    <!-- Fluent Desktop UI -->
+    <string name="desk_start">Start</string>
+    <string name="desk_start_pinned">Pinned</string>
+    <string name="desk_start_recommended">Recommended</string>
+    <string name="desk_recommended_suggested">Suggested</string>
+    <string name="desk_start_search_hint">Search for apps, settings, and documents</string>
+    <string name="desk_start_all">All</string>
+    <string name="desk_start_view_list">View: List</string>
+    <string name="desk_start_view_grid">View: Grid</string>
+    <string name="desk_settings_find">Find a setting</string>
+    <string name="desk_settings_no_match">No matching settings</string>
+    <string name="desk_settings_select_theme">Select a theme to apply</string>
+    <string name="desk_start_power">Exit desktop</string>
+    <string name="desk_layout_default_name">Layout %1$d</string>
+    <string name="desk_max_windows">Max %1$d windows open</string>
+    <string name="desk_pinned_on_top">Pinned on top</string>
+    <string name="desk_unpinned">Unpinned</string>
+    <string name="desk_back">Back</string>
+    <string name="desk_quick_volume">Volume</string>
+    <string name="desk_quick_dnd">Do not disturb</string>
+    <string name="desk_snap_layouts">Snap layouts</string>
+    <string name="desk_wallpaper_custom_photo">Custom photo</string>
+    <string name="desk_taskbar_align">Taskbar alignment</string>
+    <string name="desk_taskbar_center">Center</string>
+    <string name="desk_taskbar_left">Left</string>
+    <string name="desk_settings_system">System</string>
+    <string name="desk_settings_personalization">Personalization</string>
+    <string name="desk_settings_taskbar_tab">Taskbar</string>
+    <string name="wallpaper_olyvexis_azure">Azure Wave</string>
+    <string name="wallpaper_olyvexis_aurora">Aurora Mist</string>
+    <string name="wallpaper_olyvexis_prism">Velvet Prism</string>
+    <string name="wallpaper_olyvexis_dusk">Obsidian Dusk</string>
+    <string name="desk_toggle_on">On</string>
+    <string name="desk_toggle_off">Off</string>
+    <string name="desk_settings_bg_title">Background</string>
+    <string name="desk_settings_bg_sub">Background image, dynamic gradient, custom photo</string>
+    <string name="desk_settings_lock_screen">Lock screen</string>
+    <string name="desk_settings_text_input">Text input &amp; mouse</string>
+    <string name="desk_settings_sub_taskbar">Taskbar alignment, icon size, auto-hide, notifications</string>
+    <string name="desk_settings_sub_lock">Lock desktop, auto-lock timer, clipboard history</string>
+    <string name="desk_settings_sub_displays">Display scale, refresh rate, brightness, night light</string>
+    <string name="desk_settings_sub_input">On-screen keyboard, pointer speed, scrolling</string>
+    <string name="desk_settings_sub_multitasking">Window actions, keyboard shortcuts, saved layouts</string>
+    <string name="desk_settings_sub_stream">Adjust wireless stream resolution and smoothness</string>
+    <string name="desk_settings_sub_scale">Change the size of text, apps, and desktop windows</string>
+    <string name="desk_settings_sub_refresh">Prefer higher refresh rate on supported displays</string>
+    <string name="desk_settings_sub_brightness">Adjust desktop display brightness level</string>
+    <string name="desk_settings_sub_night">Use warmer colors to help reduce eye strain</string>
+    <string name="desk_settings_sub_align">Choose where icons sit on the taskbar</string>
+    <string name="desk_settings_sub_icons">Resize desktop shortcut icons</string>
+    <string name="desk_settings_sub_autohide">Automatically hide the taskbar when not in use</string>
+    <string name="desk_settings_sub_dnd">Silence pop-up desktop toast notifications</string>
+    <string name="desk_settings_sub_autolock">Lock the desktop automatically after inactivity</string>
+    <string name="desk_search_recent">Recent</string>
+    <string name="desk_search_quick">Quick searches</string>
+    <string name="desk_search_top_apps">Top apps</string>
+    <string name="desk_search_best_match">Best match</string>
 </resources>

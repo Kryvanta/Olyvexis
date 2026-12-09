@@ -50,8 +50,8 @@ class StreamServer(
         private const val FLAG_AUDIO = 4
 
         /** Max queued packets per client; when full, drops until the next keyframe. */
-        private const val CLIENT_QUEUE = 12
-        private const val AUDIO_QUEUE = 8
+        private const val CLIENT_QUEUE = 4
+        private const val AUDIO_QUEUE = 4
         private const val MAX_CONNECTIONS = 16
         private const val MAX_HANDSHAKES = 8
         private const val HANDSHAKE_TIMEOUT_MS = 5_000
@@ -320,6 +320,7 @@ class StreamServer(
 
         if (stopped) return socket.close()
         socket.soTimeout = CLIENT_TIMEOUT_MS
+        runCatching { socket.sendBufferSize = 128 * 1024 }
         handshakeComplete()
 
         val client = synchronized(lock) {

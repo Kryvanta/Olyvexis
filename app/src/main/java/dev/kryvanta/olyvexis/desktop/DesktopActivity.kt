@@ -148,7 +148,6 @@ class DesktopActivity : ComponentActivity() {
     override fun onDestroy() {
         if (pointerHost?.get() === this) pointerHost = null
         DesktopController.wallpaperPicker = null
-        WidgetStore.permissionRequester = null
         if (ScreenCapture.desktopDisplayId == homeDisplayId) {
             if (ScreenCapture.recording.value) ScreenCapture.toggleRecording()
             ScreenCapture.desktopDisplayId = -1
@@ -218,17 +217,6 @@ class DesktopActivity : ComponentActivity() {
         ScreenCapture.desktopDisplayId = homeDisplayId
         val picker = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
             if (uri != null) DesktopController.setPhotoWallpaper(this, uri)
-        }
-        val permission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-            if (granted) WidgetStore.refresh(this, force = true)
-        }
-        var asked = emptySet<String>()
-        WidgetStore.permissionRequester = { p ->
-            // Ask once per desktop session; the widget explains what is missing otherwise.
-            if (p !in asked) {
-                asked = asked + p
-                runOnUiThread { permission.launch(p) }
-            }
         }
         DesktopController.wallpaperPicker = {
             picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))

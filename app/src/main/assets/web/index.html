@@ -333,6 +333,7 @@
     let ws = null;
     let connected = false;
     let decoder = null;
+    let hwAccelFailed = false;
     let pendingFrame = null;
     let pictureReady = false;
     let screenInfo = null;
@@ -434,11 +435,18 @@
         },
         error(e) {
           lastError = T.decodeError + ': ' + e.message;
+          hwAccelFailed = true;
           decoder = null;
           requestKeyFrame();
         },
       });
-      decoder.configure({ codec, optimizeForLatency: true });
+      try {
+        const cfg = hwAccelFailed ? { codec, optimizeForLatency: true } : { codec, optimizeForLatency: true, hardwareAcceleration: 'prefer-hardware' };
+        decoder.configure(cfg);
+      } catch {
+        hwAccelFailed = true;
+        decoder.configure({ codec, optimizeForLatency: true });
+      }
       lastError = '';
     }
 
@@ -534,7 +542,7 @@
         return;
       }
 
-      if (decoder && decoder.state !== 'closed' && decoder.decodeQueueSize > 8) {
+      if (decoder && decoder.state !== 'closed' && decoder.decodeQueueSize > 4) {
         decoder.close();
         decoder = null;
         if (!key) requestKeyFrame();
@@ -549,7 +557,7 @@
         decoder.decode(new EncodedVideoChunk({ type: key ? 'key' : 'delta', timestamp, data }));
       } catch (e) {
         lastError = T.decodeError + ': ' + e.message;
-        try { decoder.close(); } catch (_) {}
+        try { decoder.close(); } catch (closeErr) { console.debug('Decoder close skipped:', closeErr); }
         decoder = null;
         requestKeyFrame();
       }
@@ -600,7 +608,7 @@
         setStatus(T.connectedWait, true);
         const startFrames = frames + dropped;
         setTimeout(() => {
-          const noPicture = MODE === 'mse' ? video.readyState < 2 : canvas.width === 300;
+          const noPicture = MODE === 'mse' ? video.readyState < 2 : !pictureReady;
           if (ws && ws.readyState === WebSocket.OPEN && noPicture && frames + dropped === startFrames) {
             emptyHintEl.style.display = 'block';
           }

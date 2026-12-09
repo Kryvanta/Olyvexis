@@ -127,10 +127,7 @@
     <string name="notif_watching"> · %1$d đang xem</string>
 
     <!-- Giao diện Desktop -->
-    <string name="desk_apps">Ứng dụng</string>
-    <string name="desk_search_apps">Tìm ứng dụng (không cần dấu)...</string>
     <string name="desk_recent">Mở gần đây</string>
-    <string name="desk_all_apps">Tất cả ứng dụng</string>
     <string name="desk_open_app">Mở %1$s</string>
     <string name="desk_pin_taskbar">Ghim lên thanh tác vụ</string>
     <string name="desk_unpin_taskbar">Bỏ ghim khỏi thanh tác vụ</string>
@@ -142,8 +139,6 @@
     <string name="desk_menu_minimize_all">Thu nhỏ tất cả cửa sổ</string>
     <string name="desk_menu_close_all">Đóng tất cả cửa sổ</string>
     <string name="desk_quick_night">Ánh sáng đêm</string>
-    <string name="desk_quick_dynamic_on">Nền động (đang bật)</string>
-    <string name="desk_quick_dynamic_off">Nền động theo giờ</string>
     <string name="desk_quick_show_desktop">Hiện Desktop</string>
     <string name="desk_quick_no_windows">Không có cửa sổ nào đang mở</string>
     <string name="desk_quick_open_windows">Cửa sổ đang mở (%1$d)</string>
@@ -157,8 +152,7 @@
     <string name="desk_win_close">Đóng cửa sổ</string>
     <string name="desk_win_error">Không mở được %1$s</string>
 
-    <!-- Tìm kiếm nhanh, Widget, Phím tắt, Cài đặt & Ẩn thanh tác vụ -->
-    <string name="desk_search_title">Tìm kiếm nhanh</string>
+    <!-- Tìm kiếm nhanh, Phím tắt, Cài đặt & Ẩn thanh tác vụ -->
     <string name="desk_spotlight_hint">Tìm ứng dụng, cửa sổ hoặc tính toán (vd. 12*3+4)...</string>
     <string name="desk_spotlight_answer">Kết quả</string>
     <string name="desk_spotlight_copy_hint">Nhấn Enter để sao chép</string>
@@ -166,9 +160,6 @@
     <string name="desk_spotlight_app">Ứng dụng</string>
     <string name="desk_spotlight_action">Lệnh nhanh</string>
     <string name="desk_copied">Đã sao chép %1$s</string>
-    <string name="desk_widgets_on">Hiện Widget</string>
-    <string name="desk_widgets_off">Ẩn Widget</string>
-    <string name="desk_quick_widgets">Widget</string>
     <string name="desk_quick_autohide">Ẩn thanh tác vụ</string>
     <string name="desk_shortcuts_title">Phím tắt &amp; Cử chỉ Trackpad</string>
     <string name="desk_menu_shortcuts">Phím tắt</string>
@@ -181,12 +172,10 @@
     <string name="desk_shortcut_close">Đóng cửa sổ</string>
     <string name="desk_shortcut_help">Bảng phím tắt</string>
     <string name="desk_shortcut_esc">Đóng bảng nổi / Menu</string>
-    <string name="desk_settings_wallpaper">Hình nền</string>
     <string name="desk_settings_wallpaper_dynamic">Theo giờ</string>
     <string name="desk_settings_brightness">Độ sáng</string>
     <string name="desk_settings_android">Cài đặt hệ thống Android</string>
     <string name="desk_settings_android_desc">Mở cài đặt đầy đủ của thiết bị trong một cửa sổ</string>
-    <string name="desk_settings_open">Mở</string>
     <string name="desk_quick_settings">Cài đặt Desktop</string>
     <string name="desk_quick_android_settings">Cài đặt hệ thống</string>
     <string name="desk_clipboard_title">Lịch sử Clipboard</string>
@@ -201,9 +190,6 @@
     <string name="desk_win_snap_third_left">Bám 1/3 trái</string>
     <string name="desk_win_snap_third_center">Bám 1/3 giữa</string>
     <string name="desk_win_snap_third_right">Bám 1/3 phải</string>
-    <string name="desk_widget_focus">Hẹn giờ tập trung</string>
-    <string name="desk_widget_start">Bắt đầu</string>
-    <string name="desk_widget_reset">Đặt lại</string>
     <string name="desk_widget_weekdays">T2,T3,T4,T5,T6,T7,CN</string>
     <string name="desk_menu_more">Thêm...</string>
 
@@ -261,16 +247,6 @@
     <string name="wallpaper_choose_photo">Chọn ảnh...</string>
     <string name="wallpaper_use_photo">Dùng ảnh của tôi</string>
     <string name="wallpaper_photo_failed">Không mở được ảnh này.</string>
-    <string name="widget_clock">Đồng hồ</string>
-    <string name="widget_month">Lịch tháng</string>
-    <string name="widget_weather">Thời tiết</string>
-    <string name="widget_events">Sự kiện sắp tới</string>
-    <string name="widget_notes">Ghi chú</string>
-    <string name="widget_weather_permission">Cho Olyvexis quyền Vị trí để xem thời tiết.</string>
-    <string name="widget_location_unavailable">Không lấy được vị trí.</string>
-    <string name="widget_weather_unavailable">Không tải được thời tiết.</string>
-    <string name="widget_events_permission">Cho Olyvexis quyền Lịch để xem sự kiện.</string>
-    <string name="widget_events_none">Không có gì trong 7 ngày tới.</string>
     <string name="mouse_check_title">Kiểm tra chuột</string>
     <string name="mouse_check_hint">Di chuột trên màn hình này, bấm từng nút và lăn bánh xe.</string>
     <string name="mouse_check_ok">Điện thoại đã nhận được chuột.</string>
@@ -287,7 +263,6 @@
     <string name="mouse_check_kind_gamepad">Tay cầm</string>
     <string name="mouse_check_kind_keyboard">Bàn phím</string>
     <string name="mouse_check_none">Không có thiết bị nhập USB hay Bluetooth</string>
-    <string name="desk_home">Màn hình chính</string>
     <string name="desk_close">Đóng</string>
     <string name="desk_no_app_match">Không có app nào tên “%1$s”</string>
     <string name="stream_quality_label">Chất lượng phát</string>
@@ -311,10 +286,7 @@
     <string name="desk_display_scale">Tỷ lệ hiển thị</string>
     <string name="desk_win_aspect">Đổi tỷ lệ điện thoại / máy tính</string>
     <string name="desk_win_refit">Tải lại app cho khớp cửa sổ</string>
-    <string name="desk_settings_general">Cài đặt chung</string>
     <string name="desk_settings_displays">Màn hình</string>
-    <string name="desk_settings_desktop_dock">Desktop &amp; Thanh tác vụ</string>
-    <string name="desk_settings_wallpaper_tab">Hình nền</string>
     <string name="desk_settings_trackpad_mouse">Trackpad &amp; Chuột</string>
     <string name="desk_settings_search">Tìm kiếm</string>
     <string name="desk_settings_desktop_mode">Chế độ máy tính</string>
@@ -325,14 +297,11 @@
     <string name="desk_settings_desc_multitasking">Quản lý phím tắt và thao tác nhanh cửa sổ trên desktop.</string>
     <string name="desk_settings_desc_lock">Bảo vệ desktop với khóa nhanh, tự khóa màn hình và lịch sử bảng nhớ tạm.</string>
     <string name="desk_settings_desc_input">Điều chỉnh tốc độ con trỏ, cuộn trang, hướng cuộn và gia tốc chuột.</string>
-    <string name="desk_move_workspace">Chuyển sang Không gian %1$d</string>
     <string name="desk_app_dpi_tiny">Tỷ lệ app: Rất nhỏ (50%)</string>
     <string name="desk_app_dpi_compact">Tỷ lệ app: Nhỏ (75%)</string>
     <string name="desk_app_dpi_normal">Tỷ lệ app: Chuẩn (100%)</string>
     <string name="desk_app_dpi_large">Tỷ lệ app: Lớn (125%)</string>
-    <string name="desk_shortcut_workspace">Chuyển không gian làm việc</string>
-    <string name="desk_shortcut_move_workspace">Chuyển cửa sổ sang không gian</string>
-    <string name="desk_layouts_title">Bố cục không gian làm việc</string>
+    <string name="desk_layouts_title">Bố cục cửa sổ</string>
     <string name="desk_layout_hint">Tên bố cục (ví dụ: Làm việc)</string>
     <string name="desk_layout_save">Lưu hiện tại</string>
     <string name="desk_layouts_empty">Mở cửa sổ ở không gian này để lưu bố cục nhanh.</string>
@@ -354,4 +323,62 @@
     <string name="desk_window_ime_setting">Hiện bàn phím ảo bên trong cửa sổ app</string>
     <string name="desk_high_refresh_rate">Tần số quét cao (120Hz+)</string>
     <string name="desk_mouse_as_touch_setting">Giả lập chuột thành chạm cảm ứng (tốt cho game)</string>
+
+    <!-- Fluent Desktop UI -->
+    <string name="desk_start">Bắt đầu</string>
+    <string name="desk_start_pinned">Đã ghim</string>
+    <string name="desk_start_recommended">Gợi ý gần đây</string>
+    <string name="desk_recommended_suggested">Đề xuất</string>
+    <string name="desk_start_search_hint">Tìm ứng dụng, cài đặt và tài liệu</string>
+    <string name="desk_start_all">Tất cả</string>
+    <string name="desk_start_view_list">Xem: Danh sách</string>
+    <string name="desk_start_view_grid">Xem: Lưới</string>
+    <string name="desk_settings_find">Tìm cài đặt</string>
+    <string name="desk_settings_no_match">Không tìm thấy cài đặt phù hợp</string>
+    <string name="desk_settings_select_theme">Chọn chủ đề để áp dụng</string>
+    <string name="desk_start_power">Thoát desktop</string>
+    <string name="desk_layout_default_name">Bố cục %1$d</string>
+    <string name="desk_max_windows">Mở tối đa %1$d cửa sổ</string>
+    <string name="desk_pinned_on_top">Đã ghim lên trên</string>
+    <string name="desk_unpinned">Đã bỏ ghim</string>
+    <string name="desk_back">Quay lại</string>
+    <string name="desk_quick_volume">Âm lượng</string>
+    <string name="desk_quick_dnd">Không làm phiền</string>
+    <string name="desk_snap_layouts">Bố cục chia cửa sổ</string>
+    <string name="desk_wallpaper_custom_photo">Ảnh tùy chọn</string>
+    <string name="desk_taskbar_align">Căn chỉnh thanh tác vụ</string>
+    <string name="desk_taskbar_center">Ở giữa</string>
+    <string name="desk_taskbar_left">Bên trái</string>
+    <string name="desk_settings_system">Hệ thống</string>
+    <string name="desk_settings_personalization">Cá nhân hóa</string>
+    <string name="desk_settings_taskbar_tab">Thanh tác vụ</string>
+    <string name="wallpaper_olyvexis_azure">Sóng Xanh</string>
+    <string name="wallpaper_olyvexis_aurora">Cực Quang</string>
+    <string name="wallpaper_olyvexis_prism">Lăng Kính</string>
+    <string name="wallpaper_olyvexis_dusk">Hoàng Hôn Đêm</string>
+    <string name="desk_toggle_on">Bật</string>
+    <string name="desk_toggle_off">Tắt</string>
+    <string name="desk_settings_bg_title">Hình nền</string>
+    <string name="desk_settings_bg_sub">Ảnh nền, dải màu động, ảnh tùy chọn</string>
+    <string name="desk_settings_lock_screen">Màn hình khóa</string>
+    <string name="desk_settings_text_input">Nhập liệu &amp; chuột</string>
+    <string name="desk_settings_sub_taskbar">Căn chỉnh thanh tác vụ, cỡ biểu tượng, tự ẩn, thông báo</string>
+    <string name="desk_settings_sub_lock">Khóa desktop, hẹn giờ tự khóa, lịch sử clipboard</string>
+    <string name="desk_settings_sub_displays">Tỷ lệ hiển thị, tần số quét, độ sáng, ánh sáng đêm</string>
+    <string name="desk_settings_sub_input">Bàn phím ảo, tốc độ con trỏ, cuộn trang</string>
+    <string name="desk_settings_sub_multitasking">Thao tác cửa sổ, phím tắt, bố cục đã lưu</string>
+    <string name="desk_settings_sub_stream">Điều chỉnh độ phân giải và độ mượt khi phát không dây</string>
+    <string name="desk_settings_sub_scale">Thay đổi kích thước chữ, ứng dụng và cửa sổ desktop</string>
+    <string name="desk_settings_sub_refresh">Ưu tiên tần số quét cao hơn trên màn hình hỗ trợ</string>
+    <string name="desk_settings_sub_brightness">Điều chỉnh độ sáng hiển thị của desktop</string>
+    <string name="desk_settings_sub_night">Dùng tông màu ấm hơn để giảm mỏi mắt</string>
+    <string name="desk_settings_sub_align">Chọn vị trí các biểu tượng trên thanh tác vụ</string>
+    <string name="desk_settings_sub_icons">Thay đổi kích thước biểu tượng trên desktop</string>
+    <string name="desk_settings_sub_autohide">Tự động ẩn thanh tác vụ khi không sử dụng</string>
+    <string name="desk_settings_sub_dnd">Tắt các thông báo nổi trên desktop</string>
+    <string name="desk_settings_sub_autolock">Tự động khóa desktop sau một khoảng không thao tác</string>
+    <string name="desk_search_recent">Gần đây</string>
+    <string name="desk_search_quick">Tìm nhanh</string>
+    <string name="desk_search_top_apps">Ứng dụng hàng đầu</string>
+    <string name="desk_search_best_match">Kết quả phù hợp nhất</string>
 </resources>

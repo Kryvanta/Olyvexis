@@ -53,15 +53,18 @@ class VideoEncoder(
             setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
             setInteger(MediaFormat.KEY_BIT_RATE, bitRate)
             setInteger(MediaFormat.KEY_FRAME_RATE, frameRate)
-            // Periodic keyframes let a slow client recover even if it missed a requested frame.
-            setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2)
-            // Repeat last frame after 500 ms when idle so the browser decoder stays alive without burning power.
-            setLong(MediaFormat.KEY_REPEAT_PREVIOUS_FRAME_AFTER, 500_000)
+            // Periodic keyframes let a slow client recover quickly if it missed a frame.
+            setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
+            // Repeat last frame after ~1 frame interval when idle so MSE/WebCodecs flush immediately.
+            setLong(MediaFormat.KEY_REPEAT_PREVIOUS_FRAME_AFTER, 66_000)
+            setInteger(MediaFormat.KEY_MAX_B_FRAMES, 0)
             if (withProfile) {
                 // Baseline profile: no B-frames, low latency, universally supported by WebCodecs.
                 setInteger(MediaFormat.KEY_PROFILE, MediaCodecInfo.CodecProfileLevel.AVCProfileBaseline)
                 setInteger(MediaFormat.KEY_LEVEL, MediaCodecInfo.CodecProfileLevel.AVCLevel41)
                 setInteger(MediaFormat.KEY_LOW_LATENCY, 1)
+                setInteger(MediaFormat.KEY_PRIORITY, 0)
+                setInteger(MediaFormat.KEY_OPERATING_RATE, frameRate)
             }
         }
 
@@ -108,14 +111,14 @@ class VideoEncoder(
         runCatching {
             codec?.setParameters(Bundle().apply { putInt(MediaCodec.PARAMETER_KEY_SUSPEND, if (suspended) 1 else 0) })
             if (!suspended) requestKeyFrame()
-        }
+        }.onFailure { android.util.Log.w(TAG, "setSuspended($suspended) failed", it) }
     }
 
     /** Request an immediate keyframe (for new clients or packet loss recovery). */
     fun requestKeyFrame() {
         runCatching {
             codec?.setParameters(Bundle().apply { putInt(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0) })
-        }
+        }.onFailure { android.util.Log.w(TAG, "requestKeyFrame failed", it) }
     }
 
     fun stop() {

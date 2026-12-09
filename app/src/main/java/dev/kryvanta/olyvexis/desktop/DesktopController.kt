@@ -8,9 +8,12 @@ import android.view.MotionEvent
 import android.view.Surface
 import dev.kryvanta.olyvexis.R
 import dev.kryvanta.olyvexis.display.CableSession
+import dev.kryvanta.olyvexis.display.CableState
 import dev.kryvanta.olyvexis.display.VirtualDisplayController
 import dev.kryvanta.olyvexis.shizuku.ShellCommands
 import dev.kryvanta.olyvexis.shizuku.ShizukuManager
+import dev.kryvanta.olyvexis.stream.StreamSession
+import dev.kryvanta.olyvexis.stream.StreamState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -37,8 +40,6 @@ data class AppWindow(
     val z: Int,
     val minimized: Boolean = false,
     val keepOnTop: Boolean = false,
-    /** Zero-based workspace index (0..3). */
-    val workspace: Int = 0,
     /** Bounds before maximizing (x, y, w, h); null when not maximized. */
     val restoreBounds: List<Int>? = null,
     /** Virtual display backing this window; null until created. */
@@ -69,12 +70,11 @@ object DesktopController {
     private const val TAG = "Olyvexis/Desktop"
     private const val PREFS = "desktop_prefs"
     const val MAX_WINDOWS = 6
-    const val MAX_WORKSPACES = 4
 
     @Volatile var density = 1f
 
-    val TITLE_BAR get() = (34 * density).toInt()
-    val TASKBAR get() = (56 * density).toInt()
+    val TITLE_BAR get() = (36 * density).toInt()
+    val TASKBAR get() = (52 * density).toInt()
     val MIN_WIDTH get() = (340 * density).toInt()
     val MIN_HEIGHT get() = (220 * density).toInt()
 
@@ -104,17 +104,19 @@ object DesktopController {
 
     private val _windows = MutableStateFlow<List<AppWindow>>(emptyList())
     val windows: StateFlow<List<AppWindow>> = _windows.asStateFlow()
-    val activeWorkspace = MutableStateFlow(0)
     val presets = MutableStateFlow<List<WorkspacePreset>>(emptyList())
 
     val drawerOpen = MutableStateFlow(false)
     val spotlightOpen = MutableStateFlow(false)
     val shortcutsOpen = MutableStateFlow(false)
     val settingsOpen = MutableStateFlow(false)
+    val settingsInitialPane = MutableStateFlow<String?>(null)
     val clipboardOpen = MutableStateFlow(false)
     val lockOpen = MutableStateFlow(false)
     val quickPanelOpen = MutableStateFlow(false)
+    val calendarPanelOpen = MutableStateFlow(false)
     val imeBridgeOpen = MutableStateFlow(false)
+    val taskbarCentered = MutableStateFlow(true)
     val windowImeEnabled = MutableStateFlow(false)
     val mouseAsTouchEnabled = MutableStateFlow(true)
     val contextMenu = MutableStateFlow<DesktopContextMenu?>(null)
@@ -133,14 +135,13 @@ object DesktopController {
         if (textFocusOwner === owner) textFocusOwner = null
     }
 
-    /** Wallpaper: -1 dynamic time-of-day, [WALLPAPER_PHOTO] the user's photo, 0..N a gradient preset. */
-    const val DEFAULT_WALLPAPER = -1
+    /** Wallpaper: -1 dynamic time-of-day, [WALLPAPER_PHOTO] the user's photo, 0..N a desktop wallpaper preset. */
+    const val DEFAULT_WALLPAPER = 0
     val wallpaper = MutableStateFlow(DEFAULT_WALLPAPER)
     val nightLight = MutableStateFlow(false)
     /** 0 = Off, 1 = Schedule (21:00-7:00), 2 = Always. */
     val nightLightMode = MutableStateFlow(0)
     val brightness = MutableStateFlow(1f)
-    val showWidgets = MutableStateFlow(true)
     val autoHideTaskbar = MutableStateFlow(false)
     /** 0 = Small, 1 = Medium, 2 = Large. */
     val iconSize = MutableStateFlow(1)
@@ -211,7 +212,6 @@ object DesktopController {
         nightLightMode.value = p.getInt("night_light_mode", if (legacyNight) 2 else 0).coerceIn(0, 2)
         refreshNightLightSchedule()
         brightness.value = p.getFloat("brightness", 1f).coerceIn(0.35f, 1f)
-        showWidgets.value = p.getBoolean("show_widgets", true)
         autoHideTaskbar.value = p.getBoolean("auto_hide_taskbar", false)
         iconSize.value = p.getInt("icon_size", 1).coerceIn(0, 2)
         doNotDisturb.value = p.getBoolean("do_not_disturb", false)
@@ -220,6 +220,7 @@ object DesktopController {
         highRefreshRate.value = p.getBoolean("high_refresh_rate", false)
         windowImeEnabled.value = p.getBoolean("window_ime_enabled", false)
         mouseAsTouchEnabled.value = p.getBoolean("mouse_as_touch", true)
+        taskbarCentered.value = p.getBoolean("taskbar_centered", true)
         stickyNoteOpen.value = p.getBoolean("sticky_note_open", false)
         stickyNoteText.value = p.getString("sticky_note_text", "") ?: ""
         val recentsRaw = p.getString("recent_packages", "") ?: ""
@@ -244,6 +245,12 @@ object DesktopController {
         flag.value = next
     }
 
+    fun openSettings(pane: String? = null) {
+        settingsInitialPane.value = pane
+        closeOverlays()
+        settingsOpen.value = true
+    }
+
     /** Meta + [keyCode] (hardware keyboard on the desktop, or a laptop's keyboard in the browser). */
     fun metaShortcut(keyCode: Int, shift: Boolean, ctrl: Boolean = false) {
         val top = topWindow()
@@ -256,45 +263,17 @@ object DesktopController {
             KeyEvent.KEYCODE_R -> if (shift) ScreenCapture.toggleRecording()
             KeyEvent.KEYCODE_D -> minimizeAll()
             KeyEvent.KEYCODE_TAB -> cycle()
-            KeyEvent.KEYCODE_1, KeyEvent.KEYCODE_2, KeyEvent.KEYCODE_3, KeyEvent.KEYCODE_4 -> {
-                val target = keyCode - KeyEvent.KEYCODE_1
-                if (shift) {
-                    top?.let { moveWindowToWorkspace(it.id, target) }
-                } else {
-                    switchWorkspace(target)
-                }
-            }
             KeyEvent.KEYCODE_DPAD_UP -> top?.let { snap(it.id, Snap.Top) }
             KeyEvent.KEYCODE_DPAD_DOWN -> top?.let { minimize(it.id) }
-            KeyEvent.KEYCODE_DPAD_LEFT -> {
-                if (ctrl) switchWorkspace((activeWorkspace.value + MAX_WORKSPACES - 1) % MAX_WORKSPACES)
-                else top?.let { snap(it.id, Snap.Left) }
-            }
-            KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                if (ctrl) switchWorkspace((activeWorkspace.value + 1) % MAX_WORKSPACES)
-                else top?.let { snap(it.id, Snap.Right) }
-            }
+            KeyEvent.KEYCODE_DPAD_LEFT -> top?.let { snap(it.id, Snap.Left) }
+            KeyEvent.KEYCODE_DPAD_RIGHT -> top?.let { snap(it.id, Snap.Right) }
         }
     }
 
-    fun visibleWindows(list: List<AppWindow> = _windows.value): List<AppWindow> =
-        list.filter { it.workspace == activeWorkspace.value }
+    fun visibleWindows(list: List<AppWindow> = _windows.value): List<AppWindow> = list
 
-    fun switchWorkspace(index: Int) {
-        val target = index.coerceIn(0, MAX_WORKSPACES - 1)
-        closeOverlays()
-        if (target == activeWorkspace.value) return
-        activeWorkspace.value = target
-        showToast("Workspace ${target + 1}")
-    }
-
-    fun moveWindowToWorkspace(windowId: Int, target: Int) {
-        val dest = target.coerceIn(0, MAX_WORKSPACES - 1)
-        val w = find(windowId) ?: return
-        if (w.workspace == dest) return
-        update(windowId) { it.copy(workspace = dest, minimized = false) }
-        showToast("Moved to Workspace ${dest + 1}")
-    }
+    private fun str(resId: Int, vararg args: Any): String =
+        appContext?.getString(resId, *args) ?: args.firstOrNull()?.toString().orEmpty()
 
     fun appDpiScale(pkg: String): Float =
         prefs?.getFloat("dpi_$pkg", 1f)?.coerceIn(0.5f, 1.5f) ?: 1f
@@ -330,7 +309,7 @@ object DesktopController {
         val visible = visibleWindows()
         if (visible.isEmpty()) return
         val existing = presets.value
-        val name = rawName.trim().ifEmpty { "Layout ${existing.size + 1}" }
+        val name = rawName.trim().ifEmpty { str(R.string.desk_layout_default_name, existing.size + 1) }
         val specs = visible.map { w ->
             LayoutWindowSpec(w.app.component.packageName, w.x, w.y, w.width, w.height)
         }
@@ -350,7 +329,6 @@ object DesktopController {
     fun applyPreset(context: Context, name: String) {
         val preset = presets.value.firstOrNull { it.name == name } ?: return
         val apps = AppRepository(context).launchableApps().associateBy { it.component.packageName }
-        val targetWs = activeWorkspace.value
         val maxW = desktopWidth.coerceAtLeast(MIN_WIDTH)
         val maxH = (desktopHeight - TASKBAR - TITLE_BAR).coerceAtLeast(MIN_HEIGHT)
         preset.windows.forEach { spec ->
@@ -362,7 +340,7 @@ object DesktopController {
             val existing = _windows.value.firstOrNull { it.app.component.packageName == spec.pkg }
             if (existing != null) {
                 update(existing.id) {
-                    it.copy(workspace = targetWs, x = x, y = y, width = w, height = h, minimized = false, restoreBounds = null)
+                    it.copy(x = x, y = y, width = w, height = h, minimized = false, restoreBounds = null)
                 }
                 focus(existing.id)
                 commitResize(existing.id)
@@ -428,6 +406,7 @@ object DesktopController {
             if (deskDisplayId > 0) {
                 scope.launch(Dispatchers.IO) {
                     runCatching { ShizukuManager.runCommand(ShellCommands.displayImePolicy(deskDisplayId, "local")) }
+                        .onFailure { Log.w(TAG, "Failed to set local IME policy for display $deskDisplayId", it) }
                 }
             }
         }
@@ -443,9 +422,11 @@ object DesktopController {
         scope.launch(Dispatchers.IO) {
             for (displayId in displayIds) {
                 runCatching { ShizukuManager.runCommand(ShellCommands.displayImePolicy(displayId, policy)) }
+                    .onFailure { Log.w(TAG, "Failed to update window IME policy for display $displayId", it) }
             }
             if (ctx != null) {
                 runCatching { CableSession.syncShowImeWithHardKeyboard(ctx, enabled) }
+                    .onFailure { Log.w(TAG, "Failed to sync hard-keyboard IME setting", it) }
             }
         }
     }
@@ -456,21 +437,75 @@ object DesktopController {
         prefs?.edit()?.putBoolean("mouse_as_touch", enabled)?.apply()
     }
 
-    fun toggleWidgets() {
-        val next = !showWidgets.value
-        showWidgets.value = next
-        prefs?.edit()?.putBoolean("show_widgets", next)?.apply()
-    }
-
     fun toggleAutoHideTaskbar() {
         val next = !autoHideTaskbar.value
         autoHideTaskbar.value = next
         prefs?.edit()?.putBoolean("auto_hide_taskbar", next)?.apply()
     }
 
+    fun setTaskbarCentered(centered: Boolean) {
+        taskbarCentered.value = centered
+        prefs?.edit()?.putBoolean("taskbar_centered", centered)?.apply()
+    }
+
+    fun exitDesktop() {
+        closeOverlays()
+        imeBridgeOpen.value = false
+        val ctx = appContext
+        val streamActive = StreamSession.state.value !is StreamState.Idle
+        val cableActive = CableSession.state.value !is CableState.Idle
+        if (streamActive) {
+            StreamSession.stopAsync()
+            finishRequests.value += 1
+        } else if (cableActive && ctx != null) {
+            scope.launch {
+                runCatching { CableSession.stop(ctx) }
+                    .onFailure {
+                        Log.w(TAG, "Failed to stop CableSession on exit", it)
+                        closeAll()
+                        finishRequests.value += 1
+                    }
+            }
+        } else {
+            closeAll()
+            finishRequests.value += 1
+        }
+    }
+
+    private var mutedVolumeBefore: Float? = null
+
+    fun readMediaVolume(context: Context): Float = runCatching {
+        val am = context.getSystemService(Context.AUDIO_SERVICE) as? android.media.AudioManager ?: return@runCatching 1f
+        val max = am.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+        am.getStreamVolume(android.media.AudioManager.STREAM_MUSIC).toFloat() / max.toFloat()
+    }.getOrDefault(1f)
+
+    fun setMediaVolume(context: Context, fraction: Float) {
+        val clamped = fraction.coerceIn(0f, 1f)
+        if (clamped > 0.01f) mutedVolumeBefore = null
+        runCatching {
+            val am = context.getSystemService(Context.AUDIO_SERVICE) as? android.media.AudioManager ?: return@runCatching
+            val max = am.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+            am.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, (clamped * max).toInt().coerceIn(0, max), 0)
+        }.onFailure { Log.w(TAG, "Failed to set media volume", it) }
+    }
+
+    fun toggleMute(context: Context): Float {
+        val current = readMediaVolume(context)
+        val next = if (current <= 0.01f) {
+            (mutedVolumeBefore ?: 0.5f).also { mutedVolumeBefore = null }
+        } else {
+            mutedVolumeBefore = current
+            0f
+        }
+        setMediaVolume(context, next)
+        return next
+    }
+
     fun hasOpenOverlay(): Boolean =
         drawerOpen.value || spotlightOpen.value || shortcutsOpen.value || settingsOpen.value ||
-            clipboardOpen.value || contextMenu.value != null || quickPanelOpen.value
+            clipboardOpen.value || contextMenu.value != null || quickPanelOpen.value ||
+            calendarPanelOpen.value
 
     fun closeOverlays() {
         drawerOpen.value = false
@@ -479,6 +514,7 @@ object DesktopController {
         settingsOpen.value = false
         clipboardOpen.value = false
         quickPanelOpen.value = false
+        calendarPanelOpen.value = false
         contextMenu.value = null
     }
 
@@ -623,26 +659,23 @@ object DesktopController {
         val pkg = app.component.packageName
         recordRecent(pkg)
         quickPanelOpen.value = false
+        calendarPanelOpen.value = false
         contextMenu.value = null
 
         val existing = _windows.value.firstOrNull { it.app.component.packageName == pkg }
         if (existing != null) {
-            if (existing.workspace != activeWorkspace.value) {
-                activeWorkspace.value = existing.workspace
-            }
             focus(existing.id)
             return
         }
 
         if (_windows.value.size >= MAX_WINDOWS) {
-            showToast("Max $MAX_WINDOWS windows open")
+            showToast(str(R.string.desk_max_windows, MAX_WINDOWS))
             return
         }
 
         val saved = loadBounds(pkg)
-        val ws = activeWorkspace.value
         _windows.update { list ->
-            val n = list.count { it.workspace == ws }
+            val n = list.size
             val maxW = desktopWidth.coerceAtLeast(MIN_WIDTH)
             val maxH = (desktopHeight - TASKBAR - TITLE_BAR).coerceAtLeast(MIN_HEIGHT)
             val defaultW = (desktopWidth * 0.56).toInt().coerceIn(MIN_WIDTH, maxW)
@@ -651,7 +684,7 @@ object DesktopController {
             val h = even((saved?.getOrNull(3) ?: defaultH).coerceIn(MIN_HEIGHT, maxH))
             val x = (saved?.getOrNull(0) ?: (44 + 34 * n)).coerceIn(0, (desktopWidth - w).coerceAtLeast(0))
             val y = (saved?.getOrNull(1) ?: (28 + 30 * n)).coerceIn(0, (desktopHeight - TASKBAR - h - TITLE_BAR).coerceAtLeast(0))
-            list + AppWindow(ids.getAndIncrement(), app, x, y, w, h, z = topZ(list) + 1, workspace = ws)
+            list + AppWindow(ids.getAndIncrement(), app, x, y, w, h, z = topZ(list) + 1)
         }
     }
 
@@ -736,7 +769,8 @@ object DesktopController {
         update(windowId) { it.copy(bufferWidth = bw, bufferHeight = bh, error = null) }
         scope.launch {
             try {
-                ShizukuManager.runCommand("am force-stop ${window.app.component.packageName}")
+                val qPkg = "'${window.app.component.packageName.replace("'", "'\\''")}'"
+                ShizukuManager.runCommand("am force-stop $qPkg")
                 vd.resize(bw, bh, dpi)
                 val r = vd.launchInWindow(window.app.component)
                 if (!r.isSuccess || r.stdout.contains("Error")) {
@@ -768,7 +802,7 @@ object DesktopController {
     fun toggleKeepOnTop(windowId: Int) {
         update(windowId) { it.copy(keepOnTop = !it.keepOnTop) }
         val pinned = find(windowId)?.keepOnTop == true
-        showToast(if (pinned) "Pinned on top" else "Unpinned")
+        showToast(str(if (pinned) R.string.desk_pinned_on_top else R.string.desk_unpinned))
     }
 
     fun move(windowId: Int, dx: Int, dy: Int) = update(windowId) {
@@ -881,7 +915,7 @@ object DesktopController {
         commitResize(windowId)
     }
 
-    enum class Snap { Left, Right, LeftThird, CenterThird, RightThird, Top, TopLeft, TopRight, BottomLeft, BottomRight }
+    enum class Snap { Left, Right, LeftWide, RightNarrow, LeftThird, CenterThird, RightThird, Top, TopLeft, TopRight, BottomLeft, BottomRight }
 
     fun snap(windowId: Int, side: Snap) {
         snapPreview.value = null
@@ -890,11 +924,14 @@ object DesktopController {
             return
         }
         val halfW = desktopWidth / 2
+        val wideW = desktopWidth * 3 / 5
         val availH = desktopHeight - TASKBAR
         val halfH = availH / 2
         val (nx, ny, nw, nh) = when (side) {
             Snap.Left -> listOf(0, 0, halfW, availH - TITLE_BAR)
             Snap.Right -> listOf(halfW, 0, desktopWidth - halfW, availH - TITLE_BAR)
+            Snap.LeftWide -> listOf(0, 0, wideW, availH - TITLE_BAR)
+            Snap.RightNarrow -> listOf(wideW, 0, desktopWidth - wideW, availH - TITLE_BAR)
             Snap.LeftThird -> listOf(0, 0, desktopWidth / 3, availH - TITLE_BAR)
             Snap.CenterThird -> listOf(desktopWidth / 3, 0, desktopWidth / 3, availH - TITLE_BAR)
             Snap.RightThird -> listOf(desktopWidth * 2 / 3, 0, desktopWidth - desktopWidth * 2 / 3, availH - TITLE_BAR)
@@ -930,12 +967,12 @@ object DesktopController {
     }
 
     fun minimizeAll() {
-        val ws = activeWorkspace.value
-        _windows.update { list -> list.map { if (it.workspace == ws) it.copy(minimized = true) else it } }
+        _windows.update { list -> list.map { it.copy(minimized = true) } }
         quickPanelOpen.value = false
+        calendarPanelOpen.value = false
     }
 
-    /** Alt+Tab: focus the next window in the active workspace and briefly show the window switcher overlay. */
+    /** Alt+Tab: focus the next window and briefly show the window switcher overlay. */
     fun cycle() {
         val list = visibleWindows()
         if (list.isEmpty()) return
@@ -967,7 +1004,7 @@ object DesktopController {
     fun closeAll() {
         mouseAsTouch.reset()
         _windows.value.forEach { close(it.id) }
-        quickPanelOpen.value = false
+        closeOverlays()
         imeBridgeOpen.value = false
     }
 
@@ -975,12 +1012,15 @@ object DesktopController {
         enqueue(displayId, event)
     }
 
+    fun usesTouchScroll(): Boolean =
+        dev.kryvanta.olyvexis.input.InputCompat.mouseInjectionUnsafe || mouseAsTouchEnabled.value
+
     fun forwardMotion(windowId: Int, event: MotionEvent) {
         val window = find(windowId) ?: return
         val displayId = window.displayId ?: return
         val isMouse = event.isFromSource(android.view.InputDevice.SOURCE_MOUSE) ||
             (event.pointerCount > 0 && event.getToolType(0) == MotionEvent.TOOL_TYPE_MOUSE)
-        if ((dev.kryvanta.olyvexis.input.InputCompat.mouseInjectionUnsafe || mouseAsTouchEnabled.value) && isMouse) {
+        if (usesTouchScroll() && isMouse) {
             mouseAsTouch.onMouse(displayId, event, window.bufferWidth, window.bufferHeight)
             return
         }

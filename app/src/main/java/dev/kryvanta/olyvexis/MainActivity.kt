@@ -8,7 +8,6 @@ import android.content.ClipboardManager
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
-import android.view.Display
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -35,7 +34,6 @@ import dev.kryvanta.olyvexis.display.DisplayDetector
 import dev.kryvanta.olyvexis.display.DisplayMode
 import dev.kryvanta.olyvexis.input.ActiveInput
 import dev.kryvanta.olyvexis.input.InputEvent
-import dev.kryvanta.olyvexis.input.InputSettings
 import dev.kryvanta.olyvexis.shizuku.ShizukuManager
 import dev.kryvanta.olyvexis.shizuku.ShizukuState
 import dev.kryvanta.olyvexis.stream.StreamService

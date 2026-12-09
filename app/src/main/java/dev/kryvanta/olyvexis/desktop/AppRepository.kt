@@ -24,11 +24,14 @@ class AppRepository(private val context: Context) {
         val pm = context.packageManager
         val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         return pm.queryIntentActivities(intent, 0)
-            .filter { it.activityInfo.packageName != context.packageName }
-            .map {
+            .mapNotNull { info ->
+                val pkg = info.activityInfo.packageName
+                if (pkg == context.packageName) return@mapNotNull null
+                val label = info.loadLabel(pm).toString()
+                if (isHiddenSystemApp(pkg, label)) return@mapNotNull null
                 LaunchableApp(
-                    label = it.loadLabel(pm).toString(),
-                    component = ComponentName(it.activityInfo.packageName, it.activityInfo.name),
+                    label = label,
+                    component = ComponentName(pkg, info.activityInfo.name),
                 )
             }
             .sortedBy { it.label.lowercase() }
@@ -58,13 +61,14 @@ class AppRepository(private val context: Context) {
      * Pinned app package names (stored in SharedPreferences; defaults to common apps on first run).
      */
     fun pinnedApps(all: List<LaunchableApp>): List<LaunchableApp> {
+        if (all.isEmpty()) return emptyList()
         val byPackage = all.groupBy { it.component.packageName }
         val saved = savedPinnedPackages()
         if (saved != null) {
             return saved.mapNotNull { pkg -> byPackage[pkg]?.firstOrNull() }
         }
         val defaults = PINNED_CANDIDATES.mapNotNull { group -> group.firstNotNullOfOrNull { byPackage[it]?.first() } }
-        savePinnedPackages(defaults.map { it.component.packageName })
+        if (defaults.isNotEmpty()) savePinnedPackages(defaults.map { it.component.packageName })
         return defaults
     }
 
@@ -91,6 +95,36 @@ class AppRepository(private val context: Context) {
         const val PREFS = "desktop_pins"
         const val KEY_PINNED = "pinned_packages"
 
+        val HIDDEN_PACKAGES = setOf(
+            // SIM Toolkit & carrier utilities
+            "com.android.stk", "com.android.stk2", "com.mediatek.stkselection", "com.qti.stk",
+            "com.sec.android.app.simsettingmgr", "com.android.carrierdefaultapp", "com.google.android.carrier",
+            "com.android.cellbroadcastreceiver", "com.google.android.cellbroadcastreceiver",
+            // Android system test / debug / factory / home launcher entries
+            "org.chromium.webview_shell", "com.android.quicksearchbox", "com.android.traceur",
+            "com.android.development", "com.android.devtools", "com.android.sdksetup", "com.android.provision",
+            "com.android.bips", "com.android.printspooler", "com.android.wallpaperpicker",
+            "com.android.wallpapercropper", "com.android.wallpaper.livepicker", "com.android.htmlviewer",
+            "com.android.shell", "com.android.systemui",
+            "com.qualcomm.qti.qmmi", "com.mediatek.engineermode", "com.miui.cit", "com.miui.bugreport",
+            "com.huawei.mmitest", "com.hihonor.mmitest", "com.sec.android.app.servicemodeapp",
+            "com.android.launcher", "com.android.launcher3", "com.google.android.apps.nexuslauncher",
+            "com.sec.android.app.launcher", "com.miui.home", "com.hihonor.android.launcher",
+            "com.huawei.android.launcher", "com.oppo.launcher", "com.oneplus.launcher",
+        )
+
+        val HIDDEN_LABELS = setOf(
+            "sim toolkit", "stk", "bo cong cu sim", "cong cu sim", "dich vu sim",
+            "webview browser tester", "traceur", "dev tools",
+        )
+
+        fun isHiddenSystemApp(pkg: String, label: String): Boolean {
+            val p = pkg.lowercase()
+            if (p in HIDDEN_PACKAGES || p.endsWith(".stk") || p.endsWith(".stk2") || p.contains(".stk.")) return true
+            val normalized = foldAccents(label.trim())
+            return normalized in HIDDEN_LABELS
+        }
+
         val PINNED_CANDIDATES = listOf(
             // Files
             listOf("com.sec.android.app.myfiles", "com.hihonor.filemanager", "com.huawei.filemanager",
@@ -100,9 +134,12 @@ class AppRepository(private val context: Context) {
             listOf("com.android.chrome", "com.sec.android.app.sbrowser", "org.mozilla.firefox", "com.microsoft.emmx"),
             // Photos
             listOf("com.sec.android.gallery3d", "com.hihonor.photos", "com.huawei.photos", "com.miui.gallery",
-                "com.coloros.gallery3d", "com.google.android.apps.photos"),
+                "com.coloros.gallery3d", "com.google.android.apps.photos", "com.android.gallery3d"),
             // Settings
             listOf("com.android.settings"),
+            // Camera / Clock
+            listOf("com.android.camera2", "com.google.android.GoogleCamera", "com.sec.android.app.camera",
+                "com.android.deskclock", "com.google.android.deskclock"),
         )
     }
 }

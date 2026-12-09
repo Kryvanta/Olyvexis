@@ -29,7 +29,7 @@ class MsePlayer {
 
   /** data: Uint8Array Annex B; ptsUs: number; key: whether frame is a keyframe (contains SPS/PPS). */
   push(data, ptsUs, key) {
-    if (this.queue.length >= 12) {
+    if (this.queue.length >= 6) {
       this.onError('MSE queue is behind the live stream');
       return;
     }
@@ -108,7 +108,7 @@ class MsePlayer {
     if (v.buffered.length === 0) return;
     const end = v.buffered.end(v.buffered.length - 1);
     const start = v.buffered.start(v.buffered.length - 1);
-    if (v.currentTime < start || end - v.currentTime > 0.25) v.currentTime = Math.max(start, end - 0.08);
+    if (v.currentTime < start || end - v.currentTime > 0.12) v.currentTime = Math.max(start, end - 0.02);
     if (v.paused) v.play().catch(() => {});
     const now = performance.now();
     if (now - this.lastTrim > 10000) { this.lastTrim = now; this.trim(false); }
@@ -124,7 +124,7 @@ class MsePlayer {
   }
 
   close() {
-    try { if (this.source && this.source.readyState === 'open') this.source.endOfStream(); } catch (_) {}
+    try { if (this.source && this.source.readyState === 'open') this.source.endOfStream(); } catch (err) { console.debug('MSE endOfStream skipped:', err); }
     this.ready = false;
     this.queue.length = 0;
     this.held = null;

@@ -99,7 +99,8 @@ object CableSession {
             // a floating window; fullscreen lets Olyvexis cover the entire external display.
             val intent = Intent(context, DesktopActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             val component = requireNotNull(intent.component).flattenToShortString()
-            val startCmd = "am start --display ${mode.displayId} --windowingMode $WINDOWING_MODE_FULLSCREEN -n $component"
+            val qComp = "'${component.replace("'", "'\\''")}'"
+            val startCmd = "am start --display ${mode.displayId} --windowingMode $WINDOWING_MODE_FULLSCREEN -n $qComp"
             val r = ShizukuManager.runCommand(startCmd)
             val output = "${r.stdout} ${r.stderr}".trim()
             if (output.contains("SecurityException") || output.contains("Permission Denial") || !r.isSuccess || output.contains("Error")) {
@@ -108,7 +109,7 @@ object CableSession {
                 }
                 val rootLaunch = if (hasRoot) {
                     withContext(Dispatchers.IO) {
-                        ShizukuManager.execRoot("am start --display ${mode.displayId} --windowingMode $WINDOWING_MODE_FULLSCREEN --user 0 -n $component")
+                        ShizukuManager.execRoot("am start --display ${mode.displayId} --windowingMode $WINDOWING_MODE_FULLSCREEN --user 0 -n $qComp")
                     }
                 } else {
                     null

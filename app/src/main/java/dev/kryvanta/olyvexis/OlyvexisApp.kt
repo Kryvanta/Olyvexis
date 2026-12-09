@@ -20,7 +20,6 @@ class OlyvexisApp : Application() {
         UpdateChecker.init(this)
         InputSettings.ensureLoaded(this)
         DesktopController.initPrefs(this)
-        dev.kryvanta.olyvexis.desktop.WidgetStore.load(this)
         dev.kryvanta.olyvexis.desktop.ScreenCapture.init(this)
         ShizukuManager.init(this)
         // Restore global display settings if a previous session exited abnormally.

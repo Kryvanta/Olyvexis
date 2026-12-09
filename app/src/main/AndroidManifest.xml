@@ -12,9 +12,6 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- stream: keep device awake while streaming -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
-    <!-- desktop widgets: weather near you, upcoming calendar events -->
-    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
-    <uses-permission android:name="android.permission.READ_CALENDAR" />
     <!-- updates: hand the downloaded release APK to Android's installer -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- desktop: list launchable apps in the app drawer -->

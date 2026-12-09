@@ -7,7 +7,6 @@ import dev.kryvanta.olyvexis.R
 import dev.kryvanta.olyvexis.desktop.DesktopActivity
 import dev.kryvanta.olyvexis.desktop.DesktopClipboard
 import dev.kryvanta.olyvexis.desktop.DesktopController
-import dev.kryvanta.olyvexis.desktop.ScreenCapture
 import dev.kryvanta.olyvexis.display.CableSession
 import dev.kryvanta.olyvexis.display.CableState
 import dev.kryvanta.olyvexis.display.VirtualDisplayController
@@ -27,9 +26,9 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 enum class StreamQuality(val key: String, val maxWidth: Int, val maxHeight: Int, val bitRate: Int) {
-    Auto("auto", 1920, 1080, 12_000_000),
-    Balanced("balanced", 1280, 720, 8_000_000),
-    Smooth("smooth", 1280, 720, 4_000_000),
+    Auto("auto", 1920, 1080, 6_000_000),
+    Balanced("balanced", 1280, 720, 4_000_000),
+    Smooth("smooth", 1280, 720, 2_500_000),
     ;
 
     companion object {
@@ -120,6 +119,7 @@ object StreamSession {
             }
         }
         runCatching { ShizukuManager.runCommand(ShellCommands.FORCE_RESIZABLE_ON) }
+            .onFailure { Log.w(TAG, "Failed to enable force_resizable_activities", it) }
     }
 
     private suspend fun restoreResizableActivities(context: Context?) {
@@ -129,6 +129,7 @@ object StreamSession {
         if (CableSession.state.value !is CableState.Idle) return
         val old = prefs.getString("resizable", "null")
         runCatching { ShizukuManager.runCommand(ShellCommands.restoreGlobalSetting("force_resizable_activities", old)) }
+            .onFailure { Log.w(TAG, "Failed to restore force_resizable_activities", it) }
         prefs.edit().clear().apply()
         if (android.os.Build.MANUFACTURER.equals("HONOR", ignoreCase = true)) {
             CableSession.refreshGestureNavigation()
@@ -154,7 +155,7 @@ object StreamSession {
             val (width, height, frameRate) = candidates.firstNotNullOfOrNull { (w, h) ->
                 VideoEncoder.supportedFrameRate(w, h)?.let { Triple(w, h, it) }
             } ?: error("No H.264 encoder on this device can do 1280x720")
-            val bitRate = chosen.bitRate.coerceAtMost(if (width >= 1920) 12_000_000 else 8_000_000)
+            val bitRate = chosen.bitRate.coerceAtMost(if (width >= 1920) 6_000_000 else 4_000_000)
             val enc = VideoEncoder(width, height, bitRate = bitRate, frameRate = frameRate).also { encoder = it }
             val surface = enc.prepare()
             val ips = NetworkInfo.localIpv4s(context)
@@ -213,7 +214,6 @@ object StreamSession {
                 server?.broadcastText(payload)
             }
             enc.start(srv::broadcast)
-            enc.setSuspended(true)
             // Launch desktop UI (taskbar, windows) on the newly created display.
             val desktop = vd.launch(ComponentName(context, DesktopActivity::class.java))
             if (!desktop.isSuccess || desktop.stdout.contains("Error")) {
@@ -250,7 +250,7 @@ object StreamSession {
         val h = DesktopController.even(requestedHeight.coerceIn(500, maxH))
         if (w == cur.width && h == cur.height) return@withLock
         val fps = VideoEncoder.supportedFrameRate(w, h) ?: cur.frameRate
-        val bitRate = chosen.bitRate.coerceAtMost(if (w * h >= 1920 * 1080) 12_000_000 else 8_000_000)
+        val bitRate = chosen.bitRate.coerceAtMost(if (w * h >= 1920 * 1080) 6_000_000 else 4_000_000)
         var newEnc: VideoEncoder? = null
         try {
             val enc = VideoEncoder(w, h, bitRate = bitRate, frameRate = fps).also { newEnc = it }

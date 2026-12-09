@@ -238,15 +238,6 @@ object DeskIcons {
         }
     }
 
-    val Copy: ImageVector by lazy {
-        icon("Copy") {
-            path(fill = null, stroke = fill, strokeLineWidth = 1.75f, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round) {
-                moveTo(9f, 9f); horizontalLineTo(20f); verticalLineTo(20f); horizontalLineTo(9f); close()
-                moveTo(5f, 15f); horizontalLineTo(4f); verticalLineTo(4f); horizontalLineTo(15f); verticalLineTo(5f)
-            }
-        }
-    }
-
     val Paste: ImageVector by lazy {
         icon("Paste") {
             path(fill = null, stroke = fill, strokeLineWidth = 1.75f, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round) {
@@ -332,15 +323,6 @@ object DeskIcons {
         }
     }
 
-    val Home: ImageVector by lazy {
-        icon("Home") {
-            path(fill = null, stroke = fill, strokeLineWidth = 1.75f, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round) {
-                moveTo(3f, 10.5f); lineTo(12f, 3f); lineTo(21f, 10.5f)
-                moveTo(5f, 9.5f); verticalLineTo(20f); horizontalLineTo(19f); verticalLineTo(9.5f)
-            }
-        }
-    }
-
     val Recents: ImageVector by lazy {
         icon("Recents") {
             path(fill = null, stroke = fill, strokeLineWidth = 1.75f, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round) {
@@ -412,6 +394,89 @@ object DeskIcons {
             moveTo(12f, 3f); verticalLineTo(21f)
             moveTo(8f, 7f); lineTo(12f, 3f); lineTo(16f, 7f)
             moveTo(8f, 17f); lineTo(12f, 21f); lineTo(16f, 17f)
+        }
+    }
+
+    val VolumeHigh: ImageVector by lazy {
+        stroked("VolumeHigh") {
+            moveTo(11f, 5f); lineTo(6f, 9f); horizontalLineTo(2f); verticalLineTo(15f); horizontalLineTo(6f); lineTo(11f, 19f); close()
+            moveTo(15.5f, 8.5f); quadTo(18f, 12f, 15.5f, 15.5f)
+            moveTo(18.5f, 6f); quadTo(22.5f, 12f, 18.5f, 18f)
+        }
+    }
+
+    val VolumeMute: ImageVector by lazy {
+        stroked("VolumeMute") {
+            moveTo(11f, 5f); lineTo(6f, 9f); horizontalLineTo(2f); verticalLineTo(15f); horizontalLineTo(6f); lineTo(11f, 19f); close()
+            moveTo(22f, 9f); lineTo(16f, 15f)
+            moveTo(16f, 9f); lineTo(22f, 15f)
+        }
+    }
+
+    val Lock: ImageVector by lazy {
+        stroked("Lock") {
+            moveTo(5f, 11f); horizontalLineTo(19f); arcTo(2f, 2f, 0f, false, true, 21f, 13f)
+            verticalLineTo(20f); arcTo(2f, 2f, 0f, false, true, 19f, 22f)
+            horizontalLineTo(5f); arcTo(2f, 2f, 0f, false, true, 3f, 20f)
+            verticalLineTo(13f); arcTo(2f, 2f, 0f, false, true, 5f, 11f); close()
+            moveTo(7f, 11f); verticalLineTo(7f); arcTo(5f, 5f, 0f, false, true, 17f, 7f); verticalLineTo(11f)
+        }
+    }
+
+    val Power: ImageVector by lazy {
+        stroked("Power") {
+            moveTo(12f, 2f); verticalLineTo(11f)
+            moveTo(6.6f, 6.6f); arcTo(8.5f, 8.5f, 0f, true, false, 17.4f, 6.6f)
+        }
+    }
+
+    val Record: ImageVector by lazy {
+        icon("Record") {
+            path(fill = null, stroke = fill, strokeLineWidth = 1.75f) {
+                moveTo(12f, 3f); arcTo(9f, 9f, 0f, true, true, 11.99f, 3f); close()
+            }
+            path(fill = fill) {
+                moveTo(12f, 7.5f); arcTo(4.5f, 4.5f, 0f, true, true, 11.99f, 7.5f); close()
+            }
+        }
+    }
+
+    val DoNotDisturb: ImageVector by lazy {
+        stroked("DoNotDisturb") {
+            moveTo(12f, 3f); arcTo(9f, 9f, 0f, true, true, 11.99f, 3f); close()
+            moveTo(7.5f, 12f); horizontalLineTo(16.5f)
+        }
+    }
+
+    val ChevronDown: ImageVector by lazy {
+        stroked("ChevronDown") {
+            moveTo(6f, 9f); lineTo(12f, 15f); lineTo(18f, 9f)
+        }
+    }
+
+    val Camera: ImageVector by lazy {
+        stroked("Camera") {
+            moveTo(3f, 7f); horizontalLineTo(7f); lineTo(9f, 4f); horizontalLineTo(15f); lineTo(17f, 7f); horizontalLineTo(21f)
+            verticalLineTo(19f); horizontalLineTo(3f); close()
+            moveTo(12f, 9.5f); arcTo(3.5f, 3.5f, 0f, true, true, 11.99f, 9.5f); close()
+        }
+    }
+
+    val Note: ImageVector by lazy {
+        stroked("Note") {
+            moveTo(4f, 3f); horizontalLineTo(20f); verticalLineTo(15f); lineTo(15f, 21f); horizontalLineTo(4f); close()
+            moveTo(15f, 21f); verticalLineTo(15f); horizontalLineTo(20f)
+            moveTo(8f, 8f); horizontalLineTo(16f)
+            moveTo(8f, 12f); horizontalLineTo(13f)
+        }
+    }
+
+    val Clipboard: ImageVector by lazy {
+        stroked("Clipboard") {
+            moveTo(8f, 4f); horizontalLineTo(16f); verticalLineTo(7f); horizontalLineTo(8f); close()
+            moveTo(8f, 5.5f); horizontalLineTo(5f); verticalLineTo(21f); horizontalLineTo(19f); verticalLineTo(5.5f); horizontalLineTo(16f)
+            moveTo(8.5f, 11.5f); horizontalLineTo(15.5f)
+            moveTo(8.5f, 15.5f); horizontalLineTo(13.5f)
         }
     }
 }

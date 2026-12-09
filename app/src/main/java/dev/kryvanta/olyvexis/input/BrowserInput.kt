@@ -37,8 +37,20 @@ class BrowserInput(
     private val onRemoteClipboard: ((String) -> Unit)? = null,
     private val onQuickAction: ((String) -> Unit)? = null,
 ) {
+    private class PendingMove(
+        val action: Int,
+        val x: Float,
+        val y: Float,
+        val buttons: Int,
+        val downTime: Long,
+    )
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val queue = Channel<suspend () -> Unit>(Channel.UNLIMITED)
+    private val moveLock = Any()
+    private var pendingMove: PendingMove? = null
+    private var moveScheduled = false
+    private var moveGeneration = 0L
     private var buttons = 0
     private var downTime = 0L
     private var pointerX = 0f
@@ -155,8 +167,41 @@ class BrowserInput(
      * our desktop activity instead, which still sees buttons, hover and the wheel.
      */
     private fun pointer(action: Int, x: Float, y: Float, buttons: Int, changed: Int, downTime: Long, v: Float = 0f, h: Float = 0f) {
-        if (InputCompat.mouseInjectionUnsafe) DesktopActivity.postPointer(displayId, action, x, y, downTime, buttons, v, h)
-        else send { it.injectMouse(displayId, action, x, y, buttons, changed, downTime, v, h) }
+        if (InputCompat.mouseInjectionUnsafe) {
+            DesktopActivity.postPointer(displayId, action, x, y, downTime, buttons, v, h)
+            return
+        }
+        if (action == MotionEvent.ACTION_MOVE || action == MotionEvent.ACTION_HOVER_MOVE) {
+            val (schedule, gen) = synchronized(moveLock) {
+                pendingMove = PendingMove(action, x, y, buttons, downTime)
+                val g = moveGeneration
+                if (moveScheduled) false to g else {
+                    moveScheduled = true
+                    true to g
+                }
+            }
+            if (schedule) send { shell ->
+                val move = synchronized(moveLock) {
+                    if (moveGeneration != gen) return@synchronized null
+                    moveScheduled = false
+                    pendingMove.also { pendingMove = null }
+                } ?: return@send
+                shell.injectMouse(displayId, move.action, move.x, move.y, move.buttons, 0, move.downTime, 0f, 0f)
+            }
+            return
+        }
+        val flushedMove = synchronized(moveLock) {
+            pendingMove.also { pendingMove = null }.also {
+                moveScheduled = false
+                moveGeneration++
+            }
+        }
+        send { shell ->
+            if (flushedMove != null) {
+                shell.injectMouse(displayId, flushedMove.action, flushedMove.x, flushedMove.y, flushedMove.buttons, 0, flushedMove.downTime, 0f, 0f)
+            }
+            shell.injectMouse(displayId, action, x, y, buttons, changed, downTime, v, h)
+        }
     }
 
     private fun wheel(msg: JSONObject) {
@@ -186,6 +231,7 @@ class BrowserInput(
      * consumes Meta for phone shortcuts, so Meta would otherwise never reach the desktop.
      * Returns true if handled.
      */
+    @Synchronized
     private fun shortcut(keyCode: Int, down: Boolean, mods: Int): Boolean {
         val isMeta = keyCode == KeyEvent.KEYCODE_META_LEFT || keyCode == KeyEvent.KEYCODE_META_RIGHT
         if (isMeta) {
@@ -227,6 +273,7 @@ class BrowserInput(
         return false
     }
 
+    @Synchronized
     private fun key(msg: JSONObject) {
         val keyCode = KeyMap.fromDomCode(msg.optString("code")) ?: return
         val mods = msg.optInt("m")
@@ -250,9 +297,9 @@ class BrowserInput(
 
     // phone trackpad
     /** Relative cursor (trackpad): current position on desktop in pixels. */
-    private var cursorX = width / 2f
-    private var cursorY = height / 2f
-    private var trackpadButtons = 0
+    @Volatile private var cursorX = width / 2f
+    @Volatile private var cursorY = height / 2f
+    @Volatile private var trackpadButtons = 0
 
     /** Show desktop-drawn cursor (trackpad/wired); browsers draw their own cursor. */
     var drawCursor = false
@@ -302,6 +349,11 @@ class BrowserInput(
     }
 
     fun close() {
+        synchronized(moveLock) {
+            pendingMove = null
+            moveScheduled = false
+            moveGeneration++
+        }
         if (drawCursor) DesktopController.cursor.value = null
         queue.close()
         scope.cancel()

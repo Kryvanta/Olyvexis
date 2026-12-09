@@ -659,8 +659,8 @@ private suspend fun PointerInputScope.trackpadGestures(
                         if (pinchLastSpan > 1f && span > 1f) onInput(InputEvent.Pinch(PinchPhase.Change, span / pinchLastSpan))
                         pinchLastSpan = span
                     } else if (d != Offset.Zero) {
-                        val sx = -d.x * 2.4f
-                        val sy = -d.y * 2.4f
+                        val sx = -d.x * 1.5f
+                        val sy = -d.y * 1.5f
                         onInput(InputEvent.Scroll(sx, sy))
                         val dt = max(1L, end - lastScrollTime)
                         scrollVx = scrollVx * 0.35f + (sx / dt * 16f) * 0.65f
@@ -693,7 +693,8 @@ private suspend fun PointerInputScope.trackpadGestures(
 
         if (!dragging && twoFingerMode != 2) {
             if (maxPointers == 2 && travelled >= slop && (end - lastScrollTime) < 80L) {
-                if (hypot(scrollVx, scrollVy) > 2.5f) {
+                // In MouseAsTouch mode, lifting promptly triggers native fling; sending 720ms of synthetic wheel ticks keeps the virtual finger held down and stalls ViewPager2 transitions (e.g. TikTok).
+                if (!DesktopController.usesTouchScroll() && hypot(scrollVx, scrollVy) > 2.5f) {
                     var vx = scrollVx
                     var vy = scrollVy
                     momentumJob = scope.launch {
