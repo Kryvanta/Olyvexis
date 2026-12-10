@@ -84,20 +84,22 @@ class ShellService(context: Context) : IShellService.Stub() {
 
     override fun focusTask(taskId: Int): Boolean {
         if (taskId <= 0) return false
-        return try {
+        val invoked = runCatching {
             val atm = Class.forName("android.app.ActivityTaskManager").getMethod("getService").invoke(null)
-            atm.javaClass.getMethod("setFocusedTask", Int::class.javaPrimitiveType).invoke(atm, taskId)
-            true
-        } catch (_: Throwable) {
-            try {
-                val am = Class.forName("android.app.ActivityManager").getMethod("getService").invoke(null)
-                am.javaClass.getMethod("setFocusedTask", Int::class.javaPrimitiveType).invoke(am, taskId)
+            runCatching {
+                atm.javaClass.getMethod("setFocusedTask", Int::class.javaPrimitiveType).invoke(atm, taskId)
                 true
-            } catch (t: Throwable) {
-                Log.w(TAG, "Failed to focus task $taskId", t)
-                false
-            }
+            }.recoverCatching {
+                atm.javaClass.getMethod("setFocusedRootTask", Int::class.javaPrimitiveType).invoke(atm, taskId)
+                true
+            }.getOrThrow()
+        }.recoverCatching {
+            val am = Class.forName("android.app.ActivityManager").getMethod("getService").invoke(null)
+            am.javaClass.getMethod("setFocusedTask", Int::class.javaPrimitiveType).invoke(am, taskId)
+            true
         }
+        invoked.onFailure { t -> Log.w(TAG, "Failed to focus task $taskId", t) }
+        return invoked.getOrDefault(false)
     }
 
     /** MotionEvent.setActionButton is hidden; callable from the shell process. */
@@ -430,7 +432,7 @@ class ShellService(context: Context) : IShellService.Stub() {
 
     override fun startActivityOnDisplay(component: String, displayId: Int): ShellResult {
         // Single-quote component names so inner Activity classes containing '$' (e.g. YouTube's Shell$HomeActivity) are not expanded by sh.
-        return runShell("am start --display $displayId -n ${shellQuote(component)}", 10_000)
+        return runShell("am start --display $displayId --windowingMode 1 -n ${shellQuote(component)}", 10_000)
     }
 
     override fun launchAppInWindow(component: String, displayId: Int): ShellResult {

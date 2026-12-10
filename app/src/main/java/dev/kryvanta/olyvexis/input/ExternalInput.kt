@@ -122,7 +122,9 @@ object PhysicalMouseInput {
     private var pressedButtons = 0
     @Volatile var isCaptured: Boolean = false
     @Volatile var isCaptureLocked: Boolean = false
+    @Volatile var hostTaskId: Int = -1
     @Volatile var onExplicitReleaseRequested: (() -> Unit)? = null
+    @Volatile var onReclaimRequested: (() -> Unit)? = null
     @Volatile private var lastInjectedClickMs: Long = 0L
 
     fun markInjectedClick() {
@@ -136,6 +138,15 @@ object PhysicalMouseInput {
 
     fun requestExplicitRelease() {
         onExplicitReleaseRequested?.invoke()
+    }
+
+    fun requestReclaim() {
+        onReclaimRequested?.invoke()
+    }
+
+    fun resetCursorAnchor() {
+        lastX = Float.NaN
+        lastY = Float.NaN
     }
 
     private val trackableButtons = listOf(
@@ -208,6 +219,7 @@ object PhysicalMouseInput {
                 }
             }
             MotionEvent.ACTION_SCROLL -> {
+                markInjectedClick()
                 val h = event.getAxisValue(MotionEvent.AXIS_HSCROLL)
                 val v = event.getAxisValue(MotionEvent.AXIS_VSCROLL)
                 if (h != 0f || v != 0f) {

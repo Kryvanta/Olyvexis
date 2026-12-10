@@ -106,8 +106,31 @@ class MainActivity : ComponentActivity() {
         return dev.kryvanta.olyvexis.input.GamepadInput.onKey(event) || super.dispatchKeyEvent(event)
     }
 
+    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
+        val mouse = dev.kryvanta.olyvexis.input.PhysicalMouseInput
+        if (mouse.isCaptureLocked && !mouse.isCaptured && mouse.isMouse(ev)) {
+            dev.kryvanta.olyvexis.input.MouseCheck.record(ev)
+            val handled = mouse.onTrackpadEvent(ev)
+            if (ev.actionMasked == android.view.MotionEvent.ACTION_UP ||
+                ev.actionMasked == android.view.MotionEvent.ACTION_BUTTON_RELEASE
+            ) {
+                mouse.requestReclaim()
+            }
+            if (handled) return true
+        }
+        return super.dispatchTouchEvent(ev)
+    }
+
     override fun dispatchGenericMotionEvent(ev: android.view.MotionEvent): Boolean {
         dev.kryvanta.olyvexis.input.MouseCheck.record(ev)
+        val mouse = dev.kryvanta.olyvexis.input.PhysicalMouseInput
+        if (mouse.isCaptureLocked && !mouse.isCaptured && mouse.isMouse(ev)) {
+            val handled = mouse.onTrackpadEvent(ev)
+            if (ev.actionMasked == android.view.MotionEvent.ACTION_BUTTON_RELEASE) {
+                mouse.requestReclaim()
+            }
+            if (handled) return true
+        }
         return dev.kryvanta.olyvexis.input.GamepadInput.onMotion(ev) || super.dispatchGenericMotionEvent(ev)
     }
 
@@ -115,6 +138,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         // Refresh in case the user just enabled Shizuku or granted permission.
         ShizukuManager.refresh()
+        CableSession.onHostResumed()
         UpdateChecker.checkIfDue(this)
     }
 }

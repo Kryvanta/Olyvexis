@@ -393,8 +393,10 @@ private fun TrackpadArea(
 
     DisposableEffect(captureView, lifecycleOwner) {
         val view = captureView
+        PhysicalMouseInput.hostTaskId = context.findHostActivity()?.taskId ?: -1
         if (view != null) {
             PhysicalMouseInput.onExplicitReleaseRequested = { view.releaseCaptureExplicitly() }
+            PhysicalMouseInput.onReclaimRequested = { view.scheduleReclaimFromAppClick() }
         }
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
@@ -410,6 +412,7 @@ private fun TrackpadArea(
         onDispose {
             lifecycleOwner?.lifecycle?.removeObserver(observer)
             PhysicalMouseInput.onExplicitReleaseRequested = null
+            PhysicalMouseInput.onReclaimRequested = null
             view?.releaseCaptureExplicitly()
         }
     }
@@ -566,6 +569,14 @@ private class TrackpadMouseCaptureView(
         onCaptureChanged(false)
     }
 
+    fun scheduleReclaimFromAppClick() {
+        post {
+            if (captureLocked && mouseEnabled && hostResumed && isAttachedToWindow && !hasPointerCapture()) {
+                scheduleCaptureReclaim(25L)
+            }
+        }
+    }
+
     private fun scheduleCaptureReclaim(delayMs: Long) {
         if (!captureLocked || !mouseEnabled || !hostResumed || !isAttachedToWindow || hasPointerCapture()) return
         if (reclaimScheduled) return
@@ -594,6 +605,7 @@ private class TrackpadMouseCaptureView(
             return
         }
         reclaimRetries++
+        val nextDelay = if (reclaimRetries <= 8) 60L else 120L
         if (!hasWindowFocus()) {
             val taskId = context.findHostActivity()?.taskId ?: -1
             if (taskId > 0) {
@@ -601,14 +613,14 @@ private class TrackpadMouseCaptureView(
                     runCatching { ShizukuManager.withShell { it.focusTask(taskId) } }
                 }
             }
-            scheduleCaptureReclaim(80L)
+            scheduleCaptureReclaim(nextDelay)
             return
         }
         if (!isFocused) requestFocus()
         requestPointerCapture()
         postDelayed({
             if (captureLocked && mouseEnabled && hostResumed && isAttachedToWindow && !hasPointerCapture()) {
-                scheduleCaptureReclaim(80L)
+                scheduleCaptureReclaim(nextDelay)
             }
         }, 60L)
     }
@@ -650,17 +662,23 @@ private class TrackpadMouseCaptureView(
         super.onPointerCaptureChange(hasCapture)
         PhysicalMouseInput.isCaptured = hasCapture
         if (hasCapture) {
+            val wasLocked = captureLocked
             capturePending = false
             reclaimScheduled = false
             reclaimRetries = 0
             removeCallbacks(reclaimRunnable)
             captureLocked = true
             PhysicalMouseInput.isCaptureLocked = true
-            PhysicalMouseInput.reset()
+            if (wasLocked) {
+                PhysicalMouseInput.resetCursorAnchor()
+            } else {
+                PhysicalMouseInput.reset()
+            }
             onCaptureChanged(true)
-        } else if (captureLocked && mouseEnabled && hostResumed && isAttachedToWindow && PhysicalMouseInput.wasRecentClick()) {
-            // Android < 14 VirtualDisplays share global window focus, so clicking an app window steals focus briefly.
-            scheduleCaptureReclaim(50L)
+        } else if (captureLocked && mouseEnabled && hostResumed && isAttachedToWindow) {
+            // Android < 14 VirtualDisplays share global window focus, so app-window clicks or scrolls steal focus briefly.
+            // Keep pointer capture locked in UI state and reclaim focus instead of dropping out on transient focus switches.
+            scheduleCaptureReclaim(40L)
         } else {
             captureLocked = false
             capturePending = false
@@ -717,7 +735,7 @@ private class TrackpadMouseCaptureView(
     }
 
     private companion object {
-        const val MAX_RECLAIM_RETRIES = 6
+        const val MAX_RECLAIM_RETRIES = 25
         const val MAX_DRAG_DEFERRALS = 40
     }
 }

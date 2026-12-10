@@ -90,6 +90,9 @@ object DesktopController {
         class Motion(override val displayId: Int, val event: MotionEvent) : PendingInput
         class Key(override val displayId: Int, val event: KeyEvent) : PendingInput
         class Text(override val displayId: Int, val text: String) : PendingInput
+        class FocusTask(val taskId: Int) : PendingInput {
+            override val displayId: Int = 0
+        }
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -192,6 +195,7 @@ object DesktopController {
                             is PendingInput.Motion -> it.injectMotionEvent(item.displayId, item.event)
                             is PendingInput.Key -> it.injectKeyEvent(item.displayId, item.event)
                             is PendingInput.Text -> it.injectText(item.displayId, item.text)
+                            is PendingInput.FocusTask -> it.focusTask(item.taskId)
                         }
                     }
                 }.onFailure { Log.w(TAG, "Could not forward the event", it) }
@@ -1015,6 +1019,17 @@ object DesktopController {
     fun usesTouchScroll(): Boolean =
         dev.kryvanta.olyvexis.input.InputCompat.mouseInjectionUnsafe || mouseAsTouchEnabled.value
 
+    private fun maybeRestoreHostFocusAfterInput() {
+        val mouse = dev.kryvanta.olyvexis.input.PhysicalMouseInput
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
+            mouse.isCaptureLocked &&
+            mouse.hostTaskId > 0
+        ) {
+            inputQueue.trySend(PendingInput.FocusTask(mouse.hostTaskId))
+            mouse.requestReclaim()
+        }
+    }
+
     fun forwardMotion(windowId: Int, event: MotionEvent) {
         val window = find(windowId) ?: return
         val displayId = window.displayId ?: return
@@ -1024,6 +1039,7 @@ object DesktopController {
                 MotionEvent.ACTION_UP,
                 MotionEvent.ACTION_BUTTON_PRESS,
                 MotionEvent.ACTION_BUTTON_RELEASE,
+                MotionEvent.ACTION_SCROLL,
                 -> dev.kryvanta.olyvexis.input.PhysicalMouseInput.markInjectedClick()
             }
         }
@@ -1114,6 +1130,14 @@ object DesktopController {
             else -> return
         }
         inputQueue.trySend(item)
+        if (event is MotionEvent) {
+            when (event.actionMasked) {
+                MotionEvent.ACTION_UP,
+                MotionEvent.ACTION_CANCEL,
+                MotionEvent.ACTION_BUTTON_RELEASE,
+                -> maybeRestoreHostFocusAfterInput()
+            }
+        }
     }
 
     /** Taskbar Back button: inject a Back key event into the focused window. */

@@ -200,9 +200,21 @@ object CableSession {
             val p = ExternalDisplayPresentation(
                 context = activity,
                 display = display,
+                targetWidth = mode.width,
+                targetHeight = mode.height,
                 onSurfaceReady = { surface -> surfaceReady.complete(surface) },
-                onSurfaceChanged = { surface -> scope.launch { virtualDisplay?.setSurface(surface) } },
-                onSurfaceDestroyed = { scope.launch { virtualDisplay?.setSurface(null) } },
+                onSurfaceChanged = { surface ->
+                    scope.launch {
+                        virtualDisplay?.setSurface(surface)
+                        DesktopActivity.redraw()
+                    }
+                },
+                onSurfaceDestroyed = { surface ->
+                    scope.launch {
+                        virtualDisplay?.setSurface(null)
+                        runCatching { surface.release() }
+                    }
+                },
             )
             runCatching { p.show() }.onFailure {
                 Log.w(TAG, "Presentation.show() failed on display #${mode.displayId}", it)
@@ -217,9 +229,28 @@ object CableSession {
         val vd = VirtualDisplayController()
         return try {
             val vdId = vd.create(mode.width, mode.height, StreamSession.DPI, surface)
-            val desktop = vd.launch(ComponentName(context, DesktopActivity::class.java))
-            if (!desktop.isSuccess || desktop.stdout.contains("Error")) {
-                Log.w(TAG, "VirtualDisplay fallback launch failed: ${desktop.stdout} ${desktop.stderr}")
+            val component = ComponentName(context, DesktopActivity::class.java)
+            val desktop = vd.launch(component)
+            var attached = false
+            if (desktop.isSuccess && !desktop.stdout.contains("Error")) {
+                attached = withTimeoutOrNull(3_000) {
+                    while (ScreenCapture.desktopDisplayId != vdId) delay(50)
+                    true
+                } == true
+            }
+            if (!attached) {
+                runCatching {
+                    val intent = Intent().setComponent(component).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    val options = ActivityOptions.makeBasic().setLaunchDisplayId(vdId)
+                    context.startActivity(intent, options.toBundle())
+                }
+                attached = withTimeoutOrNull(2_000) {
+                    while (ScreenCapture.desktopDisplayId != vdId) delay(50)
+                    true
+                } == true
+            }
+            if (!attached) {
+                Log.w(TAG, "VirtualDisplay fallback did not attach DesktopActivity (#$vdId): ${desktop.stdout} ${desktop.stderr}")
                 withContext(NonCancellable) {
                     vd.release()
                     withContext(Dispatchers.Main) { runCatching { pres.dismiss() } }
@@ -228,6 +259,11 @@ object CableSession {
             } else {
                 virtualDisplay = vd
                 presentation = pres
+                DesktopActivity.redraw()
+                scope.launch {
+                    delay(250)
+                    DesktopActivity.redraw()
+                }
                 Log.i(TAG, "Opened desktop via Presentation fallback: physical #${mode.displayId} -> virtual #$vdId")
                 vdId
             }
@@ -238,6 +274,17 @@ object CableSession {
                 withContext(Dispatchers.Main) { runCatching { pres.dismiss() } }
             }
             null
+        }
+    }
+
+    fun onHostResumed() {
+        val pres = presentation ?: return
+        if (_state.value !is CableState.Running) return
+        scope.launch(Dispatchers.Main) {
+            if (!pres.isShowing) {
+                runCatching { pres.show() }
+            }
+            DesktopActivity.redraw()
         }
     }
 
