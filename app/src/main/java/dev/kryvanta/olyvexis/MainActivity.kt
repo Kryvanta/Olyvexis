@@ -94,8 +94,12 @@ class MainActivity : ComponentActivity() {
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
         if (event.keyCode == android.view.KeyEvent.KEYCODE_ESCAPE && event.action == android.view.KeyEvent.ACTION_DOWN) {
             val focused = currentFocus ?: window.decorView.findFocus()
-            if (focused?.hasPointerCapture() == true) {
-                focused.releasePointerCapture()
+            if (dev.kryvanta.olyvexis.input.PhysicalMouseInput.isCaptured ||
+                dev.kryvanta.olyvexis.input.PhysicalMouseInput.isCaptureLocked ||
+                focused?.hasPointerCapture() == true
+            ) {
+                dev.kryvanta.olyvexis.input.PhysicalMouseInput.requestExplicitRelease()
+                focused?.takeIf { it.hasPointerCapture() }?.releasePointerCapture()
                 return true
             }
         }

@@ -70,14 +70,23 @@ class DesktopActivity : ComponentActivity() {
             pointerHandler.post { pointerHost?.get()?.window?.decorView?.invalidate() }
         }
 
+        internal fun canPostPointer(displayId: Int): Boolean {
+            val host = pointerHost?.get() ?: return false
+            return host.homeDisplayId == displayId &&
+                !host.isFinishing &&
+                !host.movedAway() &&
+                host.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+        }
+
         /**
          * Deliver mouse events to our own desktop without going through InputDispatcher, for devices where
-         * injecting them is unsafe ([dev.kryvanta.olyvexis.input.InputCompat]). App windows under the pointer
-         * turn them into touches before injecting (see [DesktopController.forwardMotion]).
+         * injecting them is unsafe ([dev.kryvanta.olyvexis.input.InputCompat]) or while phone pointer capture
+         * is locked so desktop clicks do not steal window focus away from the controller. App windows
+         * under the pointer turn them into touches before injecting (see [DesktopController.forwardMotion]).
          */
         internal fun postPointer(
             displayId: Int, action: Int, x: Float, y: Float, downTime: Long, buttons: Int,
-            vscroll: Float = 0f, hscroll: Float = 0f,
+            vscroll: Float = 0f, hscroll: Float = 0f, actionButton: Int = 0,
         ) {
             pointerHandler.post {
                 val host = pointerHost?.get() ?: return@post
@@ -97,6 +106,11 @@ class DesktopActivity : ComponentActivity() {
                     downTime, SystemClock.uptimeMillis(), action, 1, reusableProps, reusableCoords,
                     0, buttons, 1f, 1f, 0, 0, InputDevice.SOURCE_MOUSE, 0,
                 )
+                if ((action == MotionEvent.ACTION_BUTTON_PRESS || action == MotionEvent.ACTION_BUTTON_RELEASE) &&
+                    actionButton != 0
+                ) {
+                    runCatching { setActionButtonMethod?.invoke(event, actionButton) }
+                }
                 try {
                     // Same split as View.dispatchPointerEvent: hover, wheel and button changes are generic motion.
                     when (action) {

@@ -82,6 +82,24 @@ class ShellService(context: Context) : IShellService.Stub() {
 
     override fun injectKeyEvent(displayId: Int, event: KeyEvent): Boolean = inject(displayId, event)
 
+    override fun focusTask(taskId: Int): Boolean {
+        if (taskId <= 0) return false
+        return try {
+            val atm = Class.forName("android.app.ActivityTaskManager").getMethod("getService").invoke(null)
+            atm.javaClass.getMethod("setFocusedTask", Int::class.javaPrimitiveType).invoke(atm, taskId)
+            true
+        } catch (_: Throwable) {
+            try {
+                val am = Class.forName("android.app.ActivityManager").getMethod("getService").invoke(null)
+                am.javaClass.getMethod("setFocusedTask", Int::class.javaPrimitiveType).invoke(am, taskId)
+                true
+            } catch (t: Throwable) {
+                Log.w(TAG, "Failed to focus task $taskId", t)
+                false
+            }
+        }
+    }
+
     /** MotionEvent.setActionButton is hidden; callable from the shell process. */
     private val setActionButton: Method? by lazy {
         runCatching { MotionEvent::class.java.getMethod("setActionButton", Int::class.javaPrimitiveType) }.getOrNull()

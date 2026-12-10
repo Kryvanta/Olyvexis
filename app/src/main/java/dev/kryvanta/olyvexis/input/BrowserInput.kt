@@ -170,8 +170,10 @@ class BrowserInput(
      * our desktop activity instead, which still sees buttons, hover and the wheel.
      */
     private fun pointer(action: Int, x: Float, y: Float, buttons: Int, changed: Int, downTime: Long, v: Float = 0f, h: Float = 0f) {
-        if (InputCompat.mouseInjectionUnsafe) {
-            DesktopActivity.postPointer(displayId, action, x, y, downTime, buttons, v, h)
+        val preferHostDispatch = InputCompat.mouseInjectionUnsafe ||
+            ((PhysicalMouseInput.isCaptured || PhysicalMouseInput.isCaptureLocked) && DesktopActivity.canPostPointer(displayId))
+        if (preferHostDispatch) {
+            DesktopActivity.postPointer(displayId, action, x, y, downTime, buttons, v, h, changed)
             return
         }
         if (action == MotionEvent.ACTION_MOVE || action == MotionEvent.ACTION_HOVER_MOVE) {

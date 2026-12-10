@@ -1018,6 +1018,15 @@ object DesktopController {
     fun forwardMotion(windowId: Int, event: MotionEvent) {
         val window = find(windowId) ?: return
         val displayId = window.displayId ?: return
+        if (dev.kryvanta.olyvexis.input.PhysicalMouseInput.isCaptureLocked) {
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN,
+                MotionEvent.ACTION_UP,
+                MotionEvent.ACTION_BUTTON_PRESS,
+                MotionEvent.ACTION_BUTTON_RELEASE,
+                -> dev.kryvanta.olyvexis.input.PhysicalMouseInput.markInjectedClick()
+            }
+        }
         val isMouse = event.isFromSource(android.view.InputDevice.SOURCE_MOUSE) ||
             (event.pointerCount > 0 && event.getToolType(0) == MotionEvent.TOOL_TYPE_MOUSE)
         if (usesTouchScroll() && isMouse) {

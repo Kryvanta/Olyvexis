@@ -120,6 +120,23 @@ object PhysicalMouseInput {
     private var lastX = Float.NaN
     private var lastY = Float.NaN
     private var pressedButtons = 0
+    @Volatile var isCaptured: Boolean = false
+    @Volatile var isCaptureLocked: Boolean = false
+    @Volatile var onExplicitReleaseRequested: (() -> Unit)? = null
+    @Volatile private var lastInjectedClickMs: Long = 0L
+
+    fun markInjectedClick() {
+        lastInjectedClickMs = android.os.SystemClock.uptimeMillis()
+    }
+
+    fun wasRecentClick(windowMs: Long = 1200L): Boolean =
+        (android.os.SystemClock.uptimeMillis() - lastInjectedClickMs) <= windowMs
+
+    fun hasPressedButtons(): Boolean = pressedButtons != 0
+
+    fun requestExplicitRelease() {
+        onExplicitReleaseRequested?.invoke()
+    }
 
     private val trackableButtons = listOf(
         MotionEvent.BUTTON_PRIMARY to MouseButton.Primary,
@@ -156,6 +173,7 @@ object PhysicalMouseInput {
     private fun handleCommonAction(event: MotionEvent, buttonFallbackWhenDown: Boolean) {
         when (event.actionMasked) {
             MotionEvent.ACTION_BUTTON_PRESS -> {
+                markInjectedClick()
                 val mask = event.actionButton
                 val btn = mapButton(mask) ?: return
                 if (pressedButtons and mask == 0) {
@@ -164,6 +182,7 @@ object PhysicalMouseInput {
                 }
             }
             MotionEvent.ACTION_BUTTON_RELEASE -> {
+                markInjectedClick()
                 val mask = event.actionButton
                 val btn = mapButton(mask) ?: return
                 if (pressedButtons and mask != 0) {
@@ -172,6 +191,7 @@ object PhysicalMouseInput {
                 }
             }
             MotionEvent.ACTION_DOWN -> {
+                markInjectedClick()
                 if (buttonFallbackWhenDown && event.buttonState == 0) {
                     syncButtonState(MotionEvent.BUTTON_PRIMARY)
                 } else {
@@ -179,6 +199,7 @@ object PhysicalMouseInput {
                 }
             }
             MotionEvent.ACTION_UP -> {
+                markInjectedClick()
                 syncButtonState(event.buttonState)
             }
             MotionEvent.ACTION_MOVE -> {

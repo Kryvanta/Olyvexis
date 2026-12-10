@@ -44,4 +44,6 @@ interface IShellService {
     ParcelFileDescriptor startAudioCapture(int sampleRate, int channels) = 15;
 
     void stopAudioCapture() = 16;
+
+    boolean focusTask(int taskId) = 17;
 }
