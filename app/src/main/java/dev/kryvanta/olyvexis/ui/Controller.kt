@@ -16,6 +16,7 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -156,6 +157,7 @@ fun ControllerScreen(
     val keyboard = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
     var composeFocused by remember { mutableStateOf(false) }
+    var mirrorShown by rememberSaveable { mutableStateOf(false) }
     val (_, hasExternalKeyboard) = rememberInputDevices().value
     val captureAllowed = allowMouseCapture && !liveTyping && !composeFocused
     val dismissKeyboard: () -> Unit = {
@@ -184,11 +186,26 @@ fun ControllerScreen(
             onStop = { onLiveTypingChange(false) },
             onInput = onInput,
         )
-        if (landscape && phoneScreen != null) {
+        if (landscape && phoneScreen != null && mirrorShown) {
             phoneScreen()
+            Box(
+                Modifier
+                    .align(Alignment.TopEnd)
+                    .safeDrawingPadding()
+                    .padding(10.dp)
+                    .clip(RoundedCornerShape(DeskRadius.Card))
+                    .background(DeskColors.Background.copy(alpha = 0.75f))
+                    .clickable { mirrorShown = false }
+                    .padding(10.dp),
+            ) {
+                Icon(DeskIcons.Touchpad, stringResource(R.string.btn_trackpad), tint = DeskColors.TextPrimary, modifier = Modifier.size(22.dp))
+            }
         } else if (landscape) {
+            // The mirror is opt-in: turning the phone sideways must keep the trackpad.
+            val padButtons = if (phoneScreen == null) buttons
+            else buttons + PadButton(DeskIcons.Monitor, stringResource(R.string.btn_phone_screen)) { mirrorShown = true }
             TrackpadArea(
-                buttons, inputReady, landscape = true, onInput = onInput, onTapTrackpad = dismissKeyboard,
+                padButtons, inputReady, landscape = true, onInput = onInput, onTapTrackpad = dismissKeyboard,
                 allowMouseCapture = captureAllowed, modifier = Modifier.fillMaxSize().safeDrawingPadding(),
             )
         } else {

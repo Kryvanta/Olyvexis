@@ -197,6 +197,8 @@
 
     <!-- Phone controller features: typing, shortcuts, updates, crash reports -->
     <string name="btn_typing">Typing</string>
+    <string name="btn_phone_screen">Screen</string>
+    <string name="btn_trackpad">Back to trackpad</string>
     <string name="gesture_3f_title">3 fingers</string>
     <string name="gesture_3f_action">Switch apps</string>
     <string name="compose_paste">Paste copied text</string>

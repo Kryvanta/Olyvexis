@@ -197,6 +197,8 @@
 
     <!-- Điều khiển trên điện thoại: gõ phím, phím tắt, cập nhật, báo cáo lỗi -->
     <string name="btn_typing">Gõ phím</string>
+    <string name="btn_phone_screen">Màn hình</string>
+    <string name="btn_trackpad">Về trackpad</string>
     <string name="gesture_3f_title">3 ngón</string>
     <string name="gesture_3f_action">Chuyển app</string>
     <string name="compose_paste">Dán chữ đã sao chép</string>
