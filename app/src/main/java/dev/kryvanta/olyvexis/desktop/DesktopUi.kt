@@ -712,7 +712,7 @@ internal fun Desktop() {
 private fun SnapPreviewOverlay(snap: DesktopController.Snap) {
     val density = LocalDensity.current
     val w = DesktopController.desktopWidth
-    val h = DesktopController.desktopHeight - DesktopController.TASKBAR
+    val h = DesktopController.workAreaHeight
     val halfW = w / 2
     val wideW = w * 3 / 5
     val halfH = h / 2
@@ -2561,7 +2561,7 @@ private fun WindowFrame(window: AppWindow) {
                             val current = DesktopController.windows.value.firstOrNull { it.id == window.id } ?: window
                             val p = Offset(current.x + change.position.x, current.y + change.position.y)
                             val corner = 80
-                            val bottomLimit = DesktopController.desktopHeight - DesktopController.TASKBAR - corner
+                            val bottomLimit = DesktopController.workAreaHeight - corner
                             DesktopController.snapPreview.value = when {
                                 p.x <= edge && p.y <= corner -> DesktopController.Snap.TopLeft
                                 p.x >= DesktopController.desktopWidth - edge && p.y <= corner -> DesktopController.Snap.TopRight

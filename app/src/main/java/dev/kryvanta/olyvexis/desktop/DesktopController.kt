@@ -77,6 +77,8 @@ object DesktopController {
     val TASKBAR get() = (52 * density).toInt()
     val MIN_WIDTH get() = (340 * density).toInt()
     val MIN_HEIGHT get() = (220 * density).toInt()
+    /** Height windows can fill: the whole desktop when the taskbar auto-hides. */
+    val workAreaHeight get() = desktopHeight - if (autoHideTaskbar.value) 0 else TASKBAR
 
     private val WINDOW_DPI get() = (160 * density).toInt().coerceIn(120, 320)
 
@@ -334,7 +336,7 @@ object DesktopController {
         val preset = presets.value.firstOrNull { it.name == name } ?: return
         val apps = AppRepository(context).launchableApps().associateBy { it.component.packageName }
         val maxW = desktopWidth.coerceAtLeast(MIN_WIDTH)
-        val maxH = (desktopHeight - TASKBAR - TITLE_BAR).coerceAtLeast(MIN_HEIGHT)
+        val maxH = (workAreaHeight - TITLE_BAR).coerceAtLeast(MIN_HEIGHT)
         preset.windows.forEach { spec ->
             val app = apps[spec.pkg] ?: return@forEach
             val w = even(spec.w.coerceIn(MIN_WIDTH, maxW))
@@ -442,9 +444,19 @@ object DesktopController {
     }
 
     fun toggleAutoHideTaskbar() {
+        val oldBottom = workAreaHeight
         val next = !autoHideTaskbar.value
         autoHideTaskbar.value = next
         prefs?.edit()?.putBoolean("auto_hide_taskbar", next)?.apply()
+        // Maximized and snapped windows that reach the work area bottom follow it.
+        val delta = workAreaHeight - oldBottom
+        val changed = _windows.value.filter {
+            it.restoreBounds != null && it.y + it.height + TITLE_BAR == oldBottom
+        }.map { it.id }
+        _windows.update { list ->
+            list.map { if (it.id in changed) it.copy(height = (it.height + delta).coerceAtLeast(MIN_HEIGHT)) else it }
+        }
+        changed.forEach(::commitResize)
     }
 
     fun setTaskbarCentered(centered: Boolean) {
@@ -681,13 +693,13 @@ object DesktopController {
         _windows.update { list ->
             val n = list.size
             val maxW = desktopWidth.coerceAtLeast(MIN_WIDTH)
-            val maxH = (desktopHeight - TASKBAR - TITLE_BAR).coerceAtLeast(MIN_HEIGHT)
+            val maxH = (workAreaHeight - TITLE_BAR).coerceAtLeast(MIN_HEIGHT)
             val defaultW = (desktopWidth * 0.56).toInt().coerceIn(MIN_WIDTH, maxW)
-            val defaultH = ((desktopHeight - TASKBAR) * 0.68).toInt().coerceIn(MIN_HEIGHT, maxH)
+            val defaultH = (workAreaHeight * 0.68).toInt().coerceIn(MIN_HEIGHT, maxH)
             val w = even((saved?.getOrNull(2) ?: defaultW).coerceIn(MIN_WIDTH, maxW))
             val h = even((saved?.getOrNull(3) ?: defaultH).coerceIn(MIN_HEIGHT, maxH))
             val x = (saved?.getOrNull(0) ?: (44 + 34 * n)).coerceIn(0, (desktopWidth - w).coerceAtLeast(0))
-            val y = (saved?.getOrNull(1) ?: (28 + 30 * n)).coerceIn(0, (desktopHeight - TASKBAR - h - TITLE_BAR).coerceAtLeast(0))
+            val y = (saved?.getOrNull(1) ?: (28 + 30 * n)).coerceIn(0, (workAreaHeight - h - TITLE_BAR).coerceAtLeast(0))
             list + AppWindow(ids.getAndIncrement(), app, x, y, w, h, z = topZ(list) + 1)
         }
     }
@@ -812,7 +824,7 @@ object DesktopController {
     fun move(windowId: Int, dx: Int, dy: Int) = update(windowId) {
         val minX = -it.width + 80
         val maxX = (desktopWidth - 80).coerceAtLeast(minX)
-        val maxY = (desktopHeight - TASKBAR - TITLE_BAR).coerceAtLeast(0)
+        val maxY = (workAreaHeight - TITLE_BAR).coerceAtLeast(0)
         it.copy(
             restoreBounds = null,
             x = (it.x + dx).coerceIn(minX, maxX),
@@ -826,7 +838,7 @@ object DesktopController {
 
     fun resizeFrame(windowId: Int, dw: Int, dh: Int) = update(windowId) {
         val maxW = desktopWidth.coerceAtLeast(MIN_WIDTH)
-        val maxH = (desktopHeight - TASKBAR - TITLE_BAR).coerceAtLeast(MIN_HEIGHT)
+        val maxH = (workAreaHeight - TITLE_BAR).coerceAtLeast(MIN_HEIGHT)
         it.copy(
             restoreBounds = null,
             width = (it.width + dw).coerceIn(MIN_WIDTH, maxW),
@@ -854,7 +866,7 @@ object DesktopController {
         if (width == desktopWidth && height == desktopHeight) return
         desktopWidth = width
         desktopHeight = height
-        val maxH = (height - TASKBAR - TITLE_BAR).coerceAtLeast(MIN_HEIGHT)
+        val maxH = (workAreaHeight - TITLE_BAR).coerceAtLeast(MIN_HEIGHT)
         val changed = mutableListOf<Int>()
         _windows.update { list ->
             list.map { w ->
@@ -880,14 +892,14 @@ object DesktopController {
     fun togglePhoneAspect(windowId: Int) {
         val window = find(windowId) ?: return
         val maxW = desktopWidth.coerceAtLeast(MIN_WIDTH)
-        val maxH = (desktopHeight - TASKBAR - TITLE_BAR).coerceAtLeast(MIN_HEIGHT)
+        val maxH = (workAreaHeight - TITLE_BAR).coerceAtLeast(MIN_HEIGHT)
         val (targetW, targetH) = if (window.width >= window.height) {
             val h = even((maxH * 0.90f).toInt().coerceIn(MIN_HEIGHT, maxH))
             val w = even((h * 9 / 16).coerceIn(MIN_WIDTH, maxW))
             w to h
         } else {
             val w = even((desktopWidth * 0.56f).toInt().coerceIn(MIN_WIDTH, maxW))
-            val h = even(((desktopHeight - TASKBAR) * 0.68f).toInt().coerceIn(MIN_HEIGHT, maxH))
+            val h = even((workAreaHeight * 0.68f).toInt().coerceIn(MIN_HEIGHT, maxH))
             w to h
         }
         val nx = (window.x + (window.width - targetW) / 2).coerceIn(0, (desktopWidth - targetW).coerceAtLeast(0))
@@ -910,7 +922,7 @@ object DesktopController {
                 it.copy(
                     x = 0, y = 0,
                     width = desktopWidth.coerceAtLeast(MIN_WIDTH),
-                    height = (desktopHeight - TASKBAR - TITLE_BAR).coerceAtLeast(MIN_HEIGHT),
+                    height = (workAreaHeight - TITLE_BAR).coerceAtLeast(MIN_HEIGHT),
                     restoreBounds = listOf(it.x, it.y, it.width, it.height),
                 )
             }
@@ -929,7 +941,7 @@ object DesktopController {
         }
         val halfW = desktopWidth / 2
         val wideW = desktopWidth * 3 / 5
-        val availH = desktopHeight - TASKBAR
+        val availH = workAreaHeight
         val halfH = availH / 2
         val (nx, ny, nw, nh) = when (side) {
             Snap.Left -> listOf(0, 0, halfW, availH - TITLE_BAR)
@@ -960,7 +972,7 @@ object DesktopController {
 
     fun resizeFromLeft(windowId: Int, dx: Int, dh: Int) = update(windowId) {
         val maxW = desktopWidth.coerceAtLeast(MIN_WIDTH)
-        val maxH = (desktopHeight - TASKBAR - TITLE_BAR).coerceAtLeast(MIN_HEIGHT)
+        val maxH = (workAreaHeight - TITLE_BAR).coerceAtLeast(MIN_HEIGHT)
         val newWidth = (it.width - dx).coerceIn(MIN_WIDTH, maxW)
         it.copy(
             x = it.x + (it.width - newWidth),
