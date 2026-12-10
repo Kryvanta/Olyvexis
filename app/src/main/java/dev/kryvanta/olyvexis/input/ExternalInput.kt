@@ -134,8 +134,6 @@ object PhysicalMouseInput {
     fun wasRecentClick(windowMs: Long = 1200L): Boolean =
         (android.os.SystemClock.uptimeMillis() - lastInjectedClickMs) <= windowMs
 
-    fun hasPressedButtons(): Boolean = pressedButtons != 0
-
     fun requestExplicitRelease() {
         onExplicitReleaseRequested?.invoke()
     }
@@ -280,7 +278,8 @@ object PhysicalMouseInput {
             MotionEvent.ACTION_CANCEL -> {
                 lastX = Float.NaN
                 lastY = Float.NaN
-                syncButtonState(0)
+                // Regaining capture cancels the uncaptured stream; a held button continues in captured events.
+                if (!isCaptureLocked) syncButtonState(0)
             }
             else -> handleCommonAction(event, buttonFallbackWhenDown = false)
         }

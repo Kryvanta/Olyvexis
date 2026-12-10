@@ -537,7 +537,6 @@ private class TrackpadMouseCaptureView(
     private var captureLocked = false
     private var reclaimScheduled = false
     private var reclaimRetries = 0
-    private var dragDeferrals = 0
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private val reclaimRunnable = Runnable {
@@ -577,7 +576,6 @@ private class TrackpadMouseCaptureView(
         capturePending = false
         reclaimScheduled = false
         reclaimRetries = 0
-        dragDeferrals = 0
         removeCallbacks(reclaimRunnable)
         PhysicalMouseInput.isCaptureLocked = false
         PhysicalMouseInput.isCaptured = false
@@ -610,21 +608,16 @@ private class TrackpadMouseCaptureView(
         }
         if (hasPointerCapture()) {
             reclaimRetries = 0
-            dragDeferrals = 0
             return
         }
-        if (PhysicalMouseInput.hasPressedButtons() && dragDeferrals < MAX_DRAG_DEFERRALS) {
-            dragDeferrals++
-            scheduleCaptureReclaim(120L)
-            return
+        // Reclaim even mid-drag: uncaptured, the pointer is clamped to the phone screen and the drag stalls there.
+        // Never drop a lock the user set: back off instead (Android 13 can take seconds to hand focus back).
+        if (reclaimRetries < MAX_FAST_RECLAIM_RETRIES) reclaimRetries++
+        val nextDelay = when {
+            reclaimRetries <= 8 -> 60L
+            reclaimRetries < MAX_FAST_RECLAIM_RETRIES -> 120L
+            else -> 300L
         }
-        dragDeferrals = 0
-        if (reclaimRetries >= MAX_RECLAIM_RETRIES) {
-            releaseCaptureExplicitly()
-            return
-        }
-        reclaimRetries++
-        val nextDelay = if (reclaimRetries <= 8) 60L else 120L
         if (!hasWindowFocus()) {
             val taskId = context.findHostActivity()?.taskId ?: -1
             if (taskId > 0) {
@@ -754,8 +747,7 @@ private class TrackpadMouseCaptureView(
     }
 
     private companion object {
-        const val MAX_RECLAIM_RETRIES = 25
-        const val MAX_DRAG_DEFERRALS = 40
+        const val MAX_FAST_RECLAIM_RETRIES = 25
     }
 }
 
