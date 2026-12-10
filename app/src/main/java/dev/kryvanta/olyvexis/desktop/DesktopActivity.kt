@@ -285,7 +285,8 @@ class DesktopActivity : ComponentActivity() {
      * Desktop keyboard shortcuts (remaining keys go to the top-most window):
      * - Meta (tap): toggle app drawer
      * - Meta+D: minimize all; Meta+Up: maximize; Meta+Left/Right: snap left/right half
-     * - Alt+F4: close window; Alt+Tab (when forwarded by browser): switch window
+     * - Ctrl+Alt+key: same as Meta+key; Ctrl+Alt+A: toggle app drawer
+ * - Alt+F4: close window; Alt+Tab (when forwarded by browser): switch window
      * - Esc: close app drawer / overlays
      */
     @SuppressLint("RestrictedApi")
@@ -309,6 +310,16 @@ class DesktopActivity : ComponentActivity() {
             return true
         }
         val top = DesktopController.topWindow()
+        // Android 14+ keeps Win (Meta) shortcuts and Alt+Tab for the phone, so Ctrl+Alt stands in for Win.
+        if (event.isCtrlPressed && event.isAltPressed &&
+            (code == KeyEvent.KEYCODE_A || code in DesktopController.shortcutKeys)
+        ) {
+            if (down && event.repeatCount == 0) {
+                if (code == KeyEvent.KEYCODE_A) DesktopController.drawerOpen.value = !DesktopController.drawerOpen.value
+                else DesktopController.metaShortcut(code, shift = event.isShiftPressed)
+            }
+            return true
+        }
         if (event.isMetaPressed && down) {
             metaUsedWithOther = true
             DesktopController.metaShortcut(code, shift = event.isShiftPressed, ctrl = event.isCtrlPressed)

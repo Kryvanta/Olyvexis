@@ -115,7 +115,7 @@
     <string name="welcome_p4_l1">In Laptop mode, your laptop\'s mouse and keyboard control the desktop directly.</string>
     <string name="welcome_p4_l2">Bluetooth or USB-hub keyboards and mice work right away.</string>
     <string name="welcome_p4_l3">Or type in the bottom field on your phone in any language (Telex, VNI...).</string>
-    <string name="welcome_p4_l4">Meta opens the app drawer, Alt+F4 closes windows, Meta+arrows snap to screen halves.</string>
+    <string name="welcome_p4_l4">Win (Windows / Command key) opens the app drawer, Alt+F4 closes windows, Win+arrows snap to screen halves.</string>
 
     <string name="welcome_start">Start using Olyvexis</string>
     <string name="welcome_next">Next</string>
@@ -173,6 +173,7 @@
     <string name="desk_shortcut_switch">Switch window</string>
     <string name="desk_shortcut_close">Close window</string>
     <string name="desk_shortcut_help">Keyboard shortcuts</string>
+    <string name="desk_shortcut_ctrl_alt">Same as Win + key, when the phone keeps the Win key</string>
     <string name="desk_shortcut_esc">Close overlay / menu</string>
     <string name="desk_settings_wallpaper_dynamic">Dynamic</string>
     <string name="desk_settings_brightness">Brightness</string>

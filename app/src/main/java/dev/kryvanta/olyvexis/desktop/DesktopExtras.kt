@@ -887,18 +887,20 @@ private fun evalExpression(raw: String): String? {
 /** Every desktop keyboard shortcut: the desktop's cheat sheet and the phone's Shortcuts sheet both list these. */
 @Composable
 internal fun desktopShortcutRows(): List<Pair<String, String>> = listOf(
-    "Meta" to stringResource(R.string.desk_shortcut_drawer),
-    "Meta + Space" to stringResource(R.string.desk_shortcut_search),
-    "Meta + Shift + V" to stringResource(R.string.desk_shortcut_clipboard),
-    "Meta + L" to stringResource(R.string.desk_shortcut_lock),
-    "Meta + Shift + S" to stringResource(R.string.capture_screenshot),
-    "Meta + Shift + R" to stringResource(R.string.capture_record),
-    "Meta + Left / Right" to stringResource(R.string.desk_shortcut_snap),
-    "Meta + Up / Down" to stringResource(R.string.desk_shortcut_maxmin),
-    "Meta + D" to stringResource(R.string.desk_shortcut_desktop),
+    "Win" to stringResource(R.string.desk_shortcut_drawer),
+    "Win + Space" to stringResource(R.string.desk_shortcut_search),
+    "Win + Shift + V" to stringResource(R.string.desk_shortcut_clipboard),
+    "Win + L" to stringResource(R.string.desk_shortcut_lock),
+    "Win + Shift + S" to stringResource(R.string.capture_screenshot),
+    "Win + Shift + R" to stringResource(R.string.capture_record),
+    "Win + Left / Right" to stringResource(R.string.desk_shortcut_snap),
+    "Win + Up / Down" to stringResource(R.string.desk_shortcut_maxmin),
+    "Win + D" to stringResource(R.string.desk_shortcut_desktop),
     "Alt + Tab" to stringResource(R.string.desk_shortcut_switch),
     "Alt + F4" to stringResource(R.string.desk_shortcut_close),
-    "Meta + /" to stringResource(R.string.desk_shortcut_help),
+    "Win + /" to stringResource(R.string.desk_shortcut_help),
+    "Ctrl + Alt + A" to stringResource(R.string.desk_shortcut_drawer),
+    "Ctrl + Alt + ..." to stringResource(R.string.desk_shortcut_ctrl_alt),
     "Esc" to stringResource(R.string.desk_shortcut_esc),
 )
 

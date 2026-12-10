@@ -115,7 +115,7 @@
     <string name="welcome_p4_l1">Dùng laptop: chuột và bàn phím của laptop điều khiển desktop luôn.</string>
     <string name="welcome_p4_l2">Bàn phím, chuột Bluetooth hoặc cắm qua hub dùng được ngay.</string>
     <string name="welcome_p4_l3">Hoặc gõ ở ô dưới cùng trên điện thoại, mọi ngôn ngữ (Telex, VNI...).</string>
-    <string name="welcome_p4_l4">Meta mở ngăn ứng dụng, Alt+F4 đóng cửa sổ, Meta+mũi tên để ghép nửa màn hình.</string>
+    <string name="welcome_p4_l4">Win (phím Windows / Command) mở ngăn ứng dụng, Alt+F4 đóng cửa sổ, Win+mũi tên để ghép nửa màn hình.</string>
 
     <string name="welcome_start">Bắt đầu dùng Olyvexis</string>
     <string name="welcome_next">Tiếp</string>
@@ -173,6 +173,7 @@
     <string name="desk_shortcut_switch">Chuyển cửa sổ</string>
     <string name="desk_shortcut_close">Đóng cửa sổ</string>
     <string name="desk_shortcut_help">Bảng phím tắt</string>
+    <string name="desk_shortcut_ctrl_alt">Giống Win + phím, khi điện thoại giữ phím Win</string>
     <string name="desk_shortcut_esc">Đóng bảng nổi / Menu</string>
     <string name="desk_settings_wallpaper_dynamic">Theo giờ</string>
     <string name="desk_settings_brightness">Độ sáng</string>

@@ -258,6 +258,13 @@ object DesktopController {
     }
 
     /** Meta + [keyCode] (hardware keyboard on the desktop, or a laptop's keyboard in the browser). */
+    /** Keys [metaShortcut] acts on; Ctrl+Alt+one of these stands in for Win+key. */
+    val shortcutKeys = setOf(
+        KeyEvent.KEYCODE_SPACE, KeyEvent.KEYCODE_SLASH, KeyEvent.KEYCODE_V, KeyEvent.KEYCODE_L, KeyEvent.KEYCODE_S,
+        KeyEvent.KEYCODE_R, KeyEvent.KEYCODE_D, KeyEvent.KEYCODE_TAB, KeyEvent.KEYCODE_DPAD_UP,
+        KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
+    )
+
     fun metaShortcut(keyCode: Int, shift: Boolean, ctrl: Boolean = false) {
         val top = topWindow()
         when (keyCode) {
