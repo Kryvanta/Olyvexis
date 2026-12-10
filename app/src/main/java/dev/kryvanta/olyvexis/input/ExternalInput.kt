@@ -96,9 +96,7 @@ object MouseCheck {
     fun reset() { _counters.value = Counters() }
 
     fun record(event: MotionEvent) {
-        if (event.source and InputDevice.SOURCE_MOUSE != InputDevice.SOURCE_MOUSE &&
-            event.source and InputDevice.SOURCE_TOUCHPAD != InputDevice.SOURCE_TOUCHPAD
-        ) return
+        if (!PhysicalMouseInput.isMouse(event)) return
         val c = _counters.value
         val name = event.device?.name ?: c.name
         _counters.value = when (event.actionMasked) {

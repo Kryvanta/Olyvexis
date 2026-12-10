@@ -34,6 +34,7 @@
     <string name="gesture_2f_tap_action">Nhấp phải</string>
     <string name="trackpad_connect_hint">Nối màn hình, hoặc bấm Laptop</string>
     <string name="mouse_captured_hint">Đã khóa chuột - nhấn Esc để thoát</string>
+    <string name="mouse_capture_action">Khóa chuột</string>
     <string name="compose_hint">Gõ chữ để gửi lên desktop</string>
     <string name="compose_send">Gửi chữ</string>
 

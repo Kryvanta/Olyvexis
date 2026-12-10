@@ -1,13 +1,17 @@
 package dev.kryvanta.olyvexis.display
 
+import android.app.Activity
 import android.app.ActivityManager
 import android.app.ActivityOptions
+import android.content.ComponentName
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.hardware.display.DisplayManager
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import android.view.Surface
 import dev.kryvanta.olyvexis.R
 import dev.kryvanta.olyvexis.desktop.DesktopActivity
 import dev.kryvanta.olyvexis.desktop.DesktopController
@@ -16,7 +20,9 @@ import dev.kryvanta.olyvexis.input.ActiveInput
 import dev.kryvanta.olyvexis.input.BrowserInput
 import dev.kryvanta.olyvexis.shizuku.ShellCommands
 import dev.kryvanta.olyvexis.shizuku.ShizukuManager
+import dev.kryvanta.olyvexis.stream.StreamSession
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -59,6 +65,9 @@ object CableSession {
     private val mutex = Mutex()
     private var input: BrowserInput? = null
     private var unplugListener: DisplayManager.DisplayListener? = null
+    private var presentation: ExternalDisplayPresentation? = null
+    private var virtualDisplay: VirtualDisplayController? = null
+    private var desktopDisplayId: Int? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     /** Cable unplugged: stop session (close windows, restore settings) instead of falling back to phone. */
@@ -95,6 +104,8 @@ object CableSession {
                 }
             }
             val vendor = mode.vendorDesktop ?: vendorDesktopOn(mode.displayId)
+            var activeDisplayId = mode.displayId
+            desktopDisplayId = activeDisplayId
             // Launch fullscreen (windowingMode 1): if OEM desktop mode is active it wraps apps in
             // a floating window; fullscreen lets Olyvexis cover the entire external display.
             val intent = Intent(context, DesktopActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -117,38 +128,48 @@ object CableSession {
                 if (rootLaunch == null || !rootLaunch.isSuccess) {
                     if (output.contains("SecurityException") || output.contains("Permission Denial") || !r.isSuccess) {
                         Log.w(TAG, "Shell/Root launch denied on display #${mode.displayId}: $output")
-                        launchFromApp(context, mode.displayId, intent)
+                        activeDisplayId = try {
+                            launchFromApp(context, mode.displayId, intent)
+                            mode.displayId
+                        } catch (launchErr: Exception) {
+                            launchViaPresentation(context, mode) ?: throw launchErr
+                        }
                     } else {
                         error("Could not open the desktop: $output")
                     }
                 }
             }
-            runCatching {
-                val orientCmd = "wm set-ignore-orientation-request -d ${mode.displayId} true"
-                val imeCmd = ShellCommands.displayImePolicy(mode.displayId, "local")
-                if (hasRoot) {
-                    withContext(Dispatchers.IO) {
-                        ShizukuManager.execRoot(orientCmd)
-                        ShizukuManager.execRoot(imeCmd)
+            desktopDisplayId = activeDisplayId
+            if (activeDisplayId == mode.displayId) {
+                runCatching {
+                    val orientCmd = "wm set-ignore-orientation-request -d ${mode.displayId} true"
+                    val imeCmd = ShellCommands.displayImePolicy(mode.displayId, "local")
+                    if (hasRoot) {
+                        withContext(Dispatchers.IO) {
+                            ShizukuManager.execRoot(orientCmd)
+                            ShizukuManager.execRoot(imeCmd)
+                        }
+                    } else {
+                        ShizukuManager.runCommand(orientCmd)
+                        ShizukuManager.runCommand(imeCmd)
                     }
-                } else {
-                    ShizukuManager.runCommand(orientCmd)
-                    ShizukuManager.runCommand(imeCmd)
                 }
+                fillDisplay(mode)
             }
-            fillDisplay(mode)
-            input = BrowserInput(mode.displayId, mode.width, mode.height).also {
+            input = BrowserInput(activeDisplayId, mode.width, mode.height).also {
                 it.drawCursor = true
                 ActiveInput.current = it
             }
             watchUnplug(context.applicationContext, mode.displayId)
-            _state.value = CableState.Running(mode.displayId, mode.name, vendor)
-            Log.i(TAG, "Desktop on ${mode.name} (#${mode.displayId}) ${mode.width}x${mode.height}")
+            _state.value = CableState.Running(activeDisplayId, mode.name, vendor)
+            Log.i(TAG, "Desktop on ${mode.name} (#$activeDisplayId, physical #${mode.displayId}) ${mode.width}x${mode.height}")
         } catch (e: Exception) {
             withContext(NonCancellable) {
-                if (ScreenCapture.desktopDisplayId == mode.displayId) {
+                val targetId = desktopDisplayId ?: mode.displayId
+                if (ScreenCapture.desktopDisplayId == targetId) {
                     DesktopController.finishRequests.value += 1
                 }
+                releasePresentationFallback()
                 runCatching { restoreSettings(context) }
                     .onFailure { Log.w(TAG, "Could not restore settings after failed launch", it) }
             }
@@ -158,6 +179,79 @@ object CableSession {
             }
             Log.e(TAG, "Could not start", e)
             _state.value = CableState.Failed(e.message ?: e.toString())
+        }
+    }
+
+    private fun findActivity(context: Context): Activity? {
+        var cur: Context? = context
+        while (cur is ContextWrapper) {
+            if (cur is Activity) return cur
+            cur = cur.baseContext
+        }
+        return null
+    }
+
+    private suspend fun launchViaPresentation(context: Context, mode: DisplayMode.External): Int? {
+        val dm = context.getSystemService(DisplayManager::class.java) ?: return null
+        val display = dm.getDisplay(mode.displayId) ?: return null
+        val activity = findActivity(context) ?: return null
+        val surfaceReady = CompletableDeferred<Surface>()
+        val pres = withContext(Dispatchers.Main) {
+            val p = ExternalDisplayPresentation(
+                context = activity,
+                display = display,
+                onSurfaceReady = { surface -> surfaceReady.complete(surface) },
+                onSurfaceChanged = { surface -> scope.launch { virtualDisplay?.setSurface(surface) } },
+                onSurfaceDestroyed = { scope.launch { virtualDisplay?.setSurface(null) } },
+            )
+            runCatching { p.show() }.onFailure {
+                Log.w(TAG, "Presentation.show() failed on display #${mode.displayId}", it)
+            }.getOrNull()
+            p
+        }
+        val surface = withTimeoutOrNull(3_000) { surfaceReady.await() }
+        if (surface == null) {
+            withContext(NonCancellable + Dispatchers.Main) { runCatching { pres.dismiss() } }
+            return null
+        }
+        val vd = VirtualDisplayController()
+        return try {
+            val vdId = vd.create(mode.width, mode.height, StreamSession.DPI, surface)
+            val desktop = vd.launch(ComponentName(context, DesktopActivity::class.java))
+            if (!desktop.isSuccess || desktop.stdout.contains("Error")) {
+                Log.w(TAG, "VirtualDisplay fallback launch failed: ${desktop.stdout} ${desktop.stderr}")
+                withContext(NonCancellable) {
+                    vd.release()
+                    withContext(Dispatchers.Main) { runCatching { pres.dismiss() } }
+                }
+                null
+            } else {
+                virtualDisplay = vd
+                presentation = pres
+                Log.i(TAG, "Opened desktop via Presentation fallback: physical #${mode.displayId} -> virtual #$vdId")
+                vdId
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Presentation VirtualDisplay fallback threw on #${mode.displayId}", e)
+            withContext(NonCancellable) {
+                vd.release()
+                withContext(Dispatchers.Main) { runCatching { pres.dismiss() } }
+            }
+            null
+        }
+    }
+
+    private suspend fun releasePresentationFallback() {
+        desktopDisplayId = null
+        val vd = virtualDisplay
+        virtualDisplay = null
+        if (vd != null) {
+            withContext(Dispatchers.IO) { runCatching { vd.release() } }
+        }
+        val pres = presentation
+        presentation = null
+        if (pres != null) {
+            withContext(Dispatchers.Main) { runCatching { pres.dismiss() } }
         }
     }
 
@@ -183,6 +277,7 @@ object CableSession {
         unplugListener = null
         DesktopController.closeAll()
         DesktopController.finishRequests.value += 1
+        releasePresentationFallback()
         if (ActiveInput.current === input) ActiveInput.current = null
         input?.close()
         input = null

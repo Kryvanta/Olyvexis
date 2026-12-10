@@ -377,6 +377,7 @@ private fun TrackpadArea(
 ) {
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
+    val (mouseConnected, _) = rememberInputDevices().value
     var pointerCaptured by remember { mutableStateOf(false) }
     var captureView by remember { mutableStateOf<TrackpadMouseCaptureView?>(null) }
 
@@ -445,6 +446,20 @@ private fun TrackpadArea(
                         .background(DeskColors.OverlayScrim)
                         .padding(horizontal = 12.dp, vertical = 5.dp),
                 )
+            } else if (inputReady && allowMouseCapture && mouseConnected) {
+                Text(
+                    stringResource(R.string.mouse_capture_action),
+                    color = DeskColors.TextPrimary,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 12.dp)
+                        .clip(CircleShape)
+                        .background(DeskColors.OverlayScrim)
+                        .clickable { captureView?.requestCaptureNow() }
+                        .padding(horizontal = 12.dp, vertical = 5.dp),
+                )
             }
         }
     }
@@ -455,6 +470,7 @@ private class TrackpadMouseCaptureView(
     private val onCaptureChanged: (Boolean) -> Unit,
 ) : View(context) {
     var mouseEnabled = false
+    private var capturePending = false
 
     init {
         isFocusable = true
@@ -466,8 +482,49 @@ private class TrackpadMouseCaptureView(
         }
     }
 
+    fun requestCaptureNow() {
+        if (!mouseEnabled || hasPointerCapture()) return
+        capturePending = true
+        if (!isFocused) {
+            requestFocus()
+        }
+        post {
+            if (mouseEnabled && !hasPointerCapture() && isAttachedToWindow) {
+                if (!isFocused) requestFocus()
+                requestPointerCapture()
+            }
+        }
+    }
+
+    override fun onFocusChanged(gainFocus: Boolean, direction: Int, previouslyFocusedRect: android.graphics.Rect?) {
+        super.onFocusChanged(gainFocus, direction, previouslyFocusedRect)
+        if (gainFocus && capturePending && mouseEnabled && !hasPointerCapture()) {
+            post {
+                if (mouseEnabled && !hasPointerCapture() && isAttachedToWindow) {
+                    requestPointerCapture()
+                }
+            }
+        }
+    }
+
+    override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
+        super.onWindowFocusChanged(hasWindowFocus)
+        if (hasWindowFocus && capturePending && mouseEnabled && !hasPointerCapture()) {
+            post {
+                if (mouseEnabled && !hasPointerCapture() && isAttachedToWindow) {
+                    if (!isFocused) requestFocus()
+                    requestPointerCapture()
+                }
+            }
+        }
+    }
+
     override fun onPointerCaptureChange(hasCapture: Boolean) {
         super.onPointerCaptureChange(hasCapture)
+        capturePending = false
+        if (hasCapture) {
+            PhysicalMouseInput.reset()
+        }
         onCaptureChanged(hasCapture)
     }
 
@@ -480,6 +537,9 @@ private class TrackpadMouseCaptureView(
 
     override fun onGenericMotionEvent(event: MotionEvent): Boolean {
         if (mouseEnabled && PhysicalMouseInput.isMouse(event)) {
+            if (event.actionMasked == MotionEvent.ACTION_BUTTON_PRESS && !hasPointerCapture()) {
+                requestCaptureNow()
+            }
             return PhysicalMouseInput.onTrackpadEvent(event)
         }
         return false
@@ -490,8 +550,7 @@ private class TrackpadMouseCaptureView(
         if ((event.actionMasked == MotionEvent.ACTION_DOWN || event.actionMasked == MotionEvent.ACTION_BUTTON_PRESS) &&
             !hasPointerCapture()
         ) {
-            requestFocus()
-            requestPointerCapture()
+            requestCaptureNow()
         }
         return PhysicalMouseInput.onTrackpadEvent(event)
     }
