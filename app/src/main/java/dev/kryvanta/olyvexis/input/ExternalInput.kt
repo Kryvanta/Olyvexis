@@ -297,3 +297,64 @@ object PhysicalMouseInput {
         }
     }
 }
+
+/** Classifies physical USB/Bluetooth input devices without letting keyboard composite HID descriptors masquerade as mice. */
+object ExternalDevices {
+    fun isExternalKeyboard(d: InputDevice): Boolean =
+        !d.isVirtual && d.isExternal && d.keyboardType == InputDevice.KEYBOARD_TYPE_ALPHABETIC
+
+    fun isExternalMouse(d: InputDevice): Boolean {
+        if (d.isVirtual || !d.isExternal) return false
+        val hasMouseSource = d.supportsSource(InputDevice.SOURCE_MOUSE) ||
+            d.supportsSource(InputDevice.SOURCE_MOUSE_RELATIVE) ||
+            d.supportsSource(InputDevice.SOURCE_TOUCHPAD)
+        if (!hasMouseSource) return false
+        if (d.keyboardType == InputDevice.KEYBOARD_TYPE_ALPHABETIC) {
+            return d.getMotionRange(MotionEvent.AXIS_X, InputDevice.SOURCE_MOUSE) != null ||
+                d.getMotionRange(MotionEvent.AXIS_Y, InputDevice.SOURCE_MOUSE) != null ||
+                d.getMotionRange(MotionEvent.AXIS_X, InputDevice.SOURCE_TOUCHPAD) != null ||
+                d.getMotionRange(MotionEvent.AXIS_RELATIVE_X) != null
+        }
+        return true
+    }
+
+    fun isPhysicalKeyboardEvent(event: KeyEvent): Boolean {
+        if (event.deviceId <= 0) return false
+        val dev = event.device ?: return false
+        return !dev.isVirtual &&
+            dev.isExternal &&
+            dev.keyboardType != InputDevice.KEYBOARD_TYPE_NONE &&
+            !dev.supportsSource(InputDevice.SOURCE_GAMEPAD) &&
+            !dev.supportsSource(InputDevice.SOURCE_JOYSTICK)
+    }
+}
+
+/** Forwards physical Bluetooth/USB keyboard events from the phone host directly to the active desktop session. */
+object PhysicalKeyboardInput {
+    @Volatile var allowForwarding: Boolean = false
+
+    fun isSystemReservedKey(keyCode: Int): Boolean = when (keyCode) {
+        KeyEvent.KEYCODE_VOLUME_UP,
+        KeyEvent.KEYCODE_VOLUME_DOWN,
+        KeyEvent.KEYCODE_VOLUME_MUTE,
+        KeyEvent.KEYCODE_POWER,
+        KeyEvent.KEYCODE_SLEEP,
+        KeyEvent.KEYCODE_WAKEUP,
+        KeyEvent.KEYCODE_CAMERA,
+        KeyEvent.KEYCODE_HEADSETHOOK,
+        KeyEvent.KEYCODE_BRIGHTNESS_UP,
+        KeyEvent.KEYCODE_BRIGHTNESS_DOWN,
+        KeyEvent.KEYCODE_HOME,
+        KeyEvent.KEYCODE_APP_SWITCH,
+        -> true
+        else -> false
+    }
+
+    fun onKey(event: KeyEvent): Boolean {
+        if (!allowForwarding || ActiveInput.current == null) return false
+        if (!ExternalDevices.isPhysicalKeyboardEvent(event)) return false
+        if (isSystemReservedKey(event.keyCode)) return false
+        ActiveInput.handlePhysicalKey(event)
+        return true
+    }
+}

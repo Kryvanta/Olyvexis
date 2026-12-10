@@ -123,6 +123,17 @@ class DesktopActivity : ComponentActivity() {
                 }
             }
         }
+
+        internal fun postKey(displayId: Int, event: KeyEvent) {
+            val copy = KeyEvent(event)
+            pointerHandler.post {
+                val host = pointerHost?.get() ?: return@post
+                if (host.homeDisplayId != displayId || host.isFinishing || host.movedAway() ||
+                    !host.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+                ) return@post
+                host.dispatchKeyEvent(copy)
+            }
+        }
     }
 
     /** Target display ID where this desktop is hosted. */

@@ -103,7 +103,9 @@ class MainActivity : ComponentActivity() {
                 return true
             }
         }
-        return dev.kryvanta.olyvexis.input.GamepadInput.onKey(event) || super.dispatchKeyEvent(event)
+        return dev.kryvanta.olyvexis.input.GamepadInput.onKey(event) ||
+            dev.kryvanta.olyvexis.input.PhysicalKeyboardInput.onKey(event) ||
+            super.dispatchKeyEvent(event)
     }
 
     override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {

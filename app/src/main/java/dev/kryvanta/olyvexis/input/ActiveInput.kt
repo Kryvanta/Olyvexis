@@ -97,4 +97,8 @@ object ActiveInput {
             is InputEvent.Pinch -> input.pinch(event.phase, event.scale)
         }
     }
+
+    fun handlePhysicalKey(event: android.view.KeyEvent) {
+        current?.injectPhysicalKey(event)
+    }
 }

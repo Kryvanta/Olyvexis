@@ -87,10 +87,12 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import dev.kryvanta.olyvexis.R
 import dev.kryvanta.olyvexis.desktop.DesktopController
+import dev.kryvanta.olyvexis.input.ExternalDevices
 import dev.kryvanta.olyvexis.input.InputEvent
 import dev.kryvanta.olyvexis.input.InputSettings
 import dev.kryvanta.olyvexis.input.MouseButton
 import dev.kryvanta.olyvexis.input.MouseCheck
+import dev.kryvanta.olyvexis.input.PhysicalKeyboardInput
 import dev.kryvanta.olyvexis.input.PhysicalMouseInput
 import dev.kryvanta.olyvexis.input.PinchPhase
 import dev.kryvanta.olyvexis.shizuku.ShizukuManager
@@ -154,11 +156,17 @@ fun ControllerScreen(
     val keyboard = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
     var composeFocused by remember { mutableStateOf(false) }
+    val (_, hasExternalKeyboard) = rememberInputDevices().value
+    val captureAllowed = allowMouseCapture && !liveTyping && !composeFocused
     val dismissKeyboard: () -> Unit = {
         if (composeFocused) {
             focusManager.clearFocus()
             keyboard?.hide()
         }
+    }
+    DisposableEffect(inputReady, allowMouseCapture, composeFocused) {
+        PhysicalKeyboardInput.allowForwarding = inputReady && allowMouseCapture && !composeFocused
+        onDispose { PhysicalKeyboardInput.allowForwarding = false }
     }
     // Typing in the compose field ends live typing; ending live typing hides the soft keyboard.
     LaunchedEffect(composeFocused) { if (composeFocused) onLiveTypingChange(false) }
@@ -170,13 +178,18 @@ fun ControllerScreen(
             .background(DeskColors.Background),
     ) {
         // Outermost, so switching layouts does not lose the keyboard.
-        LiveTypingCatcher(liveTyping && inputReady, onStop = { onLiveTypingChange(false) }, onInput = onInput)
+        LiveTypingCatcher(
+            active = liveTyping && inputReady,
+            hasExternalKeyboard = hasExternalKeyboard,
+            onStop = { onLiveTypingChange(false) },
+            onInput = onInput,
+        )
         if (landscape && phoneScreen != null) {
             phoneScreen()
         } else if (landscape) {
             TrackpadArea(
                 buttons, inputReady, landscape = true, onInput = onInput, onTapTrackpad = dismissKeyboard,
-                allowMouseCapture = allowMouseCapture, modifier = Modifier.fillMaxSize().safeDrawingPadding(),
+                allowMouseCapture = captureAllowed, modifier = Modifier.fillMaxSize().safeDrawingPadding(),
             )
         } else {
             Column(
@@ -190,7 +203,7 @@ fun ControllerScreen(
                 banners.forEach { it() }
                 TrackpadArea(
                     buttons, inputReady, landscape = false, onInput = onInput, onTapTrackpad = dismissKeyboard,
-                    allowMouseCapture = allowMouseCapture,
+                    allowMouseCapture = captureAllowed,
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
@@ -279,9 +292,8 @@ private fun scanInputDevices(): Pair<Boolean, Boolean> {
     var keyboard = false
     for (id in InputDevice.getDeviceIds()) {
         val d = InputDevice.getDevice(id) ?: continue
-        if (d.isVirtual || !d.isExternal) continue
-        if (d.supportsSource(InputDevice.SOURCE_MOUSE) || d.supportsSource(InputDevice.SOURCE_TOUCHPAD)) mouse = true
-        if (d.keyboardType == InputDevice.KEYBOARD_TYPE_ALPHABETIC) keyboard = true
+        if (ExternalDevices.isExternalMouse(d)) mouse = true
+        if (ExternalDevices.isExternalKeyboard(d)) keyboard = true
     }
     return mouse to keyboard
 }
@@ -294,7 +306,12 @@ private const val SENTINEL = " "
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun LiveTypingCatcher(active: Boolean, onStop: () -> Unit, onInput: (InputEvent) -> Unit) {
+private fun LiveTypingCatcher(
+    active: Boolean,
+    hasExternalKeyboard: Boolean,
+    onStop: () -> Unit,
+    onInput: (InputEvent) -> Unit,
+) {
     if (!active) return
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
@@ -305,9 +322,9 @@ private fun LiveTypingCatcher(active: Boolean, onStop: () -> Unit, onInput: (Inp
         focus.requestFocus()
         keyboard?.show()
     }
-    // When the soft keyboard closes (Back, swipe down), live typing ends.
-    LaunchedEffect(imeVisible) {
-        if (imeVisible) imeSeen = true else if (imeSeen) onStop()
+    // Pressing a physical Bluetooth key hides the soft IME on Android; only auto-stop when no hardware keyboard is present.
+    LaunchedEffect(imeVisible, hasExternalKeyboard) {
+        if (imeVisible) imeSeen = true else if (imeSeen && !hasExternalKeyboard) onStop()
     }
     BasicTextField(
         value = value,
@@ -321,7 +338,7 @@ private fun LiveTypingCatcher(active: Boolean, onStop: () -> Unit, onInput: (Inp
                     if (i > 0) tapKey(onInput, KeyEvent.KEYCODE_ENTER)
                     if (part.isNotEmpty()) onInput(InputEvent.Text(part))
                 }
-                if (added.contains('\n')) {
+                if (added.contains('\n') && !hasExternalKeyboard) {
                     keyboard?.hide()
                     onStop()
                 }
@@ -332,8 +349,10 @@ private fun LiveTypingCatcher(active: Boolean, onStop: () -> Unit, onInput: (Inp
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Send),
         keyboardActions = KeyboardActions(onSend = {
             enterKey(onInput)
-            keyboard?.hide()
-            onStop()
+            if (!hasExternalKeyboard) {
+                keyboard?.hide()
+                onStop()
+            }
         }),
         textStyle = TextStyle(color = Color.Transparent),
         modifier = Modifier.size(1.dp).alpha(0f).focusRequester(focus),

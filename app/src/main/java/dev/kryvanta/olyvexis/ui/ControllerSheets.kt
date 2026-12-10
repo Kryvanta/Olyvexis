@@ -612,12 +612,20 @@ fun MouseCheckSheet(onDismiss: () -> Unit) {
             KeysSection(
                 stringResource(R.string.mouse_check_devices),
                 devices.map { d ->
-                    val kind = when {
-                        d.supportsSource(android.view.InputDevice.SOURCE_MOUSE) -> stringResource(R.string.mouse_check_kind_mouse)
-                        d.supportsSource(android.view.InputDevice.SOURCE_GAMEPAD) -> stringResource(R.string.mouse_check_kind_gamepad)
-                        d.keyboardType == android.view.InputDevice.KEYBOARD_TYPE_ALPHABETIC -> stringResource(R.string.mouse_check_kind_keyboard)
-                        else -> "-"
+                    val tags = buildList {
+                        if (dev.kryvanta.olyvexis.input.ExternalDevices.isExternalKeyboard(d)) {
+                            add(stringResource(R.string.mouse_check_kind_keyboard))
+                        }
+                        if (dev.kryvanta.olyvexis.input.ExternalDevices.isExternalMouse(d)) {
+                            add(stringResource(R.string.mouse_check_kind_mouse))
+                        }
+                        if (d.supportsSource(android.view.InputDevice.SOURCE_GAMEPAD) ||
+                            d.supportsSource(android.view.InputDevice.SOURCE_JOYSTICK)
+                        ) {
+                            add(stringResource(R.string.mouse_check_kind_gamepad))
+                        }
                     }
+                    val kind = if (tags.isEmpty()) "-" else tags.joinToString(" / ")
                     kind to d.name
                 }.ifEmpty { listOf("-" to stringResource(R.string.mouse_check_none)) },
             )

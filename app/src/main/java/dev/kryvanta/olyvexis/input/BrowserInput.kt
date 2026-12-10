@@ -2,6 +2,8 @@ package dev.kryvanta.olyvexis.input
 
 import android.os.SystemClock
 import android.util.Log
+import android.view.InputDevice
+import android.view.KeyCharacterMap
 import android.view.KeyEvent
 import android.view.MotionEvent
 import dev.kryvanta.olyvexis.desktop.DesktopController
@@ -329,15 +331,50 @@ class BrowserInput(
         mouseAt("move", trackpadButtons, 0)
     }
 
+    fun injectPhysicalKey(event: android.view.KeyEvent) {
+        val copy = KeyEvent(
+            event.downTime,
+            event.eventTime,
+            event.action,
+            event.keyCode,
+            event.repeatCount,
+            event.metaState,
+            event.deviceId,
+            event.scanCode,
+            event.flags,
+            InputDevice.SOURCE_KEYBOARD,
+        )
+        if (DesktopActivity.canPostPointer(displayId)) {
+            DesktopActivity.postKey(displayId, copy)
+            return
+        }
+        send { it.injectKeyEvent(displayId, copy) }
+    }
+
     fun injectKey(keyCode: Int, pressed: Boolean, metaState: Int = 0) {
         val now = SystemClock.uptimeMillis()
         val dt = if (pressed) keyDownTimes.getOrPut(keyCode) { now } else keyDownTimes.remove(keyCode) ?: now
         val action = if (pressed) KeyEvent.ACTION_DOWN else KeyEvent.ACTION_UP
+        if (DesktopActivity.canPostPointer(displayId)) {
+            val event = KeyEvent(
+                dt, now, action, keyCode, 0, metaState,
+                KeyCharacterMap.VIRTUAL_KEYBOARD, 0, 0, InputDevice.SOURCE_KEYBOARD,
+            )
+            DesktopActivity.postKey(displayId, event)
+            return
+        }
         send { it.injectKey(displayId, action, keyCode, metaState, dt, 0) }
     }
 
     fun injectText(text: String) {
         if (text.isEmpty()) return
+        if (DesktopActivity.canPostPointer(displayId)) {
+            val top = DesktopController.topWindow()
+            if (top != null && !DesktopController.hasOpenOverlay() && DesktopController.textFocusOwner == null) {
+                DesktopController.forwardText(top.id, text)
+                return
+            }
+        }
         send { it.injectText(displayId, text) }
     }
 
