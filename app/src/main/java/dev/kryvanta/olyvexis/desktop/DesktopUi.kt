@@ -333,7 +333,7 @@ internal fun Desktop() {
             y = my,
             items = listOf(
                 context.getString(R.string.wallpaper_reset_default) to DesktopController::resetWallpaper,
-                context.getString(R.string.wallpaper_choose_photo) to { DesktopController.wallpaperPicker?.invoke() },
+                context.getString(R.string.wallpaper_choose_photo) to DesktopController::pickWallpaperPhoto,
                 (if (DesktopController.nightLight.value) context.getString(R.string.desk_menu_night_off)
                 else context.getString(R.string.desk_menu_night_on)) to { DesktopController.toggleNightLight() },
                 "" to {},

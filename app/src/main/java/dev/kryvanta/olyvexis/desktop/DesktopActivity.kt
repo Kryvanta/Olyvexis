@@ -18,8 +18,6 @@ import android.view.TextureView
 import android.view.Window
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.Lifecycle
 import kotlinx.coroutines.launch
@@ -172,7 +170,6 @@ class DesktopActivity : ComponentActivity() {
 
     override fun onDestroy() {
         if (pointerHost?.get() === this) pointerHost = null
-        DesktopController.wallpaperPicker = null
         if (ScreenCapture.desktopDisplayId == homeDisplayId) {
             if (ScreenCapture.recording.value) ScreenCapture.toggleRecording()
             ScreenCapture.desktopDisplayId = -1
@@ -240,12 +237,6 @@ class DesktopActivity : ComponentActivity() {
         }
         applyOptimalDisplayMode(window, display, DesktopController.highRefreshRate.value)
         ScreenCapture.desktopDisplayId = homeDisplayId
-        val picker = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-            if (uri != null) DesktopController.setPhotoWallpaper(this, uri)
-        }
-        DesktopController.wallpaperPicker = {
-            picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-        }
         getSystemService(DisplayManager::class.java).registerDisplayListener(displayListener, Handler(Looper.getMainLooper()))
         androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
         androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).apply {

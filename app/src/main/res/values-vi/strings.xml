@@ -249,6 +249,8 @@
     <string name="wallpaper_choose_photo">Chọn ảnh...</string>
     <string name="wallpaper_use_photo">Dùng ảnh của tôi</string>
     <string name="wallpaper_photo_failed">Không mở được ảnh này.</string>
+    <string name="wallpaper_pick_on_phone">Chọn ảnh trên điện thoại của bạn.</string>
+    <string name="wallpaper_open_phone_app">Mở Olyvexis trên điện thoại để chọn ảnh.</string>
     <string name="mouse_check_title">Kiểm tra chuột</string>
     <string name="mouse_check_hint">Di chuột trên màn hình này, bấm từng nút và lăn bánh xe.</string>
     <string name="mouse_check_ok">Điện thoại đã nhận được chuột.</string>

@@ -1640,7 +1640,7 @@ internal fun DesktopSettingsOverlay(
                                                                 )
                                                                 .clickable {
                                                                     if (isPhotoTile && photoWall == null) {
-                                                                        DesktopController.wallpaperPicker?.invoke()
+                                                                        DesktopController.pickWallpaperPhoto()
                                                                     } else {
                                                                         DesktopController.setWallpaper(idx)
                                                                     }
@@ -1776,7 +1776,7 @@ internal fun DesktopSettingsOverlay(
                                             label = stringResource(R.string.wallpaper_choose_photo),
                                             primary = wallpaper == DesktopController.WALLPAPER_PHOTO,
                                         ) {
-                                            DesktopController.wallpaperPicker?.invoke()
+                                            DesktopController.pickWallpaperPhoto()
                                         }
                                         if (photoWall != null && wallpaper != DesktopController.WALLPAPER_PHOTO) {
                                             FluentButton(label = stringResource(R.string.wallpaper_use_photo)) {

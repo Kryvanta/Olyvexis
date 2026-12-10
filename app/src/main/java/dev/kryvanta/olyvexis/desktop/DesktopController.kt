@@ -549,8 +549,17 @@ object DesktopController {
     const val WALLPAPER_PHOTO = -2
     private const val PHOTO_FILE = "wallpaper.jpg"
     val photoWallpaper = MutableStateFlow<android.graphics.Bitmap?>(null)
-    /** Opens the photo picker; set by DesktopActivity, which hosts the picker on the desktop's display. */
+    /**
+     * Opens the photo picker; set by MainActivity so it shows on the phone. On the desktop's display it would
+     * cover the desktop, hide the cursor drawn under it and offer no way to close it.
+     */
     @Volatile var wallpaperPicker: (() -> Unit)? = null
+
+    fun pickWallpaperPhoto() {
+        val picker = wallpaperPicker ?: return showToast(str(R.string.wallpaper_open_phone_app))
+        picker()
+        showToast(str(R.string.wallpaper_pick_on_phone))
+    }
 
     private fun loadPhotoWallpaper(context: Context) {
         val app = context.applicationContext

@@ -249,6 +249,8 @@
     <string name="wallpaper_choose_photo">Choose a photo...</string>
     <string name="wallpaper_use_photo">Use my photo</string>
     <string name="wallpaper_photo_failed">Could not open that photo.</string>
+    <string name="wallpaper_pick_on_phone">Choose a photo on your phone.</string>
+    <string name="wallpaper_open_phone_app">Open Olyvexis on your phone to choose a photo.</string>
     <string name="mouse_check_title">Mouse check</string>
     <string name="mouse_check_hint">Move the mouse over this screen, press each button and turn the wheel.</string>
     <string name="mouse_check_ok">The phone receives the mouse.</string>

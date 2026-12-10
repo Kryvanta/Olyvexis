@@ -83,9 +83,23 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        val picker = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+            if (uri != null) DesktopController.setPhotoWallpaper(this, uri)
+        }
+        wallpaperPicker = {
+            picker.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+        }
+        DesktopController.wallpaperPicker = wallpaperPicker
         setContent {
             OlyvexisTheme { Phone(onDesktopActiveChanged = ::capPhoneRefreshRate) }
         }
+    }
+
+    private var wallpaperPicker: (() -> Unit)? = null
+
+    override fun onDestroy() {
+        if (DesktopController.wallpaperPicker === wallpaperPicker) DesktopController.wallpaperPicker = null
+        super.onDestroy()
     }
 
     // Game controller and mouse check: the phone app is usually the focused one.
