@@ -897,7 +897,7 @@ internal fun desktopShortcutRows(): List<Pair<String, String>> = listOf(
     "Win + Up / Down" to stringResource(R.string.desk_shortcut_maxmin),
     "Win + D" to stringResource(R.string.desk_shortcut_desktop),
     "Alt + Tab" to stringResource(R.string.desk_shortcut_switch),
-    "Alt + Esc" to stringResource(R.string.desk_shortcut_switch),
+    "Alt + Esc / Alt + `" to stringResource(R.string.desk_shortcut_switch),
     "Alt + F4" to stringResource(R.string.desk_shortcut_close),
     "Win + /" to stringResource(R.string.desk_shortcut_help),
     "Ctrl + Alt + A" to stringResource(R.string.desk_shortcut_drawer),
