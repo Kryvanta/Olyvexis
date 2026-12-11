@@ -629,13 +629,13 @@ private class TrackpadMouseCaptureView(
             return
         }
         // Reclaim even mid-drag: uncaptured, the pointer is clamped to the phone screen and the drag stalls there.
-        // Never drop a lock the user set: back off instead (Android 13 can take seconds to hand focus back).
-        if (reclaimRetries < MAX_FAST_RECLAIM_RETRIES) reclaimRetries++
-        val nextDelay = when {
-            reclaimRetries <= 8 -> 60L
-            reclaimRetries < MAX_FAST_RECLAIM_RETRIES -> 120L
-            else -> 300L
+        // Bounded: retrying forever hammered system_server until it died on an Android 13 ROM.
+        if (reclaimRetries >= MAX_RECLAIM_RETRIES) {
+            releaseCaptureExplicitly()
+            return
         }
+        reclaimRetries++
+        val nextDelay = if (reclaimRetries <= 8) 60L else 120L
         if (!hasWindowFocus()) {
             val taskId = context.findHostActivity()?.taskId ?: -1
             if (taskId > 0) {
@@ -643,7 +643,8 @@ private class TrackpadMouseCaptureView(
                     runCatching { ShizukuManager.withShell { it.focusTask(taskId) } }
                 }
             }
-            if (reclaimRetries > FOCUS_TASK_ONLY_RETRIES) touchToRefocus()
+            // Once per lost capture: repeated injected touches are what can take system_server down.
+            if (reclaimRetries == FOCUS_TASK_ONLY_RETRIES + 1) touchToRefocus()
             scheduleCaptureReclaim(nextDelay)
             return
         }
@@ -790,7 +791,7 @@ private class TrackpadMouseCaptureView(
     }
 
     private companion object {
-        const val MAX_FAST_RECLAIM_RETRIES = 25
+        const val MAX_RECLAIM_RETRIES = 25
         const val FOCUS_TASK_ONLY_RETRIES = 3
     }
 }
