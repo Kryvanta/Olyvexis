@@ -286,7 +286,7 @@ class DesktopActivity : ComponentActivity() {
      * - Meta (tap): toggle app drawer
      * - Meta+D: minimize all; Meta+Up: maximize; Meta+Left/Right: snap left/right half
      * - Ctrl+Alt+key: same as Meta+key; Ctrl+Alt+A: toggle app drawer
- * - Alt+F4: close window; Alt+Tab (when forwarded by browser): switch window
+ * - Alt+F4: close window; Alt+Tab (when forwarded by browser) or Alt+Esc: switch window
      * - Esc: close app drawer / overlays
      */
     @SuppressLint("RestrictedApi")
@@ -328,6 +328,11 @@ class DesktopActivity : ComponentActivity() {
         if (event.isMetaPressed) return true
         if (down && event.isAltPressed && code == KeyEvent.KEYCODE_F4) {
             top?.let { DesktopController.close(it.id) }
+            return true
+        }
+        // Alt+Esc: switch window where the phone keeps Alt+Tab for its own recent apps.
+        if (down && event.isAltPressed && code == KeyEvent.KEYCODE_ESCAPE) {
+            DesktopController.cycle()
             return true
         }
         if (down && event.isAltPressed && code == KeyEvent.KEYCODE_TAB) {
