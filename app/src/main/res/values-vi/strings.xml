@@ -134,6 +134,7 @@
     <string name="desk_pin_taskbar">Ghim lên thanh tác vụ</string>
     <string name="desk_unpin_taskbar">Bỏ ghim khỏi thanh tác vụ</string>
     <string name="desk_unpin_desktop">Bỏ ghim khỏi Desktop</string>
+    <string name="desk_add_desktop">Thêm vào Desktop</string>
     <string name="desk_menu_apps">Mở ngăn ứng dụng</string>
     <string name="desk_menu_next_wallpaper">Đổi hình nền tiếp theo</string>
     <string name="desk_menu_night_on">Bật Ánh sáng đêm</string>

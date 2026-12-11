@@ -301,6 +301,7 @@ internal fun Desktop() {
     val repository = remember { AppRepository(context) }
     val apps by remember { repository.observeLaunchableApps() }.collectAsState(initial = emptyList())
     val pinned = remember(apps, pinsVersion) { repository.pinnedApps(apps) }
+    val desktopApps = remember(apps, pinsVersion) { repository.desktopApps(apps) }
 
     val screenDensity = LocalDensity.current.density
     SideEffect { DesktopController.density = screenDensity }
@@ -326,6 +327,19 @@ internal fun Desktop() {
             context.getString(if (wasPinned) R.string.desk_unpin_taskbar else R.string.desk_pin_taskbar) + ": $label",
         )
     }
+
+    fun toggleDesktop(pkg: String, label: String) {
+        val wasOnDesktop = repository.isOnDesktop(pkg, apps)
+        repository.toggleDesktop(pkg, apps)
+        DesktopController.pinsVersion.value += 1
+        DesktopController.showToast(
+            context.getString(if (wasOnDesktop) R.string.desk_unpin_desktop else R.string.desk_add_desktop) + ": $label",
+        )
+    }
+
+    fun desktopMenuItem(pkg: String, label: String): Pair<String, () -> Unit> =
+        context.getString(if (repository.isOnDesktop(pkg, apps)) R.string.desk_unpin_desktop else R.string.desk_add_desktop) to
+            { toggleDesktop(pkg, label) }
 
     fun openMoreMenu(mx: Int, my: Int) {
         DesktopController.contextMenu.value = DesktopContextMenu(
@@ -406,7 +420,7 @@ internal fun Desktop() {
 
         // Desktop shortcut icons
         DesktopShortcuts(
-            apps = pinned,
+            apps = desktopApps,
             iconSizeIndex = iconSize,
             onOpen = { DesktopController.open(it) },
             onContextMenu = { app, gx, gy ->
@@ -414,7 +428,7 @@ internal fun Desktop() {
                     x = gx, y = gy,
                     items = listOf(
                         context.getString(R.string.desk_open_app, app.label) to { DesktopController.open(app) },
-                        context.getString(R.string.desk_unpin_desktop) to { togglePin(app.component.packageName, app.label) },
+                        context.getString(R.string.desk_unpin_desktop) to { toggleDesktop(app.component.packageName, app.label) },
                     ),
                 )
             },
@@ -458,7 +472,23 @@ internal fun Desktop() {
                     DesktopController.drawerOpen.value = false
                     DesktopController.open(it)
                 },
-                onTogglePin = { togglePin(it.component.packageName, it.label) },
+                onAppMenu = { app ->
+                    val pkg = app.component.packageName
+                    val (cx, cy) = DesktopController.cursor.value
+                        ?: (DesktopController.desktopWidth / 2f to DesktopController.desktopHeight / 2f)
+                    DesktopController.contextMenu.value = DesktopContextMenu(
+                        cx.toInt(), cy.toInt(),
+                        listOf(
+                            context.getString(R.string.desk_open_app, app.label) to {
+                                DesktopController.drawerOpen.value = false
+                                DesktopController.open(app)
+                            },
+                            context.getString(if (repository.isPinned(pkg)) R.string.desk_unpin_taskbar else R.string.desk_pin_taskbar) to
+                                { togglePin(pkg, app.label) },
+                            desktopMenuItem(pkg, app.label),
+                        ),
+                    )
+                },
                 onOpenSettings = {
                     DesktopController.drawerOpen.value = false
                     DesktopController.settingsOpen.value = true
@@ -637,6 +667,7 @@ internal fun Desktop() {
                                 add(context.getString(R.string.desk_open_app, app.label) to { DesktopController.open(app) })
                             }
                             add(context.getString(if (pinnedNow) R.string.desk_unpin_taskbar else R.string.desk_pin_taskbar) to { togglePin(pkg, app.label) })
+                            add(desktopMenuItem(pkg, app.label))
                             if (w != null) add(context.getString(R.string.desk_win_close) to { DesktopController.close(w.id) })
                         }
                         DesktopController.contextMenu.value = DesktopContextMenu(gx, gy, items)
@@ -2005,7 +2036,7 @@ private fun StartMenu(
     recentPackages: List<String>,
     centered: Boolean,
     onLaunch: (LaunchableApp) -> Unit,
-    onTogglePin: (LaunchableApp) -> Unit,
+    onAppMenu: (LaunchableApp) -> Unit,
     onOpenSettings: () -> Unit,
     onLock: () -> Unit,
     onExitDesktop: () -> Unit,
@@ -2141,7 +2172,7 @@ private fun StartMenu(
                                 app = app,
                                 pinned = app.component.packageName in pinnedPkgSet,
                                 onLaunch = hideAndLaunch,
-                                onTogglePin = onTogglePin,
+                                onAppMenu = onAppMenu,
                             )
                         }
                     }
@@ -2163,7 +2194,7 @@ private fun StartMenu(
                                     app = app,
                                     pinned = app.component.packageName in pinnedPkgSet,
                                     onLaunch = hideAndLaunch,
-                                    onTogglePin = onTogglePin,
+                                    onAppMenu = onAppMenu,
                                     modifier = Modifier.weight(1f),
                                 )
                             }
@@ -2236,7 +2267,7 @@ private fun StartMenu(
                                     app = app,
                                     pinned = app.component.packageName in pinnedPkgSet,
                                     onLaunch = hideAndLaunch,
-                                    onTogglePin = onTogglePin,
+                                    onAppMenu = onAppMenu,
                                 )
                             }
                         }
@@ -2248,7 +2279,7 @@ private fun StartMenu(
                                         app = app,
                                         pinned = app.component.packageName in pinnedPkgSet,
                                         onLaunch = hideAndLaunch,
-                                        onTogglePin = onTogglePin,
+                                        onAppMenu = onAppMenu,
                                         modifier = Modifier.weight(1f),
                                     )
                                 }
@@ -2332,7 +2363,7 @@ private fun StartGridTile(
     app: LaunchableApp,
     pinned: Boolean,
     onLaunch: (LaunchableApp) -> Unit,
-    onTogglePin: (LaunchableApp) -> Unit,
+    onAppMenu: (LaunchableApp) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val source = remember { MutableInteractionSource() }
@@ -2346,7 +2377,7 @@ private fun StartGridTile(
             .onSecondaryClick(
                 key = app.component,
                 onPrimary = { onLaunch(app) },
-                onSecondary = { onTogglePin(app) },
+                onSecondary = { onAppMenu(app) },
             )
             .padding(horizontal = 6.dp, vertical = 6.dp),
     ) {
@@ -2412,7 +2443,7 @@ private fun StartListRow(
     app: LaunchableApp,
     pinned: Boolean,
     onLaunch: (LaunchableApp) -> Unit,
-    onTogglePin: (LaunchableApp) -> Unit,
+    onAppMenu: (LaunchableApp) -> Unit,
 ) {
     val source = remember { MutableInteractionSource() }
     val hovered by source.collectIsHoveredAsState()
@@ -2426,7 +2457,7 @@ private fun StartListRow(
             .onSecondaryClick(
                 key = app.component,
                 onPrimary = { onLaunch(app) },
-                onSecondary = { onTogglePin(app) },
+                onSecondary = { onAppMenu(app) },
             )
             .padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,

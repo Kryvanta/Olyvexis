@@ -82,6 +82,26 @@ class AppRepository(private val context: Context) {
         return pinnedApps(all)
     }
 
+    /** Desktop icons, kept apart from the taskbar pins so unpinning one does not remove the other. */
+    fun desktopApps(all: List<LaunchableApp>): List<LaunchableApp> {
+        if (all.isEmpty()) return emptyList()
+        val byPackage = all.groupBy { it.component.packageName }
+        return desktopPackages(all).mapNotNull { pkg -> byPackage[pkg]?.firstOrNull() }
+    }
+
+    fun isOnDesktop(packageName: String, all: List<LaunchableApp>): Boolean = packageName in desktopPackages(all)
+
+    fun toggleDesktop(packageName: String, all: List<LaunchableApp>) {
+        val current = desktopPackages(all).toMutableList()
+        if (!current.remove(packageName)) current.add(packageName)
+        prefs.edit().putString(KEY_DESKTOP, current.joinToString("|")).apply()
+    }
+
+    // Before desktop icons had their own list they mirrored the taskbar pins; start from those.
+    private fun desktopPackages(all: List<LaunchableApp>): List<String> =
+        prefs.getString(KEY_DESKTOP, null)?.split('|')?.filter { it.isNotBlank() }
+            ?: pinnedApps(all).map { it.component.packageName }
+
     private fun savedPinnedPackages(): List<String>? {
         val raw = prefs.getString(KEY_PINNED, null) ?: return null
         return raw.split('|').filter { it.isNotBlank() }
@@ -94,6 +114,7 @@ class AppRepository(private val context: Context) {
     private companion object {
         const val PREFS = "desktop_pins"
         const val KEY_PINNED = "pinned_packages"
+        const val KEY_DESKTOP = "desktop_packages"
 
         val HIDDEN_PACKAGES = setOf(
             // SIM Toolkit & carrier utilities

@@ -134,6 +134,7 @@
     <string name="desk_pin_taskbar">Pin to taskbar</string>
     <string name="desk_unpin_taskbar">Unpin from taskbar</string>
     <string name="desk_unpin_desktop">Unpin from desktop</string>
+    <string name="desk_add_desktop">Add to desktop</string>
     <string name="desk_menu_apps">Open app drawer</string>
     <string name="desk_menu_next_wallpaper">Next wallpaper</string>
     <string name="desk_menu_night_on">Turn on Night Light</string>
