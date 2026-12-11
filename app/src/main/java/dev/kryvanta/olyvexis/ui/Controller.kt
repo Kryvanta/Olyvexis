@@ -436,9 +436,10 @@ private fun TrackpadArea(
         }
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_RESUME -> view?.hostResumed = true
-                Lifecycle.Event.ON_PAUSE -> {
-                    view?.hostResumed = false
+                Lifecycle.Event.ON_START -> view?.hostStarted = true
+                // Not ON_PAUSE: a click or scroll in a desktop app can pause us briefly, which must not drop the lock.
+                Lifecycle.Event.ON_STOP -> {
+                    view?.hostStarted = false
                     view?.releaseCaptureExplicitly()
                 }
                 else -> Unit
@@ -549,7 +550,7 @@ private class TrackpadMouseCaptureView(
     private val onCaptureChanged: (Boolean) -> Unit,
 ) : View(context) {
     var mouseEnabled = false
-    var hostResumed = true
+    var hostStarted = true
     private var capturePending = false
     private var captureLocked = false
     private var reclaimScheduled = false
@@ -605,21 +606,21 @@ private class TrackpadMouseCaptureView(
 
     fun scheduleReclaimFromAppClick() {
         post {
-            if (captureLocked && mouseEnabled && hostResumed && isAttachedToWindow && !hasPointerCapture()) {
+            if (captureLocked && mouseEnabled && hostStarted && isAttachedToWindow && !hasPointerCapture()) {
                 scheduleCaptureReclaim(25L)
             }
         }
     }
 
     private fun scheduleCaptureReclaim(delayMs: Long) {
-        if (!captureLocked || !mouseEnabled || !hostResumed || !isAttachedToWindow || hasPointerCapture()) return
+        if (!captureLocked || !mouseEnabled || !hostStarted || !isAttachedToWindow || hasPointerCapture()) return
         if (reclaimScheduled) return
         reclaimScheduled = true
         postDelayed(reclaimRunnable, delayMs)
     }
 
     private fun attemptCaptureReclaim() {
-        if (!captureLocked || !mouseEnabled || !hostResumed || !isAttachedToWindow) {
+        if (!captureLocked || !mouseEnabled || !hostStarted || !isAttachedToWindow) {
             releaseCaptureExplicitly()
             return
         }
@@ -648,7 +649,7 @@ private class TrackpadMouseCaptureView(
         if (!isFocused) requestFocus()
         requestPointerCapture()
         postDelayed({
-            if (captureLocked && mouseEnabled && hostResumed && isAttachedToWindow && !hasPointerCapture()) {
+            if (captureLocked && mouseEnabled && hostStarted && isAttachedToWindow && !hasPointerCapture()) {
                 scheduleCaptureReclaim(nextDelay)
             }
         }, 60L)
@@ -704,7 +705,7 @@ private class TrackpadMouseCaptureView(
                 PhysicalMouseInput.reset()
             }
             onCaptureChanged(true)
-        } else if (captureLocked && mouseEnabled && hostResumed && isAttachedToWindow) {
+        } else if (captureLocked && mouseEnabled && hostStarted && isAttachedToWindow) {
             // Android < 14 VirtualDisplays share global window focus, so app-window clicks or scrolls steal focus briefly.
             // Keep pointer capture locked in UI state and reclaim focus instead of dropping out on transient focus switches.
             scheduleCaptureReclaim(40L)

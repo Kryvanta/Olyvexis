@@ -244,11 +244,20 @@ object PhysicalMouseInput {
         return true
     }
 
+    /**
+     * Hovering means no button is down. A click that lost pointer capture between press and release
+     * never delivers its release (Android drops an UP without its DOWN), but the hover that follows does arrive.
+     */
+    private fun releaseLostButtons() {
+        if (pressedButtons != 0) syncButtonState(0)
+    }
+
     fun onTrackpadEvent(event: MotionEvent): Boolean {
         if (!isMouse(event) || ActiveInput.current == null) return false
         MouseCheck.record(event)
         when (event.actionMasked) {
             MotionEvent.ACTION_HOVER_ENTER, MotionEvent.ACTION_DOWN -> {
+                if (event.actionMasked == MotionEvent.ACTION_HOVER_ENTER) releaseLostButtons()
                 if (lastX.isNaN()) {
                     lastX = event.x
                     lastY = event.y
@@ -258,6 +267,7 @@ object PhysicalMouseInput {
                 }
             }
             MotionEvent.ACTION_HOVER_MOVE, MotionEvent.ACTION_MOVE -> {
+                if (event.actionMasked == MotionEvent.ACTION_HOVER_MOVE) releaseLostButtons()
                 if (!lastX.isNaN()) {
                     val dx = event.x - lastX
                     val dy = event.y - lastY
