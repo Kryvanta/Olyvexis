@@ -88,12 +88,29 @@ object GamepadInput {
 
 /** What the phone receives from a mouse, live (iDesk's Mouse check). */
 object MouseCheck {
-    data class Counters(val moves: Int = 0, val left: Int = 0, val right: Int = 0, val middle: Int = 0, val wheel: Int = 0, val name: String = "")
+    data class Counters(
+        val moves: Int = 0, val left: Int = 0, val right: Int = 0, val middle: Int = 0, val wheel: Int = 0,
+        val name: String = "", val lastKey: String = "",
+    )
 
     private val _counters = MutableStateFlow(Counters())
     val counters = _counters.asStateFlow()
 
     fun reset() { _counters.value = Counters() }
+
+    /** Last physical key press as the phone app received it, with modifiers, e.g. "Ctrl + Alt + D". */
+    fun recordKey(event: KeyEvent) {
+        if (event.action != KeyEvent.ACTION_DOWN || event.repeatCount > 0) return
+        if (!ExternalDevices.isPhysicalKeyboardEvent(event)) return
+        val mods = listOfNotNull(
+            "Ctrl".takeIf { event.isCtrlPressed },
+            "Alt".takeIf { event.isAltPressed },
+            "Win".takeIf { event.isMetaPressed },
+            "Shift".takeIf { event.isShiftPressed },
+        )
+        val key = KeyEvent.keyCodeToString(event.keyCode).removePrefix("KEYCODE_")
+        _counters.value = _counters.value.copy(lastKey = (mods + key).joinToString(" + "))
+    }
 
     fun record(event: MotionEvent) {
         if (!PhysicalMouseInput.isMouse(event)) return

@@ -606,7 +606,10 @@ fun MouseCheckSheet(onDismiss: () -> Unit) {
                     stringResource(R.string.mouse_check_right) to c.right.toString(),
                     stringResource(R.string.mouse_check_middle) to c.middle.toString(),
                     stringResource(R.string.mouse_check_wheel) to c.wheel.toString(),
-                ) + listOfNotNull(c.name.takeIf { it.isNotEmpty() }?.let { stringResource(R.string.mouse_check_device) to it }),
+                ) + listOfNotNull(
+                    c.name.takeIf { it.isNotEmpty() }?.let { stringResource(R.string.mouse_check_device) to it },
+                    stringResource(R.string.mouse_check_key) to c.lastKey.ifEmpty { "-" },
+                ),
             )
             Spacer(Modifier.height(4.dp))
             KeysSection(

@@ -260,6 +260,7 @@
     <string name="mouse_check_ok">The phone receives the mouse.</string>
     <string name="mouse_check_waiting">Nothing from a mouse yet.</string>
     <string name="mouse_check_events">Received</string>
+    <string name="mouse_check_key">Last key</string>
     <string name="mouse_check_moves">Movements</string>
     <string name="mouse_check_left">Left button</string>
     <string name="mouse_check_right">Right button</string>

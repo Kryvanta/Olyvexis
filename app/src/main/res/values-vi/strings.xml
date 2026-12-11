@@ -260,6 +260,7 @@
     <string name="mouse_check_ok">Điện thoại đã nhận được chuột.</string>
     <string name="mouse_check_waiting">Chưa nhận được gì từ chuột.</string>
     <string name="mouse_check_events">Đã nhận</string>
+    <string name="mouse_check_key">Phím vừa bấm</string>
     <string name="mouse_check_moves">Di chuyển</string>
     <string name="mouse_check_left">Nút trái</string>
     <string name="mouse_check_right">Nút phải</string>

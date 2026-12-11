@@ -106,6 +106,7 @@ class MainActivity : ComponentActivity() {
     // androidx.core's ComponentActivity marks dispatchKeyEvent @RestrictTo even though Activity.dispatchKeyEvent is public.
     @android.annotation.SuppressLint("RestrictedApi")
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        dev.kryvanta.olyvexis.input.MouseCheck.recordKey(event)
         if (event.keyCode == android.view.KeyEvent.KEYCODE_ESCAPE && event.action == android.view.KeyEvent.ACTION_DOWN) {
             val focused = currentFocus ?: window.decorView.findFocus()
             if (dev.kryvanta.olyvexis.input.PhysicalMouseInput.isCaptured ||
