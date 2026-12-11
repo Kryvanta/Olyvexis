@@ -643,6 +643,7 @@ private class TrackpadMouseCaptureView(
                     runCatching { ShizukuManager.withShell { it.focusTask(taskId) } }
                 }
             }
+            if (reclaimRetries > FOCUS_TASK_ONLY_RETRIES) touchToRefocus()
             scheduleCaptureReclaim(nextDelay)
             return
         }
@@ -653,6 +654,30 @@ private class TrackpadMouseCaptureView(
                 scheduleCaptureReclaim(nextDelay)
             }
         }, 60L)
+    }
+
+    /**
+     * Some Android 13 ROMs ignore setFocusedTask, leaving focus on the desktop display. A touch on this view moves
+     * focus back like a real tap would; it is cancelled at once so the trackpad never sees a click.
+     */
+    private fun touchToRefocus() {
+        val displayId = display?.displayId ?: return
+        val loc = IntArray(2).also(::getLocationOnScreen)
+        val x = loc[0] + width / 2f
+        val y = loc[1] + height / 2f
+        val now = android.os.SystemClock.uptimeMillis()
+        val down = MotionEvent.obtain(now, now, MotionEvent.ACTION_DOWN, x, y, 0).apply { source = InputDevice.SOURCE_TOUCHSCREEN }
+        val cancel = MotionEvent.obtain(now, now + 1, MotionEvent.ACTION_CANCEL, x, y, 0).apply { source = InputDevice.SOURCE_TOUCHSCREEN }
+        scope.launch {
+            runCatching {
+                ShizukuManager.withShell {
+                    it.injectMotionEvent(displayId, down)
+                    it.injectMotionEvent(displayId, cancel)
+                }
+            }
+            down.recycle()
+            cancel.recycle()
+        }
     }
 
     override fun onDetachedFromWindow() {
@@ -766,6 +791,7 @@ private class TrackpadMouseCaptureView(
 
     private companion object {
         const val MAX_FAST_RECLAIM_RETRIES = 25
+        const val FOCUS_TASK_ONLY_RETRIES = 3
     }
 }
 
