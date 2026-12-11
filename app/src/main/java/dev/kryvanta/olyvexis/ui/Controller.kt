@@ -80,13 +80,13 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import dev.kryvanta.olyvexis.R
+import dev.kryvanta.olyvexis.input.LiveTyping
 import dev.kryvanta.olyvexis.desktop.DesktopController
 import dev.kryvanta.olyvexis.input.ExternalDevices
 import dev.kryvanta.olyvexis.input.InputEvent
@@ -315,7 +315,6 @@ private fun scanInputDevices(): Pair<Boolean, Boolean> {
     return mouse to keyboard
 }
 
-private const val SENTINEL = " "
 
 /**
  * Live typing: a hidden field holds the keyboard open and forwards each key directly to the
@@ -332,7 +331,7 @@ private fun LiveTypingCatcher(
     if (!active) return
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
-    var value by remember { mutableStateOf(TextFieldValue(SENTINEL, TextRange(SENTINEL.length))) }
+    var value by remember { mutableStateOf(TextFieldValue(LiveTyping.SENTINEL, TextRange(LiveTyping.SENTINEL.length))) }
     val imeVisible = WindowInsets.isImeVisible
     var imeSeen by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
@@ -346,24 +345,25 @@ private fun LiveTypingCatcher(
     BasicTextField(
         value = value,
         onValueChange = { v ->
-            val t = v.text
-            if (t.length < SENTINEL.length) {
-                tapKey(onInput, KeyEvent.KEYCODE_DEL)
-            } else {
-                val added = if (t.startsWith(SENTINEL)) t.substring(SENTINEL.length) else t
-                added.split('\n').forEachIndexed { i, part ->
-                    if (i > 0) tapKey(onInput, KeyEvent.KEYCODE_ENTER)
-                    if (part.isNotEmpty()) onInput(InputEvent.Text(part))
-                }
-                if (added.contains('\n') && !hasExternalKeyboard) {
-                    keyboard?.hide()
-                    onStop()
-                }
+            var entered = false
+            val next = LiveTyping.edit(
+                value.text, v.text, composing = v.composition != null,
+                onDelete = { tapKey(onInput, KeyEvent.KEYCODE_DEL) },
+                onText = { onInput(InputEvent.Text(it)) },
+                onEnter = {
+                    tapKey(onInput, KeyEvent.KEYCODE_ENTER)
+                    entered = true
+                },
+            )
+            value = if (next == v.text) v else TextFieldValue(next, TextRange(next.length))
+            if (entered && !hasExternalKeyboard) {
+                keyboard?.hide()
+                onStop()
             }
-            value = TextFieldValue(SENTINEL, TextRange(SENTINEL.length))
         },
         singleLine = true,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Send),
+        // Not KeyboardType.Password: IMEs turn off Vietnamese (VNI/Telex) and other composing input in password fields.
+        keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Send),
         keyboardActions = KeyboardActions(onSend = {
             enterKey(onInput)
             if (!hasExternalKeyboard) {

@@ -88,7 +88,6 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -97,6 +96,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.kryvanta.olyvexis.BuildConfig
 import dev.kryvanta.olyvexis.R
+import dev.kryvanta.olyvexis.input.LiveTyping
 import dev.kryvanta.olyvexis.input.InputSettings
 import dev.kryvanta.olyvexis.stream.StreamQuality
 import dev.kryvanta.olyvexis.stream.StreamSession
@@ -2650,7 +2650,6 @@ internal fun StickyNoteCard(
 }
 
 // Desktop IME Bridge bar for touchscreen external displays without a physical keyboard
-private const val BRIDGE_SENTINEL = " "
 
 @Composable
 internal fun DesktopImeBridgeBar(
@@ -2664,7 +2663,7 @@ internal fun DesktopImeBridgeBar(
     val focus = remember { FocusRequester() }
     var composeText by remember { mutableStateOf("") }
     var liveMode by remember { mutableStateOf(false) }
-    var liveValue by remember { mutableStateOf(TextFieldValue(BRIDGE_SENTINEL, TextRange(BRIDGE_SENTINEL.length))) }
+    var liveValue by remember { mutableStateOf(TextFieldValue(LiveTyping.SENTINEL, TextRange(LiveTyping.SENTINEL.length))) }
 
     val raiseKeyboard = {
         runCatching { focus.requestFocus() }
@@ -2729,7 +2728,7 @@ internal fun DesktopImeBridgeBar(
             ) {
                 ImeKeyChip(stringResource(R.string.desk_ime_bridge_live), active = liveMode) {
                     liveMode = !liveMode
-                    liveValue = TextFieldValue(BRIDGE_SENTINEL, TextRange(BRIDGE_SENTINEL.length))
+                    liveValue = TextFieldValue(LiveTyping.SENTINEL, TextRange(LiveTyping.SENTINEL.length))
                 }
                 ImeKeyChip("Esc") { topWindow?.let { DesktopController.sendKeyTap(it.id, KeyEvent.KEYCODE_ESCAPE) } }
                 ImeKeyChip("Tab") { topWindow?.let { DesktopController.sendKeyTap(it.id, KeyEvent.KEYCODE_TAB) } }
@@ -2770,26 +2769,22 @@ internal fun DesktopImeBridgeBar(
                     BasicTextField(
                         value = liveValue,
                         onValueChange = { v ->
-                            val win = topWindow
-                            if (win != null) {
-                                val t = v.text
-                                if (t.length < BRIDGE_SENTINEL.length) {
-                                    DesktopController.sendKeyTap(win.id, KeyEvent.KEYCODE_DEL)
-                                } else {
-                                    val added = if (t.startsWith(BRIDGE_SENTINEL)) t.substring(BRIDGE_SENTINEL.length) else t
-                                    added.split('\n').forEachIndexed { idx, part ->
-                                        if (idx > 0) DesktopController.sendKeyTap(win.id, KeyEvent.KEYCODE_ENTER)
-                                        if (part.isNotEmpty()) DesktopController.forwardText(win.id, part)
-                                    }
-                                }
+                            topWindow?.let { win ->
+                                val next = LiveTyping.edit(
+                                    liveValue.text, v.text, composing = v.composition != null,
+                                    onDelete = { DesktopController.sendKeyTap(win.id, KeyEvent.KEYCODE_DEL) },
+                                    onText = { DesktopController.forwardText(win.id, it) },
+                                    onEnter = { DesktopController.sendKeyTap(win.id, KeyEvent.KEYCODE_ENTER) },
+                                )
+                                liveValue = if (next == v.text) v else TextFieldValue(next, TextRange(next.length))
                             }
-                            liveValue = TextFieldValue(BRIDGE_SENTINEL, TextRange(BRIDGE_SENTINEL.length))
                         },
                         enabled = topWindow != null,
                         singleLine = true,
                         textStyle = TextStyle(color = Color.Transparent, fontSize = 13.5.sp),
                         cursorBrush = SolidColor(Color.Transparent),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Send),
+                        // Not KeyboardType.Password: IMEs turn off Vietnamese (VNI/Telex) and other composing input there.
+                        keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Send),
                         keyboardActions = KeyboardActions(onSend = { topWindow?.let { DesktopController.sendKeyTap(it.id, KeyEvent.KEYCODE_ENTER) } }),
                         modifier = Modifier
                             .fillMaxWidth()
