@@ -310,35 +310,13 @@ class DesktopActivity : ComponentActivity() {
             return true
         }
         val top = DesktopController.topWindow()
-        // Android 14+ keeps Win (Meta) shortcuts and Alt+Tab for the phone, so Ctrl+Alt stands in for Win.
-        if (event.isCtrlPressed && event.isAltPressed &&
-            (code == KeyEvent.KEYCODE_A || code in DesktopController.shortcutKeys)
-        ) {
-            if (down && event.repeatCount == 0) {
-                if (code == KeyEvent.KEYCODE_A) DesktopController.drawerOpen.value = !DesktopController.drawerOpen.value
-                else DesktopController.metaShortcut(code, shift = event.isShiftPressed)
-            }
-            return true
-        }
+        if (DesktopController.handleShortcutKey(event)) return true
         if (event.isMetaPressed && down) {
             metaUsedWithOther = true
             DesktopController.metaShortcut(code, shift = event.isShiftPressed, ctrl = event.isCtrlPressed)
             return true
         }
         if (event.isMetaPressed) return true
-        if (down && event.isAltPressed && code == KeyEvent.KEYCODE_F4) {
-            top?.let { DesktopController.close(it.id) }
-            return true
-        }
-        // Alt+Esc or Alt+` (Option+` on a Mac keyboard): switch window where the phone keeps Alt+Tab for itself.
-        if (down && event.isAltPressed && (code == KeyEvent.KEYCODE_ESCAPE || code == KeyEvent.KEYCODE_GRAVE)) {
-            DesktopController.cycle()
-            return true
-        }
-        if (down && event.isAltPressed && code == KeyEvent.KEYCODE_TAB) {
-            DesktopController.cycle()
-            return true
-        }
         if (DesktopController.hasOpenOverlay()) {
             if (down && code == KeyEvent.KEYCODE_ESCAPE) {
                 DesktopController.closeOverlays()

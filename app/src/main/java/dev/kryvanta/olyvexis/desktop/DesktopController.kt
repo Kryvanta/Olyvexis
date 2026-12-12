@@ -265,6 +265,32 @@ object DesktopController {
         KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
     )
 
+    /**
+     * Ctrl+Alt+key (Win stand-in: Android 14+ keeps Win and Alt+Tab for the phone), Alt+F4, and
+     * Alt+Esc / Alt+` / Alt+Tab. Called by the desktop and by the phone app before it forwards a key,
+     * so shortcuts do not depend on the key reaching the desktop. Returns true when the key is consumed.
+     */
+    fun handleShortcutKey(event: KeyEvent): Boolean {
+        if (lockOpen.value) return false
+        val code = event.keyCode
+        // Act once per press: a held Alt+F4 would otherwise close every window on key repeat.
+        val first = event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0
+        if (event.isCtrlPressed && event.isAltPressed && (code == KeyEvent.KEYCODE_A || code in shortcutKeys)) {
+            if (first) {
+                if (code == KeyEvent.KEYCODE_A) drawerOpen.value = !drawerOpen.value
+                else metaShortcut(code, shift = event.isShiftPressed)
+            }
+            return true
+        }
+        if (!event.isAltPressed || event.isMetaPressed) return false
+        when (code) {
+            KeyEvent.KEYCODE_F4 -> if (first) topWindow()?.let { close(it.id) }
+            KeyEvent.KEYCODE_ESCAPE, KeyEvent.KEYCODE_GRAVE, KeyEvent.KEYCODE_TAB -> if (first) cycle()
+            else -> return false
+        }
+        return true
+    }
+
     fun metaShortcut(keyCode: Int, shift: Boolean, ctrl: Boolean = false) {
         val top = topWindow()
         when (keyCode) {

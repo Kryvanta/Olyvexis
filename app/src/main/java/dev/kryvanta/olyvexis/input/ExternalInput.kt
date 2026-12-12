@@ -380,6 +380,7 @@ object PhysicalKeyboardInput {
         if (!allowForwarding || ActiveInput.current == null) return false
         if (!ExternalDevices.isPhysicalKeyboardEvent(event)) return false
         if (isSystemReservedKey(event.keyCode)) return false
+        if (DesktopController.handleShortcutKey(event)) return true
         ActiveInput.handlePhysicalKey(event)
         return true
     }
