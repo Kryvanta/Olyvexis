@@ -168,6 +168,7 @@
     <button id="audioBtn" class="hud-btn hud-extra">Sound</button>
     <button id="clipBtn" class="hud-btn hud-extra">Clip</button>
     <button id="filesBtn" class="hud-btn hud-extra">Files</button>
+    <button id="kbdBtn" class="hud-btn hud-extra" style="display:none">Keyboard</button>
     <button id="fitBtn" class="hud-btn hud-extra">Fit Window</button>
     <button id="fs" class="hud-btn hud-extra">Fullscreen</button>
     <button id="toggleHud" class="hud-btn">v</button>
@@ -227,6 +228,7 @@
       audioUnavailable: 'Không thể thu âm thanh thiết bị.',
       clipBtn: 'Clipboard',
       filesBtn: 'Tệp',
+      kbdBtn: 'Bàn phím',
       fitBtn: 'Khớp cửa sổ',
       fsBtn: 'Toàn màn hình',
       emptyHint: 'Đã kết nối. Hãy mở một ứng dụng trên điện thoại hoặc từ thanh tác vụ.',
@@ -264,6 +266,7 @@
       audioUnavailable: 'Device audio capture is unavailable.',
       clipBtn: 'Clip',
       filesBtn: 'Files',
+      kbdBtn: 'Keyboard',
       fitBtn: 'Fit Window',
       fsBtn: 'Fullscreen',
       emptyHint: 'Connected. Open an app on your phone or from the taskbar.',
@@ -649,6 +652,9 @@
 
     // Mouse & keyboard
     const kbd = document.getElementById('kbd');
+    // On touch-only devices focusing the hidden field pops up the on-screen keyboard, so only the Keyboard button does it.
+    const TOUCH_ONLY = matchMedia('(hover: none)').matches;
+    function focusKbd() { if (!TOUCH_ONLY) kbd.focus({ preventScroll: true }); }
     function send(obj) { if (connected && ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(obj)); }
 
     function toDesktop(e) {
@@ -693,7 +699,7 @@
       activePointer = e.pointerId;
       picture.setPointerCapture(e.pointerId);
       e.preventDefault();
-      kbd.focus({ preventScroll: true });
+      focusKbd();
       sendPointer('down', e, p);
     });
     picture.addEventListener('pointermove', e => {
@@ -788,7 +794,7 @@
       if (open && navigator.clipboard && navigator.clipboard.readText) {
         navigator.clipboard.readText().then(txt => { if (txt && !clipInput.value) clipInput.value = txt; }).catch(err => console.warn('Clipboard read skipped:', err));
       }
-      if (!open) kbd.focus({ preventScroll: true });
+      if (!open) focusKbd();
     }
     document.getElementById('clipBtn').addEventListener('click', () => toggleClipPanel());
     document.getElementById('clipClose').addEventListener('click', () => toggleClipPanel(false));
@@ -876,7 +882,7 @@
       document.getElementById('filesBtn').classList.toggle('active', open);
       document.getElementById('clipBtn').classList.remove('active');
       if (open) refreshFiles();
-      else kbd.focus({ preventScroll: true });
+      else focusKbd();
     }
     document.getElementById('filesBtn').addEventListener('click', () => toggleFilesPanel());
     document.getElementById('filesClose').addEventListener('click', () => toggleFilesPanel(false));
@@ -911,28 +917,37 @@
 
     document.getElementById('backBtn').addEventListener('click', () => {
       send({ t: 'action', name: 'back' });
-      kbd.focus({ preventScroll: true });
+      focusKbd();
     });
     document.getElementById('searchBtn').addEventListener('click', () => {
       send({ t: 'action', name: 'spotlight' });
-      kbd.focus({ preventScroll: true });
+      focusKbd();
     });
     audioBtn.addEventListener('click', () => {
       setAudioEnabled(!audioWanted, true);
-      kbd.focus({ preventScroll: true });
+      focusKbd();
+    });
+
+    const kbdBtn = document.getElementById('kbdBtn');
+    kbdBtn.textContent = T.kbdBtn;
+    if (TOUCH_ONLY) kbdBtn.style.display = '';
+    kbdBtn.addEventListener('pointerdown', e => e.preventDefault());
+    kbdBtn.addEventListener('click', () => {
+      if (document.activeElement === kbd) kbd.blur();
+      else kbd.focus({ preventScroll: true });
     });
 
     document.getElementById('fitBtn').addEventListener('click', () => {
       const w = Math.round(window.innerWidth);
       const h = Math.round(window.innerHeight);
       send({ t: 'resize', w, h });
-      kbd.focus({ preventScroll: true });
+      focusKbd();
     });
 
     document.getElementById('toggleHud').addEventListener('click', () => {
       hudEl.classList.toggle('collapsed');
       document.getElementById('toggleHud').textContent = hudEl.classList.contains('collapsed') ? '>' : 'v';
-      kbd.focus({ preventScroll: true });
+      focusKbd();
     });
 
     document.getElementById('fs').addEventListener('click', async () => {
@@ -942,7 +957,7 @@
       } catch (_) {
         // Fullscreen or keyboard lock may be unavailable or rejected by the browser.
       }
-      kbd.focus({ preventScroll: true });
+      focusKbd();
     });
 
     connect();
