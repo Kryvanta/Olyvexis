@@ -59,6 +59,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.key.onInterceptKeyBeforeSoftKeyboard
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -318,9 +319,9 @@ private fun scanInputDevices(): Pair<Boolean, Boolean> {
 
 /**
  * Live typing: a hidden field holds the keyboard open and forwards each key directly to the
- * desktop. A password-type field keeps the keyboard from composing words; the compose bar is for IME typing.
+ * desktop. Text is forwarded as the IME composes it (see LiveTyping), so VNI/Telex work.
  */
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 private fun LiveTypingCatcher(
     active: Boolean,
@@ -372,7 +373,15 @@ private fun LiveTypingCatcher(
             }
         }),
         textStyle = TextStyle(color = Color.Transparent),
-        modifier = Modifier.size(1.dp).alpha(0f).focusRequester(focus),
+        modifier = Modifier.size(1.dp).alpha(0f).focusRequester(focus)
+            // A focused field hands physical keys to the IME first, and Gboard keeps Alt+D/V/S/... for itself.
+            // Send modifier shortcuts straight to the desktop; Ctrl+Space stays with the IME to switch language.
+            .onInterceptKeyBeforeSoftKeyboard { ev ->
+                val e = ev.nativeKeyEvent
+                val shortcut = e.isAltPressed || e.isMetaPressed || (e.isCtrlPressed && e.keyCode != KeyEvent.KEYCODE_SPACE)
+                if (shortcut) dev.kryvanta.olyvexis.input.MouseCheck.recordKey(e)
+                shortcut && dev.kryvanta.olyvexis.input.PhysicalKeyboardInput.onKey(e)
+            },
     )
 }
 
