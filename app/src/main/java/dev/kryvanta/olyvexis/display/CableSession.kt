@@ -18,6 +18,7 @@ import dev.kryvanta.olyvexis.desktop.DesktopController
 import dev.kryvanta.olyvexis.desktop.ScreenCapture
 import dev.kryvanta.olyvexis.input.ActiveInput
 import dev.kryvanta.olyvexis.input.BrowserInput
+import dev.kryvanta.olyvexis.input.ShortcutKeyService
 import dev.kryvanta.olyvexis.shizuku.ShellCommands
 import dev.kryvanta.olyvexis.shizuku.ShizukuManager
 import dev.kryvanta.olyvexis.stream.StreamSession
@@ -160,6 +161,7 @@ object CableSession {
                 it.drawCursor = true
                 ActiveInput.current = it
             }
+            ShortcutKeyService.setEnabled(true)
             watchUnplug(context.applicationContext, mode.displayId)
             _state.value = CableState.Running(activeDisplayId, mode.name, vendor)
             Log.i(TAG, "Desktop on ${mode.name} (#$activeDisplayId, physical #${mode.displayId}) ${mode.width}x${mode.height}")
@@ -326,6 +328,7 @@ object CableSession {
         DesktopController.finishRequests.value += 1
         releasePresentationFallback()
         if (ActiveInput.current === input) ActiveInput.current = null
+        ShortcutKeyService.setEnabled(false)
         input?.close()
         input = null
         runCatching { restoreSettings(context) }

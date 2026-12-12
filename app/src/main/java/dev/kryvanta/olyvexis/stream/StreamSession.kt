@@ -12,6 +12,7 @@ import dev.kryvanta.olyvexis.display.CableState
 import dev.kryvanta.olyvexis.display.VirtualDisplayController
 import dev.kryvanta.olyvexis.input.ActiveInput
 import dev.kryvanta.olyvexis.input.BrowserInput
+import dev.kryvanta.olyvexis.input.ShortcutKeyService
 import dev.kryvanta.olyvexis.shizuku.ShellCommands
 import dev.kryvanta.olyvexis.shizuku.ShizukuManager
 import kotlinx.coroutines.CoroutineScope
@@ -209,6 +210,7 @@ object StreamSession {
                     }
                 },
             ).also { ActiveInput.current = it }
+            ShortcutKeyService.setEnabled(true)
             DesktopClipboard.onLocalClipChanged = { text ->
                 val payload = org.json.JSONObject().put("type", "clip").put("text", text).toString()
                 server?.broadcastText(payload)
@@ -329,6 +331,7 @@ object StreamSession {
         mdns = null
         DesktopController.closeAll()
         if (ActiveInput.current === input) ActiveInput.current = null
+        ShortcutKeyService.setEnabled(false)
         input?.close()
         input = null
         // Release the virtual display first so it stops rendering into the encoder surface.
