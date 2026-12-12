@@ -16,3 +16,6 @@ dependencyResolutionManagement {
 
 rootProject.name = "Olyvexis"
 include(":app")
+
+include(":suite")
+project(":suite").projectDir = file("suite/library")
