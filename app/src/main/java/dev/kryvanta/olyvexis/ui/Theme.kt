@@ -31,32 +31,33 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.kryvanta.suite.SuiteColors
 
 /**
- * Pure Dark palette shared by the setup and phone controller.
+ * App palette for the setup and phone controller, built on the shared Kryvanta suite palette.
  */
 object DeskColors {
-    val Background = Color(0xFF000000)
-    val Surface = Color(0xFF101010)
-    val SurfaceElevated = Color(0xFF212121)
-    val SurfaceInteractive = Color(0xFF292929)
+    val Background = Color(SuiteColors.Bg)
+    val Surface = Color(SuiteColors.Surface)
+    val SurfaceElevated = Color(SuiteColors.SurfaceElevated)
+    val SurfaceInteractive = Color(SuiteColors.SurfaceInteractive)
 
     val BorderSubtle = Color(0x1AFFFFFF)
     val BorderMedium = Color(0x2EFFFFFF)
 
-    val Accent = Color(0xFF0A84FF)
-    val OnAccent = Color.White
-    val AccentBright = Color(0xFF409CFF)
-    val AccentContainer = Color(0x220A84FF)
+    val Accent = Color(SuiteColors.Accent)
+    val OnAccent = Color(SuiteColors.OnAccent)
+    val AccentBright = Color(SuiteColors.AccentBright)
+    val AccentContainer = Color(SuiteColors.SurfaceSelected)
 
-    val Success = Color(0xFF30D158)
-    val Warning = Color(0xFFFF9F0A)
-    val WarningContainer = Color(0x22FF9F0A)
-    val Error = Color(0xFFFF453A)
+    val Success = Color(SuiteColors.Success)
+    val Warning = Color(SuiteColors.Warn)
+    val WarningContainer = Warning.copy(alpha = 0x22 / 255f)
+    val Error = Color(SuiteColors.Error)
 
-    val TextPrimary = Color(0xFFFFFFFF)
-    val TextSecondary = Color(0xFFABABAB)
-    val TextMuted = Color(0xFF8E8E8E)
+    val TextPrimary = Color(SuiteColors.TextPrimary)
+    val TextSecondary = Color(SuiteColors.TextMuted)
+    val TextMuted = Color(SuiteColors.TextSubtle)
 
     val OverlayScrim = Color(0x80000000)
     val IconMuted = Color.White.copy(alpha = 0.75f)
