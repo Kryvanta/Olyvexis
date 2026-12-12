@@ -35,6 +35,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.focusable
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -585,12 +588,22 @@ fun MouseCheckSheet(onDismiss: () -> Unit) {
         android.view.InputDevice.getDeviceIds().toList().mapNotNull { android.view.InputDevice.getDevice(it) }
             .filter { !it.isVirtual && it.isExternal }
     }
+    // The sheet is its own window, so it takes the keys MainActivity.dispatchKeyEvent would otherwise record.
+    val keyFocus = remember { androidx.compose.ui.focus.FocusRequester() }
     androidx.compose.runtime.DisposableEffect(Unit) {
         dev.kryvanta.olyvexis.input.MouseCheck.reset()
         onDispose { }
     }
+    LaunchedEffect(Unit) { keyFocus.requestFocus() }
     PhoneSheet(stringResource(R.string.mouse_check_title), onDismiss) {
-        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(
+            Modifier
+                .onPreviewKeyEvent { dev.kryvanta.olyvexis.input.MouseCheck.recordKey(it.nativeKeyEvent); false }
+                .focusRequester(keyFocus)
+                .focusable()
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             Text(stringResource(R.string.mouse_check_hint), color = DeskColors.TextCaption, fontSize = 14.sp)
             Text(
                 stringResource(if (c.moves > 0) R.string.mouse_check_ok else R.string.mouse_check_waiting),
