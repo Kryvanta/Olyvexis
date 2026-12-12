@@ -7,25 +7,18 @@ import android.widget.Toast
 import androidx.core.content.FileProvider
 import dev.kryvanta.olyvexis.BuildConfig
 import dev.kryvanta.olyvexis.R
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
+import dev.kryvanta.suite.DownloadListener
+import dev.kryvanta.suite.UpdateClient
+import dev.kryvanta.suite.Versions
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import org.json.JSONObject
 import java.io.File
-import java.net.HttpURLConnection
-import java.net.URL
 
 /**
  * Hourly GitHub Releases update checker for Kryvanta/Olyvexis with in-app APK install.
  */
 object UpdateChecker {
     const val REPO = "Kryvanta/Olyvexis"
-    private const val API = "https://api.github.com/repos/$REPO/releases/latest"
-    private const val LATEST_PAGE = "https://github.com/$REPO/releases/latest"
     private const val PREFS = "updates"
     private const val KEY_AUTO = "auto"
     private const val KEY_LAST = "last_check"
@@ -38,7 +31,7 @@ object UpdateChecker {
         data object Installing : Step
     }
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private val client = UpdateClient(REPO, "Olyvexis", "Olyvexis")
 
     private val _available = MutableStateFlow<Release?>(null)
     val available = _available.asStateFlow()
@@ -83,14 +76,14 @@ object UpdateChecker {
         if (_checking.value) return
         _checking.value = true
         val app = context.applicationContext
-        scope.launch {
-            val release = withContext(Dispatchers.IO) { fromApi() ?: fromRedirect() }
+        client.check { found ->
             _checking.value = false
-            if (release == null) {
+            if (found == null) {
                 _lastResult.value = app.getString(R.string.update_unreachable)
                 if (userAsked) toast(app, _lastResult.value!!)
-                return@launch
+                return@check
             }
+            val release = Release(found.version, found.page, found.apk)
             prefs(app).edit().putLong(KEY_LAST, System.currentTimeMillis()).apply()
             if (isNewer(release.version, current)) {
                 val isNew = _available.value?.version != release.version
@@ -105,54 +98,6 @@ object UpdateChecker {
         }
     }
 
-    private fun fromApi(): Release? = runCatching {
-        val conn = (URL(API).openConnection() as HttpURLConnection).apply {
-            connectTimeout = 15_000
-            readTimeout = 15_000
-            setRequestProperty("Accept", "application/vnd.github+json")
-            setRequestProperty("User-Agent", "Olyvexis")
-        }
-        try {
-            if (conn.responseCode != 200) return null
-            val json = JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
-            val tag = json.getString("tag_name")
-            val assets = json.optJSONArray("assets")
-            var apk: String? = null
-            if (assets != null) for (i in 0 until assets.length()) {
-                val a = assets.getJSONObject(i)
-                if (a.optString("name").lowercase().endsWith(".apk")) {
-                    apk = a.optString("browser_download_url"); break
-                }
-            }
-            Release(tag.removePrefix("v"), json.getString("html_url"), apk)
-        } finally {
-            conn.disconnect()
-        }
-    }.getOrNull()
-
-    /**
-     * The API allows 60 requests an hour per address, often shared by a whole mobile network: github.com's own
-     * /releases/latest redirects to the newest tag and has no such limit. The APK name follows the release workflow.
-     */
-    private fun fromRedirect(): Release? = runCatching {
-        val conn = (URL(LATEST_PAGE).openConnection() as HttpURLConnection).apply {
-            requestMethod = "HEAD"
-            instanceFollowRedirects = false
-            connectTimeout = 15_000
-            readTimeout = 15_000
-            setRequestProperty("User-Agent", "Olyvexis")
-        }
-        try {
-            val location = conn.getHeaderField("Location") ?: return null
-            if (!location.contains("/releases/tag/")) return null
-            val tag = location.substringAfterLast('/')
-            val version = tag.removePrefix("v")
-            Release(version, location, "https://github.com/$REPO/releases/download/$tag/Olyvexis-$version.apk")
-        } finally {
-            conn.disconnect()
-        }
-    }.getOrNull()
-
     /** Downloads the new APK and opens Android's installer for it (no APK in the release: opens the release page). */
     fun download(context: Context) {
         val release = _available.value ?: return
@@ -165,67 +110,23 @@ object UpdateChecker {
         }
         _step.value = Step.Downloading(0f)
         toast(app, app.getString(R.string.update_downloading_toast, release.version))
-        scope.launch {
-            val file = File(File(app.cacheDir, "updates").apply { mkdirs() }, "Olyvexis-${release.version}.apk")
-            val error = withContext(Dispatchers.IO) {
-                runCatching {
-                    var url = URL(apkUrl)
-                    var conn: HttpURLConnection? = null
-                    try {
-                        // GitHub redirects release downloads to its CDN.
-                        var hops = 0
-                        while (true) {
-                            conn = (url.openConnection() as HttpURLConnection).apply {
-                                connectTimeout = 15_000
-                                readTimeout = 30_000
-                                instanceFollowRedirects = false
-                                setRequestProperty("User-Agent", "Olyvexis")
-                            }
-                            val code = conn.responseCode
-                            if (code in 300..399 && hops++ < 5) {
-                                val location = conn.getHeaderField("Location") ?: error("Missing redirect Location")
-                                val nextUrl = URL(url, location)
-                                require(nextUrl.protocol.equals("https", ignoreCase = true)) {
-                                    "Refusing non-HTTPS redirect"
-                                }
-                                conn.disconnect()
-                                conn = null
-                                url = nextUrl
-                                continue
-                            }
-                            if (code != 200) error("HTTP $code")
-                            break
-                        }
-                        val activeConn = checkNotNull(conn)
-                        val total = activeConn.contentLengthLong
-                        activeConn.inputStream.use { input ->
-                            file.outputStream().use { out ->
-                                val buf = ByteArray(64 * 1024)
-                                var done = 0L
-                                while (true) {
-                                    val n = input.read(buf)
-                                    if (n < 0) break
-                                    out.write(buf, 0, n)
-                                    done += n
-                                    if (total > 0) _step.value = Step.Downloading(done.toFloat() / total)
-                                }
-                            }
-                        }
-                    } finally {
-                        conn?.disconnect()
-                    }
-                }.exceptionOrNull()
+        val target = dev.kryvanta.suite.Release(release.version, release.page, apkUrl)
+        client.download(target, File(app.cacheDir, "updates"), object : DownloadListener {
+            override fun onProgress(percent: Int) {
+                _step.value = Step.Downloading(percent / 100f)
             }
-            if (error != null) {
+
+            override fun onFinished(apk: File) {
+                _step.value = Step.Installing
+                install(app, apk)
                 _step.value = null
-                file.delete()
-                toast(app, app.getString(R.string.update_download_failed, error.message ?: error.javaClass.simpleName))
-                return@launch
             }
-            _step.value = Step.Installing
-            install(app, file)
-            _step.value = null
-        }
+
+            override fun onFailed(reason: String) {
+                _step.value = null
+                toast(app, app.getString(R.string.update_download_failed, reason))
+            }
+        })
     }
 
     private fun install(context: Context, apk: File) {
@@ -238,16 +139,7 @@ object UpdateChecker {
     }
 
     /** "0.6.10" is newer than "0.6.9". */
-    fun isNewer(a: String, than: String): Boolean {
-        val x = a.split('.').map { it.takeWhile(Char::isDigit).toIntOrNull() ?: 0 }
-        val y = than.split('.').map { it.takeWhile(Char::isDigit).toIntOrNull() ?: 0 }
-        for (i in 0 until maxOf(x.size, y.size)) {
-            val p = x.getOrElse(i) { 0 }
-            val q = y.getOrElse(i) { 0 }
-            if (p != q) return p > q
-        }
-        return false
-    }
+    fun isNewer(a: String, than: String): Boolean = Versions.isNewer(a, than)
 
     fun openUrl(context: Context, url: String) {
         runCatching {
