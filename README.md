@@ -27,7 +27,7 @@ Requires **Android 11+** and Shizuku (or Root) for virtual display access. Downl
 Build from source (JDK 17+ and Android SDK 35):
 
 ```bash
-git clone https://github.com/Kryvanta/Olyvexis.git && cd Olyvexis
+git clone --recurse-submodules https://github.com/Kryvanta/Olyvexis.git && cd Olyvexis
 ./gradlew assembleDebug
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```

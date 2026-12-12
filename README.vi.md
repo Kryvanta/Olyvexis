@@ -27,7 +27,7 @@ Yêu cầu **Android 11+** và Shizuku (hoặc Root) để cấp quyền virtual
 Build từ source (JDK 17+ và Android SDK 35):
 
 ```bash
-git clone https://github.com/Kryvanta/Olyvexis.git && cd Olyvexis
+git clone --recurse-submodules https://github.com/Kryvanta/Olyvexis.git && cd Olyvexis
 ./gradlew assembleDebug
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
