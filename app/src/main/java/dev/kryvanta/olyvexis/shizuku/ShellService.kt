@@ -69,10 +69,10 @@ class ShellService(context: Context) : IShellService.Stub() {
         InputEvent::class.java.getMethod("setDisplayId", Int::class.javaPrimitiveType)
     }
 
-    private fun inject(displayId: Int, event: InputEvent): Boolean = try {
+    private fun inject(displayId: Int, event: InputEvent, mode: Int = INJECT_MODE_ASYNC): Boolean = try {
         setDisplayId.invoke(event, displayId)
         val (manager, method) = injector
-        method.invoke(manager, event, INJECT_MODE_ASYNC) as Boolean
+        method.invoke(manager, event, mode) as Boolean
     } catch (e: Exception) {
         Log.w(TAG, "Could not inject the event into display $displayId", e)
         false
@@ -186,10 +186,12 @@ class ShellService(context: Context) : IShellService.Stub() {
         return try {
             cm.setPrimaryClip(ClipData.newPlainText("Olyvexis", text))
             val now = SystemClock.uptimeMillis()
+            // Wait until the app has handled PASTE, or the next text sets the clipboard before the app reads it.
             listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP).all { action ->
                 inject(
                     displayId,
                     KeyEvent(now, now, action, KeyEvent.KEYCODE_PASTE, 0, 0, KeyCharacterMap.VIRTUAL_KEYBOARD, 0, 0, InputDevice.SOURCE_KEYBOARD),
+                    INJECT_MODE_WAIT_FOR_FINISH,
                 )
             }
         } catch (e: Exception) {
@@ -526,5 +528,6 @@ class ShellService(context: Context) : IShellService.Stub() {
 
         // InputManager.INJECT_INPUT_EVENT_MODE_ASYNC (hidden).
         const val INJECT_MODE_ASYNC = 0
+        const val INJECT_MODE_WAIT_FOR_FINISH = 2
     }
 }
