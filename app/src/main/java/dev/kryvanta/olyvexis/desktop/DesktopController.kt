@@ -1099,7 +1099,13 @@ object DesktopController {
         }
         val isMouse = event.isFromSource(android.view.InputDevice.SOURCE_MOUSE) ||
             (event.pointerCount > 0 && event.getToolType(0) == MotionEvent.TOOL_TYPE_MOUSE)
-        if (usesTouchScroll() && isMouse) {
+        // A wheel turned into a touch is an ACTION_DOWN, which on Android 13 moves focus to this display and drops
+        // pointer capture on every scroll. A mouse ACTION_SCROLL does not move focus, so send that while locked.
+        val keepCapture = android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
+            dev.kryvanta.olyvexis.input.PhysicalMouseInput.isCaptureLocked &&
+            event.actionMasked == MotionEvent.ACTION_SCROLL &&
+            !dev.kryvanta.olyvexis.input.InputCompat.mouseInjectionUnsafe
+        if (usesTouchScroll() && isMouse && !keepCapture) {
             mouseAsTouch.onMouse(displayId, event, window.bufferWidth, window.bufferHeight)
             return
         }

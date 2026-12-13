@@ -564,6 +564,7 @@ private class TrackpadMouseCaptureView(
     private var captureLocked = false
     private var reclaimScheduled = false
     private var reclaimRetries = 0
+    private var lastRefocusTouchMs = 0L
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private val reclaimRunnable = Runnable {
@@ -653,7 +654,12 @@ private class TrackpadMouseCaptureView(
                 }
             }
             // Once per lost capture: repeated injected touches are what can take system_server down.
-            if (reclaimRetries == FOCUS_TASK_ONLY_RETRIES + 1) touchToRefocus()
+            // Also at most once per REFOCUS_TOUCH_GAP_MS: capture lost again and again must not become a touch stream.
+            val now = android.os.SystemClock.uptimeMillis()
+            if (reclaimRetries == FOCUS_TASK_ONLY_RETRIES + 1 && now - lastRefocusTouchMs >= REFOCUS_TOUCH_GAP_MS) {
+                lastRefocusTouchMs = now
+                touchToRefocus()
+            }
             scheduleCaptureReclaim(nextDelay)
             return
         }
@@ -802,6 +808,7 @@ private class TrackpadMouseCaptureView(
     private companion object {
         const val MAX_RECLAIM_RETRIES = 25
         const val FOCUS_TASK_ONLY_RETRIES = 3
+        const val REFOCUS_TOUCH_GAP_MS = 2_000L
     }
 }
 
