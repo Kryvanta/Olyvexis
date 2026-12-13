@@ -303,7 +303,8 @@ object DesktopController {
             KeyEvent.KEYCODE_D -> minimizeAll()
             KeyEvent.KEYCODE_TAB -> cycle()
             KeyEvent.KEYCODE_DPAD_UP -> top?.let { snap(it.id, Snap.Top) }
-            KeyEvent.KEYCODE_DPAD_DOWN -> top?.let { minimize(it.id) }
+            // Like Win+Down: a maximized or snapped window is restored first, then minimized.
+            KeyEvent.KEYCODE_DPAD_DOWN -> top?.let { if (it.restoreBounds != null) toggleMaximize(it.id) else minimize(it.id) }
             KeyEvent.KEYCODE_DPAD_LEFT -> top?.let { snap(it.id, Snap.Left) }
             KeyEvent.KEYCODE_DPAD_RIGHT -> top?.let { snap(it.id, Snap.Right) }
         }
