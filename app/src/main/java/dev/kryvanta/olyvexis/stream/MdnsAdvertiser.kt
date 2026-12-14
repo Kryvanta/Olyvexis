@@ -4,21 +4,27 @@ import android.content.Context
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.util.Log
+import dev.kryvanta.suite.ContinuityProtocol
 
 /**
- * Advertises the active LAN desktop session via mDNS / DNS-SD (`NsdManager`) so compatible browsers
- * and discovery tools on the LAN can locate Olyvexis without typing raw IP addresses.
+ * Advertises the active LAN desktop session via mDNS / DNS-SD (`NsdManager`) for both standard
+ * HTTP/HTTPS discovery and Kryvanta Continuity (`_kryvanta._tcp.`).
  */
 class MdnsAdvertiser(context: Context) {
     private val nsd = context.applicationContext.getSystemService(Context.NSD_SERVICE) as? NsdManager
-    private var listener: NsdManager.RegistrationListener? = null
+    private val listeners = mutableListOf<NsdManager.RegistrationListener>()
 
     fun start(port: Int, https: Boolean) {
         val manager = nsd ?: return
         stop()
+        register(manager, "Olyvexis", if (https) "_https._tcp." else "_http._tcp.", port)
+        register(manager, "Olyvexis", ContinuityProtocol.SERVICE_TYPE, port)
+    }
+
+    private fun register(manager: NsdManager, name: String, type: String, port: Int) {
         val info = NsdServiceInfo().apply {
-            serviceName = "Olyvexis"
-            serviceType = if (https) "_https._tcp." else "_http._tcp."
+            serviceName = name
+            serviceType = type
             setPort(port)
         }
         val reg = object : NsdManager.RegistrationListener {
@@ -29,15 +35,15 @@ class MdnsAdvertiser(context: Context) {
             override fun onServiceUnregistered(serviceInfo: NsdServiceInfo) = Unit
             override fun onUnregistrationFailed(serviceInfo: NsdServiceInfo, errorCode: Int) = Unit
         }
-        listener = reg
+        listeners += reg
         runCatching { manager.registerService(info, NsdManager.PROTOCOL_DNS_SD, reg) }
-            .onFailure { listener = null }
+            .onFailure { listeners.remove(reg) }
     }
 
     fun stop() {
-        val reg = listener ?: return
-        listener = null
-        runCatching { nsd?.unregisterService(reg) }
+        val regs = listeners.toList()
+        listeners.clear()
+        regs.forEach { reg -> runCatching { nsd?.unregisterService(reg) } }
     }
 
     private companion object {

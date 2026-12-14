@@ -27,7 +27,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 enum class StreamQuality(val key: String, val maxWidth: Int, val maxHeight: Int, val bitRate: Int) {
-    Auto("auto", 1920, 1080, 6_000_000),
+    Ultra("ultra", 2560, 1440, 12_000_000),
+    Auto("auto", 1920, 1080, 8_000_000),
     Balanced("balanced", 1280, 720, 4_000_000),
     Smooth("smooth", 1280, 720, 2_500_000),
     ;
@@ -58,6 +59,9 @@ sealed interface StreamState {
         val urls get() = ips.map { ip -> httpsPort?.let { "https://$ip:$it/" } ?: "http://$ip:$port/" }
         val url get() = urls.firstOrNull()
         val qrUrl get() = url?.let { "${it}?pin=$pairingPin" }
+        val activePort get() = httpsPort ?: port
+        val usbReverseCommand get() = "adb reverse tcp:$activePort tcp:$activePort"
+        val usbLocalUrl get() = if (httpsPort != null) "https://localhost:$httpsPort/?pin=$pairingPin" else "http://localhost:$port/?pin=$pairingPin"
     }
     data class Failed(val message: String) : StreamState
 }
@@ -73,7 +77,7 @@ object StreamSession {
      * Desktop resolution: Full HD if the encoder supports it, otherwise 1280x720.
      * 160 dpi (1 dp = 1 px) for desktop-grade UI density.
      */
-    private val SIZES = listOf(1920 to 1080, 1280 to 720)
+    private val SIZES = listOf(2560 to 1440, 1920 to 1080, 1280 to 720)
     const val DPI = 160
 
     private val _state = MutableStateFlow<StreamState>(StreamState.Idle)
@@ -81,8 +85,11 @@ object StreamSession {
 
     private const val PREFS_NAME = "olyvexis_stream"
     private const val KEY_QUALITY = "quality"
+    private const val KEY_TARGET_FPS = "target_fps"
     private val _quality = MutableStateFlow(StreamQuality.Auto)
     val quality: StateFlow<StreamQuality> = _quality.asStateFlow()
+    private val _targetFps = MutableStateFlow(60)
+    val targetFps: StateFlow<Int> = _targetFps.asStateFlow()
     private var prefsLoaded = false
 
     fun initPrefs(context: Context) {
@@ -90,6 +97,7 @@ object StreamSession {
         prefsLoaded = true
         val p = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         _quality.value = StreamQuality.fromKey(p.getString(KEY_QUALITY, StreamQuality.Auto.key))
+        _targetFps.value = normalizeTargetFps(p.getInt(KEY_TARGET_FPS, 60))
     }
 
     fun setQuality(context: Context, value: StreamQuality) {
@@ -97,6 +105,25 @@ object StreamSession {
         _quality.value = value
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit().putString(KEY_QUALITY, value.key).apply()
+    }
+
+    fun setTargetFps(context: Context, fps: Int) {
+        initPrefs(context)
+        val clamped = normalizeTargetFps(fps)
+        _targetFps.value = clamped
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit().putInt(KEY_TARGET_FPS, clamped).apply()
+    }
+
+    internal fun normalizeTargetFps(fps: Int): Int = if (fps <= 30) 30 else 60
+
+    internal fun effectiveBitRate(quality: StreamQuality, width: Int): Int {
+        val cap = when {
+            width >= 2560 -> 12_000_000
+            width >= 1920 -> 8_000_000
+            else -> 4_000_000
+        }
+        return quality.bitRate.coerceAtMost(cap)
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -156,10 +183,11 @@ object StreamSession {
             val candidates = SIZES.filter { (w, h) -> w <= chosen.maxWidth && h <= chosen.maxHeight }
                 .ifEmpty { listOf(1280 to 720) }
             // Prefer the highest size within the user's chosen quality cap.
-            val (width, height, frameRate) = candidates.firstNotNullOfOrNull { (w, h) ->
+            val (width, height, supportedFps) = candidates.firstNotNullOfOrNull { (w, h) ->
                 VideoEncoder.supportedFrameRate(w, h)?.let { Triple(w, h, it) }
             } ?: error("No H.264 encoder on this device can do 1280x720")
-            val bitRate = chosen.bitRate.coerceAtMost(if (width >= 1920) 6_000_000 else 4_000_000)
+            val frameRate = minOf(supportedFps, _targetFps.value)
+            val bitRate = effectiveBitRate(chosen, width)
             val enc = VideoEncoder(width, height, bitRate = bitRate, frameRate = frameRate).also { encoder = it }
             val surface = enc.prepare()
             val ips = NetworkInfo.localIpv4s(context)
@@ -190,6 +218,10 @@ object StreamSession {
                         }
                     }
                 },
+                onRemoteClipboard = { text ->
+                    DesktopClipboard.setFromRemote(context, text)
+                    DesktopController.showToast(context.getString(R.string.desk_clip_received))
+                },
                 onAudioDemandChanged = { needed -> scope.launch { syncAudio(needed) } },
             ).also { server = it }
             srv.start()
@@ -210,6 +242,7 @@ object StreamSession {
                     when (action) {
                         "back" -> DesktopController.topWindow()?.let { DesktopController.sendBack(it.id) }
                         "spotlight" -> DesktopController.toggleOverlay(DesktopController.spotlightOpen)
+                        "mission_control" -> DesktopController.toggleOverlay(DesktopController.missionControlOpen)
                     }
                 },
             ).also { ActiveInput.current = it }

@@ -278,9 +278,14 @@
     <string name="desk_close">Đóng</string>
     <string name="desk_no_app_match">Không có app nào tên “%1$s”</string>
     <string name="stream_quality_label">Chất lượng phát</string>
-    <string name="stream_quality_auto">Tự động (1080p)</string>
-    <string name="stream_quality_balanced">Cân bằng (720p)</string>
-    <string name="stream_quality_smooth">Mượt (Nhẹ)</string>
+    <string name="stream_quality_ultra">1440p</string>
+    <string name="stream_quality_auto">1080p</string>
+    <string name="stream_quality_balanced">720p</string>
+    <string name="stream_quality_smooth">Nhẹ</string>
+    <string name="stream_fps_label">Tốc độ khung hình</string>
+    <string name="stream_fps_60">60 fps (Mượt)</string>
+    <string name="stream_fps_30">30 fps (Tiết kiệm)</string>
+    <string name="sheet_laptop_usb_title">Cáp USB (không trễ Wi-Fi qua ADB reverse):</string>
     <string name="desk_settings_multitasking">Đa nhiệm</string>
     <string name="desk_settings_privacy_lock">Riêng tư &amp; Khóa</string>
     <string name="desk_settings_about">Thông tin</string>
@@ -313,6 +318,12 @@
     <string name="desk_app_dpi_compact">Tỷ lệ app: Nhỏ (75%)</string>
     <string name="desk_app_dpi_normal">Tỷ lệ app: Chuẩn (100%)</string>
     <string name="desk_app_dpi_large">Tỷ lệ app: Lớn (125%)</string>
+    <string name="desk_app_auto_max">Luôn mở toàn màn hình</string>
+    <string name="desk_app_auto_max_checked">Luôn mở toàn màn hình (Bật)</string>
+    <string name="desk_app_auto_max_on">%1$s sẽ luôn mở toàn màn hình</string>
+    <string name="desk_app_auto_max_off">%1$s sẽ mở dạng cửa sổ</string>
+    <string name="desk_app_reset_profile">Đặt lại kích thước &amp; DPI app</string>
+    <string name="desk_app_profile_reset">Đã đặt lại bố cục và DPI cho %1$s</string>
     <string name="desk_layouts_title">Bố cục cửa sổ</string>
     <string name="desk_layout_hint">Tên bố cục (ví dụ: Làm việc)</string>
     <string name="desk_layout_save">Lưu hiện tại</string>
@@ -398,4 +409,13 @@
     <string name="desk_search_quick">Tìm nhanh</string>
     <string name="desk_search_top_apps">Ứng dụng hàng đầu</string>
     <string name="desk_search_best_match">Kết quả phù hợp nhất</string>
+    <string name="desk_workspace_label">Desktop %1$d</string>
+    <string name="desk_moved_to_workspace">Đã chuyển %1$s sang Desktop %2$d</string>
+    <string name="desk_move_to_workspace">Chuyển sang Desktop %1$d</string>
+    <string name="desk_mission_control">Mission Control</string>
+    <string name="desk_mission_control_empty">Chưa có cửa sổ nào trên Desktop %1$d</string>
+    <string name="desk_win_snap_tl">Gắn góc trên-trái</string>
+    <string name="desk_win_snap_tr">Gắn góc trên-phải</string>
+    <string name="desk_win_snap_bl">Gắn góc dưới-trái</string>
+    <string name="desk_win_snap_br">Gắn góc dưới-phải</string>
 </resources>

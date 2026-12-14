@@ -1,7 +1,10 @@
 package dev.kryvanta.olyvexis.stream
 
 import android.content.res.AssetManager
+import android.os.Build
 import android.util.Log
+import dev.kryvanta.olyvexis.BuildConfig
+import dev.kryvanta.suite.ContinuityProtocol
 import java.io.BufferedInputStream
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
@@ -47,6 +50,7 @@ class StreamServer(
     private val onListFiles: (() -> String)? = null,
     private val onDownloadFile: ((String) -> java.io.File?)? = null,
     private val onUploadFile: ((String, Long, InputStream) -> Result<String>)? = null,
+    private val onRemoteClipboard: ((String) -> Unit)? = null,
     private val onAudioDemandChanged: (Boolean) -> Unit = {},
 ) {
     companion object {
@@ -337,6 +341,7 @@ class StreamServer(
         queryParam(request.query, "pin")?.let { raw ->
             return runCatching { URLDecoder.decode(raw, StandardCharsets.UTF_8.name()) }.getOrDefault(raw)
         }
+        request.headers["x-kryvanta-pin"]?.let { return it }
         request.headers["x-olyvexis-pin"]?.let { return it }
         return extractCookie(request.headers["cookie"], PIN_COOKIE_NAME)
     }
@@ -358,6 +363,21 @@ class StreamServer(
             val clientIp = socket.inetAddress?.hostAddress ?: "unknown"
             val isIndexPage = (request.path == "/" || request.path == "/index.html") &&
                 (request.method == "GET" || request.method == "HEAD")
+
+            if (request.path == ContinuityProtocol.ENDPOINT_INFO && request.method == "GET") {
+                val deviceName = runCatching { Build.MODEL }.getOrNull().orEmpty().ifBlank { "Android" }
+                val json = ContinuityProtocol.buildInfoJson(
+                    app = "olyvexis",
+                    version = BuildConfig.VERSION_NAME,
+                    device = deviceName,
+                    port = httpsPort ?: port,
+                    https = httpsPort != null,
+                    capabilities = listOf("desktop", "drop", "clipboard", "webcodecs"),
+                )
+                sendBytes(output, 200, "OK", "application/json; charset=utf-8", json.toByteArray())
+                socket.close()
+                return
+            }
 
             if (request.path == "/api/auth" && request.method == "POST") {
                 handleAuth(input, output, request, clientIp)
@@ -442,6 +462,14 @@ class StreamServer(
                         releaseHandshake()
                         socket.soTimeout = 15_000
                         serveUpload(input, output, request)
+                    }
+                    request.path == ContinuityProtocol.ENDPOINT_DROP && request.method == "POST" -> {
+                        releaseHandshake()
+                        socket.soTimeout = 30_000
+                        serveUpload(input, output, request)
+                    }
+                    request.path == ContinuityProtocol.ENDPOINT_CLIPBOARD && request.method == "POST" -> {
+                        serveContinuityClipboard(input, output, request)
                     }
                     else -> serveFile(output, request)
                 }
@@ -675,7 +703,11 @@ class StreamServer(
             sendBytes(output, 501, "Not Implemented", "application/json", """{"ok":false,"error":"disabled"}""".toByteArray())
             return
         }
-        val rawName = queryParam(request.query, "name") ?: "upload.bin"
+        val rawName = request.headers["x-file-name"]?.let { encoded ->
+            runCatching { URLDecoder.decode(encoded, StandardCharsets.UTF_8.name()) }.getOrDefault(encoded)
+        } ?: queryParam(request.query, "name")?.let { encoded ->
+            runCatching { URLDecoder.decode(encoded, StandardCharsets.UTF_8.name()) }.getOrDefault(encoded)
+        } ?: "upload.bin"
         val contentLength = request.headers["content-length"]?.toLongOrNull()
         if (contentLength == null || contentLength < 0) {
             sendBytes(output, 400, "Bad Request", "application/json", """{"ok":false,"error":"missing content-length"}""".toByteArray())
@@ -687,14 +719,46 @@ class StreamServer(
         }
         handler(rawName, contentLength, input).fold(
             onSuccess = { savedName ->
-                val body = org.json.JSONObject().put("ok", true).put("name", savedName).toString().toByteArray()
+                val body = """{"ok":true,"name":"${ContinuityProtocol.escapeJson(savedName)}"}""".toByteArray(StandardCharsets.UTF_8)
                 sendBytes(output, 200, "OK", "application/json; charset=utf-8", body)
             },
             onFailure = { e ->
-                val body = org.json.JSONObject().put("ok", false).put("error", e.message ?: "upload failed").toString().toByteArray()
+                val err = ContinuityProtocol.escapeJson(e.message ?: "upload failed")
+                val body = """{"ok":false,"error":"$err"}""".toByteArray(StandardCharsets.UTF_8)
                 sendBytes(output, 400, "Bad Request", "application/json; charset=utf-8", body)
             },
         )
+    }
+
+    private fun extractJsonStringField(raw: String, key: String): String {
+        val fromOrgJson = runCatching { org.json.JSONObject(raw).optString(key, "") }.getOrNull()
+        if (!fromOrgJson.isNullOrEmpty()) return fromOrgJson
+        val match = Regex("\"$key\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"").find(raw) ?: return ""
+        return match.groupValues[1]
+            .replace("\\n", "\n")
+            .replace("\\r", "\r")
+            .replace("\\t", "\t")
+            .replace("\\\"", "\"")
+            .replace("\\\\", "\\")
+    }
+
+    private fun serveContinuityClipboard(input: InputStream, output: OutputStream, request: Request) {
+        val len = (request.headers["content-length"]?.toIntOrNull() ?: 0).coerceIn(0, 64 * 1024)
+        val buf = ByteArray(len)
+        var read = 0
+        while (read < len) {
+            val n = input.read(buf, read, len - read)
+            if (n < 0) break
+            read += n
+        }
+        val raw = String(buf, 0, read, StandardCharsets.UTF_8)
+        val text = extractJsonStringField(raw, "text")
+        if (text.isEmpty()) {
+            sendBytes(output, 400, "Bad Request", "application/json; charset=utf-8", """{"ok":false,"error":"empty clipboard"}""".toByteArray())
+            return
+        }
+        onRemoteClipboard?.invoke(text)
+        sendBytes(output, 200, "OK", "application/json; charset=utf-8", """{"ok":true}""".toByteArray())
     }
 
     private fun queryParam(query: String, key: String): String? {

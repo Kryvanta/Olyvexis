@@ -148,4 +148,61 @@ class StreamServerAuthTest {
         // Sanity check format; collisions are 1-in-1,000,000
         assertNotEquals("0000000", p1)
     }
+
+    @Test
+    fun continuityInfoDropAndClipboardWorkWithKryvantaPin() {
+        val uploaded = mutableListOf<Pair<String, String>>()
+        val clips = mutableListOf<String>()
+        val srv = StreamServer(
+            assets = null,
+            width = 1280,
+            height = 720,
+            preferredPort = 18840,
+            pairingPin = "778899",
+            onKeyFrameNeeded = {},
+            onClientsChanged = {},
+            onUploadFile = { name, len, input ->
+                val data = ByteArray(len.toInt())
+                var read = 0
+                while (read < data.size) {
+                    val n = input.read(data, read, data.size - read)
+                    if (n < 0) break
+                    read += n
+                }
+                uploaded += name to String(data, 0, read, StandardCharsets.UTF_8)
+                Result.success(name)
+            },
+            onRemoteClipboard = { clips += it },
+        )
+        srv.start()
+        try {
+            val info = httpRaw(srv.port, "GET /api/continuity/info HTTP/1.1\r\nHost: localhost\r\n\r\n")
+            assertTrue(info.startsWith("HTTP/1.1 200 "))
+            assertTrue(info.contains("\"app\":\"olyvexis\""))
+            assertTrue(info.contains("\"protocol\":1"))
+
+            val dropNoPin = httpRaw(
+                srv.port,
+                "POST /api/continuity/drop HTTP/1.1\r\nHost: localhost\r\nX-File-Name: note.txt\r\nContent-Length: 5\r\n\r\nhello",
+            )
+            assertTrue(dropNoPin.startsWith("HTTP/1.1 401 "))
+
+            val dropOk = httpRaw(
+                srv.port,
+                "POST /api/continuity/drop HTTP/1.1\r\nHost: localhost\r\nX-Kryvanta-Pin: 778899\r\nX-File-Name: hello%20world.txt\r\nContent-Length: 5\r\n\r\nhello",
+            )
+            assertTrue(dropOk.startsWith("HTTP/1.1 200 "))
+            assertEquals(listOf("hello world.txt" to "hello"), uploaded)
+
+            val clipBody = """{"text":"from mirrovex"}"""
+            val clipOk = httpRaw(
+                srv.port,
+                "POST /api/continuity/clipboard HTTP/1.1\r\nHost: localhost\r\nX-Kryvanta-Pin: 778899\r\nContent-Length: ${clipBody.length}\r\n\r\n$clipBody",
+            )
+            assertTrue(clipOk.startsWith("HTTP/1.1 200 "))
+            assertEquals(listOf("from mirrovex"), clips)
+        } finally {
+            srv.stop()
+        }
+    }
 }

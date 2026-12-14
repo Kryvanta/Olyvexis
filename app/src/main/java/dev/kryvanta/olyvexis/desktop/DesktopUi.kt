@@ -135,28 +135,28 @@ import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 
 internal object DesktopTheme {
-    // Fluent 2 Dark flat neutral matte palette (Windows 11)
-    val panelRadius = 8.dp
-    val cardRadius = 4.dp
+    // Kryvanta Design System v1.0 Elevated Charcoal + Glass tokens
+    val panelRadius = 12.dp
+    val cardRadius = 8.dp
     val flyoutWidth = 740.dp
     val flyoutHeight = 660.dp
-    val taskbarBrush: Brush = SolidColor(Color(0xFF1C1C1C))
-    val panelGlass = Color(0xFF242424)
-    val panelBrush: Brush = SolidColor(Color(0xFF242424))
-    val panelFooter = Color(0xFF1C1C1C)
-    val specularBorder: Brush = SolidColor(Color(0xFF363636))
-    val card = Color(0xFF2D2D2D)
-    val cardHover = Color(0xFF353535)
-    val titleActive = Color(0xFF202020)
-    val titleInactive = Color(0xFF282828)
-    val windowBackground = Color(0xFF191919)
-    val borderLight = Color(0xFF343434)
-    val borderActive = Color(0xFF454545)
-    val accent = Color(0xFF60CDFF)
-    val accentBright = Color(0xFF99EBFF)
-    val onAccent = Color(0xFF000000)
+    val taskbarBrush: Brush = SolidColor(Color(0xE612141A))
+    val panelGlass = Color(0xEB12141A)
+    val panelBrush: Brush = SolidColor(Color(0xEB12141A))
+    val panelFooter = Color(0xFF0E1015)
+    val specularBorder: Brush = SolidColor(Color(0x2EFFFFFF))
+    val card = Color(0xFF1B1E27)
+    val cardHover = Color(0xFF252A36)
+    val titleActive = Color(0xFF161922)
+    val titleInactive = Color(0xFF1E222D)
+    val windowBackground = Color(0xFF090A0D)
+    val borderLight = Color(0xFF2A303E)
+    val borderActive = Color(0xFF3A4358)
+    val accent = Color(0xFF0A84FF)
+    val accentBright = Color(0xFF409CFF)
+    val onAccent = Color(0xFFFFFFFF)
     val text = Color(0xFFFFFFFF)
-    val textDim = Color(0xFFA0A0A0)
+    val textDim = Color(0xFF9EA6B8)
 }
 
 internal data class WallpaperPreset(
@@ -271,6 +271,11 @@ internal fun Desktop() {
     }
 
     val windows by DesktopController.windows.collectAsState()
+    val activeWorkspace by DesktopController.activeWorkspace.collectAsState()
+    val missionControlOpen by DesktopController.missionControlOpen.collectAsState()
+    val workspaceWindows = remember(windows, activeWorkspace) {
+        windows.filter { it.workspace == activeWorkspace }
+    }
     val drawerOpen by DesktopController.drawerOpen.collectAsState()
     val spotlightOpen by DesktopController.spotlightOpen.collectAsState()
     val shortcutsOpen by DesktopController.shortcutsOpen.collectAsState()
@@ -430,8 +435,8 @@ internal fun Desktop() {
         // Edge-snap preview overlay while dragging a window
         snapPreview?.let { SnapPreviewOverlay(it) }
 
-        // Windows sorted by always-on-top flag then Z-order
-        windows
+        // Windows on active workspace sorted by always-on-top flag then Z-order
+        workspaceWindows
             .filter { !it.minimized }
             .sortedWith(compareBy<AppWindow> { it.keepOnTop }.thenBy { it.z })
             .forEach { window ->
@@ -525,6 +530,27 @@ internal fun Desktop() {
             ClipboardHistoryOverlay(onDismiss = { DesktopController.clipboardOpen.value = false })
         }
 
+        // Mission Control & Virtual Workspaces overview (Ctrl+Alt+W or Taskbar pill)
+        AnimatedVisibility(
+            visible = missionControlOpen,
+            enter = fadeIn(tween(150)) + scaleIn(tween(160), initialScale = 0.97f),
+            exit = fadeOut(tween(120)) + scaleOut(tween(120), targetScale = 0.97f),
+        ) {
+            MissionControlOverlay(
+                allWindows = windows,
+                activeWorkspace = activeWorkspace,
+                onSelectWorkspace = { DesktopController.switchWorkspace(it) },
+                onFocusWindow = { w ->
+                    DesktopController.missionControlOpen.value = false
+                    DesktopController.activeWorkspace.value = w.workspace
+                    DesktopController.focus(w.id)
+                },
+                onMoveWindow = { wId, ws -> DesktopController.moveWindowToWorkspace(wId, ws) },
+                onCloseWindow = { DesktopController.close(it) },
+                onDismiss = { DesktopController.missionControlOpen.value = false },
+            )
+        }
+
         val taskbarDp = with(LocalDensity.current) { DesktopController.TASKBAR.toDp() }
 
         // Fluent Desktop Quick Settings flyout
@@ -570,11 +596,11 @@ internal fun Desktop() {
         }
 
         // Bottom Fluent Desktop Taskbar
-        val hasOpenWindow = windows.any { !it.minimized }
+        val hasOpenWindow = workspaceWindows.any { !it.minimized }
         val bottomEdgeSource = remember { MutableInteractionSource() }
         val bottomEdgeHovered by bottomEdgeSource.collectIsHoveredAsState()
         val taskbarShown = !autoHideTaskbar || !hasOpenWindow || drawerOpen || quickPanelOpen ||
-            spotlightOpen || settingsOpen || clipboardOpen ||
+            spotlightOpen || settingsOpen || clipboardOpen || missionControlOpen ||
             imeBridgeOpen || bottomEdgeHovered
 
         Box(
@@ -592,7 +618,10 @@ internal fun Desktop() {
             ) {
                 Taskbar(
                     pinned = pinned,
-                    windows = windows,
+                    windows = workspaceWindows,
+                    allWindows = windows,
+                    activeWorkspace = activeWorkspace,
+                    missionControlOpen = missionControlOpen,
                     centered = taskbarCentered,
                     drawerOpen = drawerOpen,
                     spotlightOpen = spotlightOpen,
@@ -600,6 +629,8 @@ internal fun Desktop() {
                     quickPanelOpen = quickPanelOpen,
                     onStart = { DesktopController.toggleOverlay(DesktopController.drawerOpen) },
                     onSearch = { DesktopController.toggleOverlay(DesktopController.spotlightOpen) },
+                    onSelectWorkspace = { DesktopController.switchWorkspace(it) },
+                    onToggleMissionControl = { DesktopController.toggleOverlay(DesktopController.missionControlOpen) },
                     onShowDesktop = { DesktopController.minimizeAll() },
                     onToggleImeBridge = { DesktopController.toggleImeBridge() },
                     onToggleQuickPanel = { DesktopController.toggleOverlay(DesktopController.quickPanelOpen) },
@@ -612,14 +643,30 @@ internal fun Desktop() {
                                 if (!w.minimized) add(context.getString(R.string.desk_win_minimize) to { DesktopController.minimize(w.id) })
                                 add(context.getString(R.string.desk_win_snap_left) to { DesktopController.snap(w.id, DesktopController.Snap.Left) })
                                 add(context.getString(R.string.desk_win_snap_right) to { DesktopController.snap(w.id, DesktopController.Snap.Right) })
-                                add(context.getString(R.string.desk_win_snap_third_left) to { DesktopController.snap(w.id, DesktopController.Snap.LeftThird) })
-                                add(context.getString(R.string.desk_win_snap_third_center) to { DesktopController.snap(w.id, DesktopController.Snap.CenterThird) })
-                                add(context.getString(R.string.desk_win_snap_third_right) to { DesktopController.snap(w.id, DesktopController.Snap.RightThird) })
+                                add(context.getString(R.string.desk_win_snap_tl) to { DesktopController.snap(w.id, DesktopController.Snap.TopLeft) })
+                                add(context.getString(R.string.desk_win_snap_tr) to { DesktopController.snap(w.id, DesktopController.Snap.TopRight) })
+                                add(context.getString(R.string.desk_win_snap_bl) to { DesktopController.snap(w.id, DesktopController.Snap.BottomLeft) })
+                                add(context.getString(R.string.desk_win_snap_br) to { DesktopController.snap(w.id, DesktopController.Snap.BottomRight) })
+                                add("" to {})
+                                for (wsIdx in 0 until DesktopController.WORKSPACE_COUNT) {
+                                    if (wsIdx != w.workspace) {
+                                        add(context.getString(R.string.desk_move_to_workspace, wsIdx + 1) to {
+                                            DesktopController.moveWindowToWorkspace(w.id, wsIdx)
+                                        })
+                                    }
+                                }
                                 add("" to {})
                                 add(context.getString(R.string.desk_app_dpi_tiny) to { DesktopController.setAppDpiScale(w.id, 0.5f) })
                                 add(context.getString(R.string.desk_app_dpi_compact) to { DesktopController.setAppDpiScale(w.id, 0.75f) })
                                 add(context.getString(R.string.desk_app_dpi_normal) to { DesktopController.setAppDpiScale(w.id, 1f) })
                                 add(context.getString(R.string.desk_app_dpi_large) to { DesktopController.setAppDpiScale(w.id, 1.25f) })
+                                val autoMax = DesktopController.appLaunchMaximized(pkg)
+                                add(
+                                    context.getString(
+                                        if (autoMax) R.string.desk_app_auto_max_checked else R.string.desk_app_auto_max,
+                                    ) to { DesktopController.toggleAppLaunchMaximized(w.id) },
+                                )
+                                add(context.getString(R.string.desk_app_reset_profile) to { DesktopController.resetAppProfile(w.id) })
                             } else {
                                 add(context.getString(R.string.desk_open_app, app.label) to { DesktopController.open(app) })
                             }
@@ -944,11 +991,14 @@ private fun DesktopShortcuts(
     }
 }
 
-// Fluent Desktop Taskbar
+// Kryvanta Desktop Taskbar v1.0 with Virtual Workspaces & Mission Control
 @Composable
 private fun Taskbar(
     pinned: List<LaunchableApp>,
     windows: List<AppWindow>,
+    allWindows: List<AppWindow>,
+    activeWorkspace: Int,
+    missionControlOpen: Boolean,
     centered: Boolean,
     drawerOpen: Boolean,
     spotlightOpen: Boolean,
@@ -956,6 +1006,8 @@ private fun Taskbar(
     quickPanelOpen: Boolean,
     onStart: () -> Unit,
     onSearch: () -> Unit,
+    onSelectWorkspace: (Int) -> Unit,
+    onToggleMissionControl: () -> Unit,
     onShowDesktop: () -> Unit,
     onToggleImeBridge: () -> Unit,
     onToggleQuickPanel: () -> Unit,
@@ -1012,6 +1064,68 @@ private fun Taskbar(
                     active = spotlightOpen,
                     onClick = onSearch,
                 )
+
+                // Virtual Workspaces (1-4) + Mission Control trigger
+                Row(
+                    Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(Color(0xFF1B1E27))
+                        .border(1.dp, DesktopTheme.borderLight, RoundedCornerShape(8.dp))
+                        .padding(horizontal = 3.dp, vertical = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    for (ws in 0 until DesktopController.WORKSPACE_COUNT) {
+                        val isCurrent = ws == activeWorkspace
+                        val count = allWindows.count { it.workspace == ws }
+                        Box(
+                            Modifier
+                                .height(28.dp)
+                                .widthIn(min = 26.dp)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(if (isCurrent) DesktopTheme.accent else Color.Transparent)
+                                .clickable { onSelectWorkspace(ws) }
+                                .padding(horizontal = 7.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                            ) {
+                                Text(
+                                    text = "${ws + 1}",
+                                    color = if (isCurrent) Color.White else DesktopTheme.textDim,
+                                    fontSize = 11.sp,
+                                    fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
+                                )
+                                if (count > 0) {
+                                    Box(
+                                        Modifier
+                                            .size(5.dp)
+                                            .clip(CircleShape)
+                                            .background(if (isCurrent) Color.White else DesktopTheme.accentBright),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    Box(
+                        Modifier
+                            .height(28.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(if (missionControlOpen) Color(0x330A84FF) else Color.Transparent)
+                            .clickable { onToggleMissionControl() }
+                            .padding(horizontal = 8.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = "MC",
+                            color = if (missionControlOpen) DesktopTheme.accentBright else DesktopTheme.textDim,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
 
                 (pinned + running).forEach { app ->
                     val appWindows = windowsByPkg[app.component.packageName].orEmpty()
@@ -2391,6 +2505,14 @@ private fun WindowFrame(window: AppWindow) {
                                             context.getString(R.string.desk_app_dpi_compact) to { DesktopController.setAppDpiScale(window.id, 0.75f) },
                                             context.getString(R.string.desk_app_dpi_normal) to { DesktopController.setAppDpiScale(window.id, 1f) },
                                             context.getString(R.string.desk_app_dpi_large) to { DesktopController.setAppDpiScale(window.id, 1.25f) },
+                                            context.getString(
+                                                if (DesktopController.appLaunchMaximized(window.app.component.packageName)) {
+                                                    R.string.desk_app_auto_max_checked
+                                                } else {
+                                                    R.string.desk_app_auto_max
+                                                },
+                                            ) to { DesktopController.toggleAppLaunchMaximized(window.id) },
+                                            context.getString(R.string.desk_app_reset_profile) to { DesktopController.resetAppProfile(window.id) },
                                             "" to {},
                                             context.getString(R.string.desk_win_close) to { DesktopController.close(window.id) },
                                         ),
@@ -2846,4 +2968,177 @@ private fun DrawScope.drawBatteryGlyph(color: Color, level: Float, charging: Boo
         size = Size((body.width - w * 3) * level.coerceIn(0f, 1f), body.height - w * 3),
         cornerRadius = CornerRadius(1.2.dp.toPx()),
     )
+}
+
+@Composable
+private fun MissionControlOverlay(
+    allWindows: List<AppWindow>,
+    activeWorkspace: Int,
+    onSelectWorkspace: (Int) -> Unit,
+    onFocusWindow: (AppWindow) -> Unit,
+    onMoveWindow: (Int, Int) -> Unit,
+    onCloseWindow: (Int) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val activeList = remember(allWindows, activeWorkspace) {
+        allWindows.filter { it.workspace == activeWorkspace }
+    }
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Color(0xCC090A0D))
+            .pointerInput(Unit) {
+                detectTapGestures { onDismiss() }
+            }
+            .padding(horizontal = 36.dp, vertical = 28.dp),
+    ) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .padding(bottom = 52.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp),
+        ) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(R.string.desk_mission_control),
+                    color = DesktopTheme.text,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    for (ws in 0 until DesktopController.WORKSPACE_COUNT) {
+                        val selected = ws == activeWorkspace
+                        val count = allWindows.count { it.workspace == ws }
+                        Box(
+                            Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (selected) DesktopTheme.accent else DesktopTheme.card)
+                                .border(
+                                    1.dp,
+                                    if (selected) DesktopTheme.accentBright else DesktopTheme.borderLight,
+                                    RoundedCornerShape(10.dp),
+                                )
+                                .clickable { onSelectWorkspace(ws) }
+                                .padding(horizontal = 14.dp, vertical = 8.dp),
+                        ) {
+                            Text(
+                                text = "${stringResource(R.string.desk_workspace_label, ws + 1)} ($count)",
+                                color = Color.White,
+                                fontSize = 13.sp,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                            )
+                        }
+                    }
+                    Box(
+                        Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(DesktopTheme.card)
+                            .border(1.dp, DesktopTheme.borderLight, RoundedCornerShape(10.dp))
+                            .clickable { onDismiss() }
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                    ) {
+                        Text(stringResource(R.string.desk_close), color = DesktopTheme.textDim, fontSize = 13.sp)
+                    }
+                }
+            }
+
+            if (activeList.isEmpty()) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text(
+                        text = stringResource(R.string.desk_mission_control_empty, activeWorkspace + 1),
+                        color = DesktopTheme.textDim,
+                        fontSize = 15.sp,
+                    )
+                }
+            } else {
+                Column(
+                    Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    activeList.chunked(3).forEach { rowWindows ->
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        ) {
+                            rowWindows.forEach { win ->
+                                Column(
+                                    Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(DesktopTheme.panelGlass)
+                                        .border(1.dp, DesktopTheme.borderActive, RoundedCornerShape(14.dp))
+                                        .clickable { onFocusWindow(win) }
+                                        .padding(14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    Row(
+                                        Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(
+                                            text = win.app.label,
+                                            color = DesktopTheme.text,
+                                            fontSize = 14.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        Box(
+                                            Modifier
+                                                .clip(RoundedCornerShape(6.dp))
+                                                .background(Color(0x28FF453A))
+                                                .clickable { onCloseWindow(win.id) }
+                                                .padding(horizontal = 8.dp, vertical = 3.dp),
+                                        ) {
+                                            Text("x", color = Color(0xFFFF6961), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                    Text(
+                                        text = "${win.width}x${win.height} - ${win.app.component.packageName}",
+                                        color = DesktopTheme.textDim,
+                                        fontSize = 11.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        for (targetWs in 0 until DesktopController.WORKSPACE_COUNT) {
+                                            val here = targetWs == win.workspace
+                                            Box(
+                                                Modifier
+                                                    .clip(RoundedCornerShape(6.dp))
+                                                    .background(if (here) DesktopTheme.accent else DesktopTheme.card)
+                                                    .clickable { if (!here) onMoveWindow(win.id, targetWs) }
+                                                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                                            ) {
+                                                Text(
+                                                    text = "D${targetWs + 1}",
+                                                    color = Color.White,
+                                                    fontSize = 11.sp,
+                                                    fontWeight = FontWeight.Medium,
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            repeat(3 - rowWindows.size) {
+                                Spacer(Modifier.weight(1f))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }

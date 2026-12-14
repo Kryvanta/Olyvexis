@@ -49,6 +49,8 @@ data class AppWindow(
     /** Virtual display buffer dimensions matching the active display/surface. */
     val bufferWidth: Int = width,
     val bufferHeight: Int = height,
+    /** Virtual workspace index (0..3). */
+    val workspace: Int = 0,
 )
 
 /** Saved window placement inside a workspace layout preset. */
@@ -71,6 +73,7 @@ object DesktopController {
     private const val TAG = "Olyvexis/Desktop"
     private const val PREFS = "desktop_prefs"
     const val MAX_WINDOWS = 6
+    const val WORKSPACE_COUNT = 4
 
     @Volatile var density = 1f
 
@@ -112,6 +115,8 @@ object DesktopController {
     private val _windows = MutableStateFlow<List<AppWindow>>(emptyList())
     val windows: StateFlow<List<AppWindow>> = _windows.asStateFlow()
     val presets = MutableStateFlow<List<WorkspacePreset>>(emptyList())
+    val activeWorkspace = MutableStateFlow(0)
+    val missionControlOpen = MutableStateFlow(false)
 
     val drawerOpen = MutableStateFlow(false)
     val spotlightOpen = MutableStateFlow(false)
@@ -274,7 +279,9 @@ object DesktopController {
     /** Keys [metaShortcut] acts on; Ctrl+Alt+one of these stands in for Win+key. */
     val shortcutKeys = setOf(
         KeyEvent.KEYCODE_SPACE, KeyEvent.KEYCODE_SLASH, KeyEvent.KEYCODE_V, KeyEvent.KEYCODE_S,
-        KeyEvent.KEYCODE_R, KeyEvent.KEYCODE_D, KeyEvent.KEYCODE_TAB, KeyEvent.KEYCODE_DPAD_UP,
+        KeyEvent.KEYCODE_R, KeyEvent.KEYCODE_D, KeyEvent.KEYCODE_TAB, KeyEvent.KEYCODE_W,
+        KeyEvent.KEYCODE_1, KeyEvent.KEYCODE_2, KeyEvent.KEYCODE_3, KeyEvent.KEYCODE_4,
+        KeyEvent.KEYCODE_DPAD_UP,
         KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
     )
 
@@ -312,7 +319,12 @@ object DesktopController {
             KeyEvent.KEYCODE_S -> if (shift) ScreenCapture.screenshot()
             KeyEvent.KEYCODE_R -> if (shift) ScreenCapture.toggleRecording()
             KeyEvent.KEYCODE_D -> minimizeAll()
-            KeyEvent.KEYCODE_TAB -> cycle()
+            KeyEvent.KEYCODE_W -> toggleOverlay(missionControlOpen)
+            KeyEvent.KEYCODE_1 -> switchWorkspace(0)
+            KeyEvent.KEYCODE_2 -> switchWorkspace(1)
+            KeyEvent.KEYCODE_3 -> switchWorkspace(2)
+            KeyEvent.KEYCODE_4 -> switchWorkspace(3)
+            KeyEvent.KEYCODE_TAB -> if (shift) toggleOverlay(missionControlOpen) else cycle()
             KeyEvent.KEYCODE_DPAD_UP -> top?.let { snap(it.id, Snap.Top) }
             // Like Win+Down: a maximized or snapped window is restored first, then minimized.
             KeyEvent.KEYCODE_DPAD_DOWN -> top?.let { if (it.restoreBounds != null) toggleMaximize(it.id) else minimize(it.id) }
@@ -321,7 +333,30 @@ object DesktopController {
         }
     }
 
-    fun visibleWindows(list: List<AppWindow> = _windows.value): List<AppWindow> = list
+    internal fun clampWorkspace(index: Int): Int = DesktopWorkspaces.clamp(index)
+
+    internal fun filterWindowsForWorkspace(list: List<AppWindow>, workspace: Int): List<AppWindow> =
+        DesktopWorkspaces.filterForWorkspace(list, workspace)
+
+    fun visibleWindows(list: List<AppWindow> = _windows.value): List<AppWindow> =
+        filterWindowsForWorkspace(list, activeWorkspace.value)
+
+    fun switchWorkspace(index: Int) {
+        val target = clampWorkspace(index)
+        if (target == activeWorkspace.value) return
+        closeOverlays()
+        activeWorkspace.value = target
+        showToast(str(R.string.desk_workspace_label, target + 1))
+    }
+
+    fun moveWindowToWorkspace(windowId: Int, targetWorkspace: Int) {
+        val target = clampWorkspace(targetWorkspace)
+        val win = find(windowId) ?: return
+        if (win.workspace == target) return
+        update(windowId) { it.copy(workspace = target, minimized = false) }
+        if (target == activeWorkspace.value) focus(windowId)
+        showToast(str(R.string.desk_moved_to_workspace, win.app.label, target + 1))
+    }
 
     private fun str(resId: Int, vararg args: Any): String =
         appContext?.getString(resId, *args) ?: args.firstOrNull()?.toString().orEmpty()
@@ -354,6 +389,48 @@ object DesktopController {
         prefs?.edit()?.putFloat("dpi_${window.app.component.packageName}", s)?.apply()
         commitResize(windowId)
         showToast("${window.app.label}: ${(s * 100).toInt()}%")
+    }
+
+    fun appLaunchMaximized(pkg: String): Boolean =
+        prefs?.getBoolean("max_$pkg", false) ?: false
+
+    fun toggleAppLaunchMaximized(windowId: Int) {
+        val window = find(windowId) ?: return
+        val pkg = window.app.component.packageName
+        val next = !appLaunchMaximized(pkg)
+        prefs?.edit()?.putBoolean("max_$pkg", next)?.apply()
+        if (next && window.restoreBounds == null) {
+            toggleMaximize(windowId)
+        } else if (!next && window.restoreBounds != null) {
+            toggleMaximize(windowId)
+        }
+        showToast(
+            str(
+                if (next) R.string.desk_app_auto_max_on else R.string.desk_app_auto_max_off,
+                window.app.label,
+            ),
+        )
+    }
+
+    fun resetAppProfile(windowId: Int) {
+        val window = find(windowId) ?: return
+        val pkg = window.app.component.packageName
+        prefs?.edit()
+            ?.remove("bounds_$pkg")
+            ?.remove("dpi_$pkg")
+            ?.remove("max_$pkg")
+            ?.apply()
+        val maxW = desktopWidth.coerceAtLeast(MIN_WIDTH)
+        val maxH = (workAreaHeight - TITLE_BAR).coerceAtLeast(MIN_HEIGHT)
+        val w = even((desktopWidth * 0.56).toInt().coerceIn(MIN_WIDTH, maxW))
+        val h = even((workAreaHeight * 0.68).toInt().coerceIn(MIN_HEIGHT, maxH))
+        val x = ((desktopWidth - w) / 2).coerceAtLeast(0)
+        val y = ((workAreaHeight - h - TITLE_BAR) / 2).coerceAtLeast(0)
+        update(windowId) {
+            it.copy(x = x, y = y, width = w, height = h, restoreBounds = null)
+        }
+        commitResize(windowId)
+        showToast(str(R.string.desk_app_profile_reset, window.app.label))
     }
 
     fun saveCurrentPreset(rawName: String) {
@@ -588,7 +665,7 @@ object DesktopController {
 
     fun hasOpenOverlay(): Boolean =
         drawerOpen.value || spotlightOpen.value || shortcutsOpen.value || settingsOpen.value ||
-            clipboardOpen.value || contextMenu.value != null || quickPanelOpen.value
+            clipboardOpen.value || missionControlOpen.value || contextMenu.value != null || quickPanelOpen.value
 
     fun closeOverlays() {
         drawerOpen.value = false
@@ -596,6 +673,7 @@ object DesktopController {
         shortcutsOpen.value = false
         settingsOpen.value = false
         clipboardOpen.value = false
+        missionControlOpen.value = false
         quickPanelOpen.value = false
         contextMenu.value = null
     }
@@ -754,6 +832,9 @@ object DesktopController {
 
         val existing = _windows.value.firstOrNull { it.app.component.packageName == pkg }
         if (existing != null) {
+            if (existing.workspace != activeWorkspace.value) {
+                activeWorkspace.value = existing.workspace
+            }
             focus(existing.id)
             return
         }
@@ -764,6 +845,7 @@ object DesktopController {
         }
 
         val saved = loadBounds(pkg)
+        val launchMax = appLaunchMaximized(pkg)
         _windows.update { list ->
             val n = list.size
             val maxW = desktopWidth.coerceAtLeast(MIN_WIDTH)
@@ -774,7 +856,23 @@ object DesktopController {
             val h = even((saved?.getOrNull(3) ?: defaultH).coerceIn(MIN_HEIGHT, maxH))
             val x = (saved?.getOrNull(0) ?: (44 + 34 * n)).coerceIn(0, (desktopWidth - w).coerceAtLeast(0))
             val y = (saved?.getOrNull(1) ?: (28 + 30 * n)).coerceIn(0, (workAreaHeight - h - TITLE_BAR).coerceAtLeast(0))
-            list + AppWindow(ids.getAndIncrement(), app, x, y, w, h, z = topZ(list) + 1)
+            val ws = activeWorkspace.value
+            val win = if (launchMax) {
+                AppWindow(
+                    id = ids.getAndIncrement(),
+                    app = app,
+                    x = 0,
+                    y = 0,
+                    width = even(maxW),
+                    height = even(maxH),
+                    z = topZ(list) + 1,
+                    restoreBounds = listOf(x, y, w, h),
+                    workspace = ws,
+                )
+            } else {
+                AppWindow(ids.getAndIncrement(), app, x, y, w, h, z = topZ(list) + 1, workspace = ws)
+            }
+            list + win
         }
     }
 
@@ -1070,7 +1168,8 @@ object DesktopController {
     }
 
     fun minimizeAll() {
-        _windows.update { list -> list.map { it.copy(minimized = true) } }
+        val ws = activeWorkspace.value
+        _windows.update { list -> list.map { if (it.workspace == ws) it.copy(minimized = true) else it } }
         quickPanelOpen.value = false
     }
 

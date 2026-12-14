@@ -129,6 +129,7 @@ private fun SettingRow(icon: ImageVector, title: String, onClick: (() -> Unit)? 
 fun LaptopSheet(state: StreamState, onStart: () -> Unit, onStop: () -> Unit, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val quality by StreamSession.quality.collectAsState()
+    val targetFps by StreamSession.targetFps.collectAsState()
     LaunchedEffect(Unit) { StreamSession.initPrefs(context) }
     PhoneSheet(stringResource(R.string.sheet_laptop_title), onDismiss) {
         when (state) {
@@ -143,6 +144,7 @@ fun LaptopSheet(state: StreamState, onStart: () -> Unit, onStop: () -> Unit, onD
                 Spacer(Modifier.height(6.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf(
+                        StreamQuality.Ultra to R.string.stream_quality_ultra,
                         StreamQuality.Auto to R.string.stream_quality_auto,
                         StreamQuality.Balanced to R.string.stream_quality_balanced,
                         StreamQuality.Smooth to R.string.stream_quality_smooth,
@@ -160,10 +162,34 @@ fun LaptopSheet(state: StreamState, onStart: () -> Unit, onStop: () -> Unit, onD
                             Text(
                                 stringResource(labelRes),
                                 color = if (active) Color.White else DeskColors.TextCaption,
-                                fontSize = 12.sp,
+                                fontSize = 11.sp,
                                 fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                Text(stringResource(R.string.stream_fps_label), color = DeskColors.TextCaption, fontSize = 12.sp)
+                Spacer(Modifier.height(6.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(60 to R.string.stream_fps_60, 30 to R.string.stream_fps_30).forEach { (fps, labelRes) ->
+                        val active = targetFps == fps
+                        Box(
+                            Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(DeskRadius.Control))
+                                .background(if (active) DeskColors.Accent else RowColor)
+                                .clickable { StreamSession.setTargetFps(context, fps) }
+                                .padding(vertical = 8.dp, horizontal = 4.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                stringResource(labelRes),
+                                color = if (active) Color.White else DeskColors.TextCaption,
+                                fontSize = 12.sp,
+                                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
                             )
                         }
                     }
@@ -298,6 +324,44 @@ fun LaptopSheet(state: StreamState, onStart: () -> Unit, onStop: () -> Unit, onD
                     if (state.urls.any { it.startsWith("https://") }) {
                         Spacer(Modifier.height(10.dp))
                         Text(stringResource(R.string.sheet_laptop_cert_hint), color = DeskColors.TextCaption, fontSize = 12.sp)
+                    }
+                    Spacer(Modifier.height(14.dp))
+                    Text(stringResource(R.string.sheet_laptop_usb_title), color = DeskColors.TextCaption, fontSize = 12.sp)
+                    Spacer(Modifier.height(6.dp))
+                    val usbCmd = state.usbReverseCommand
+                    val usbUrl = state.usbLocalUrl
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(usbCmd to "Olyvexis ADB", usbUrl to "Olyvexis USB URL").forEach { (value, label) ->
+                            val isCopied = copiedUrl == value
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(DeskRadius.Control))
+                                    .background(RowColor)
+                                    .clickable {
+                                        val clipboard = context.getSystemService(ClipboardManager::class.java)
+                                        clipboard?.setPrimaryClip(ClipData.newPlainText(label, value))
+                                        copiedUrl = value
+                                    }
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    value,
+                                    color = DeskColors.TextPrimary,
+                                    fontSize = 12.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    stringResource(if (isCopied) R.string.sheet_laptop_copied else R.string.sheet_laptop_copy),
+                                    color = if (isCopied) DeskColors.Success else DeskColors.Accent,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+                        }
                     }
                     Spacer(Modifier.height(14.dp))
                     Row(

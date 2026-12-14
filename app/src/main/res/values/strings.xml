@@ -278,9 +278,14 @@
     <string name="desk_close">Close</string>
     <string name="desk_no_app_match">No app named “%1$s”</string>
     <string name="stream_quality_label">Stream quality</string>
-    <string name="stream_quality_auto">Auto (1080p)</string>
-    <string name="stream_quality_balanced">Balanced (720p)</string>
-    <string name="stream_quality_smooth">Smooth (Low)</string>
+    <string name="stream_quality_ultra">1440p</string>
+    <string name="stream_quality_auto">1080p</string>
+    <string name="stream_quality_balanced">720p</string>
+    <string name="stream_quality_smooth">Smooth</string>
+    <string name="stream_fps_label">Frame rate</string>
+    <string name="stream_fps_60">60 fps (Fluid)</string>
+    <string name="stream_fps_30">30 fps (Power saver)</string>
+    <string name="sheet_laptop_usb_title">USB cable (zero Wi-Fi lag via ADB reverse):</string>
     <string name="desk_settings_multitasking">Multitasking</string>
     <string name="desk_settings_privacy_lock">Privacy &amp; Lock</string>
     <string name="desk_settings_about">About</string>
@@ -313,6 +318,12 @@
     <string name="desk_app_dpi_compact">App density: Compact (75%)</string>
     <string name="desk_app_dpi_normal">App density: Normal (100%)</string>
     <string name="desk_app_dpi_large">App density: Large (125%)</string>
+    <string name="desk_app_auto_max">Always open maximized</string>
+    <string name="desk_app_auto_max_checked">Always open maximized (On)</string>
+    <string name="desk_app_auto_max_on">%1$s will open maximized</string>
+    <string name="desk_app_auto_max_off">%1$s will open in a window</string>
+    <string name="desk_app_reset_profile">Reset app layout &amp; DPI</string>
+    <string name="desk_app_profile_reset">Reset layout and DPI for %1$s</string>
     <string name="desk_layouts_title">Saved layouts</string>
     <string name="desk_layout_hint">Layout name (e.g. Work)</string>
     <string name="desk_layout_save">Save current</string>
@@ -398,4 +409,13 @@
     <string name="desk_search_quick">Quick searches</string>
     <string name="desk_search_top_apps">Top apps</string>
     <string name="desk_search_best_match">Best match</string>
+    <string name="desk_workspace_label">Desktop %1$d</string>
+    <string name="desk_moved_to_workspace">Moved %1$s to Desktop %2$d</string>
+    <string name="desk_move_to_workspace">Move to Desktop %1$d</string>
+    <string name="desk_mission_control">Mission Control</string>
+    <string name="desk_mission_control_empty">No open windows on Desktop %1$d</string>
+    <string name="desk_win_snap_tl">Snap top-left</string>
+    <string name="desk_win_snap_tr">Snap top-right</string>
+    <string name="desk_win_snap_bl">Snap bottom-left</string>
+    <string name="desk_win_snap_br">Snap bottom-right</string>
 </resources>

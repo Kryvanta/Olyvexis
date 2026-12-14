@@ -7,13 +7,13 @@
   <style>
     :root {
       color-scheme: dark;
-      --bg: #000000;
-      --glass: rgba(16, 16, 16, 0.90);
-      --border: #262626;
+      --bg: #090A0D;
+      --glass: rgba(18, 20, 26, 0.86);
+      --border: rgba(255, 255, 255, 0.14);
       --accent: #0A84FF;
       --accent-bright: #409CFF;
       --text: #FFFFFF;
-      --muted: #ABABAB;
+      --muted: #9EA6B8;
       --success: #30D158;
       --danger: #FF453A;
     }
@@ -165,6 +165,8 @@
     <button id="httpsBtn" class="hud-btn hud-extra" style="display:none">Enable HTTPS</button>
     <button id="backBtn" class="hud-btn hud-extra" title="Back">Back</button>
     <button id="searchBtn" class="hud-btn hud-extra" title="Spotlight">Search</button>
+    <button id="mcBtn" class="hud-btn hud-extra" title="Mission Control">Workspaces</button>
+    <button id="lockBtn" class="hud-btn hud-extra" title="Pointer Lock">Lock Mouse</button>
     <button id="audioBtn" class="hud-btn hud-extra">Sound</button>
     <button id="clipBtn" class="hud-btn hud-extra">Clip</button>
     <button id="filesBtn" class="hud-btn hud-extra">Files</button>
@@ -678,6 +680,29 @@
     let activePointer = null;
     let pendingMove = null;
     let moveFrame = 0;
+    let lockedPos = { x: 0.5, y: 0.5 };
+    const lockBtn = document.getElementById('lockBtn');
+
+    function isPointerLocked() {
+      return document.pointerLockElement === picture;
+    }
+    document.addEventListener('pointerlockchange', () => {
+      const locked = isPointerLocked();
+      lockBtn.classList.toggle('active', locked);
+      lockBtn.textContent = locked ? (IS_VI ? 'Đã khoá chuột (Esc)' : 'Mouse Locked (Esc)') : (IS_VI ? 'Khoá chuột' : 'Lock Mouse');
+    });
+    lockBtn.addEventListener('click', () => {
+      if (isPointerLocked()) {
+        document.exitPointerLock?.();
+      } else {
+        picture.requestPointerLock?.();
+        focusKbd();
+      }
+    });
+    document.getElementById('mcBtn').addEventListener('click', () => {
+      send({ t: 'action', name: 'mission_control' });
+      focusKbd();
+    });
 
     function flushMove() {
       if (moveFrame) cancelAnimationFrame(moveFrame);
@@ -699,23 +724,32 @@
 
     picture.addEventListener('pointerdown', e => {
       autoEnableAudioIfNeeded();
-      const p = toDesktop(e);
+      const p = isPointerLocked() ? { x: lockedPos.x, y: lockedPos.y, inside: true } : toDesktop(e);
       if (!p.inside || activePointer !== null || retryBox.style.display === 'flex') return;
       activePointer = e.pointerId;
-      picture.setPointerCapture(e.pointerId);
+      if (!isPointerLocked()) picture.setPointerCapture(e.pointerId);
       e.preventDefault();
       focusKbd();
       sendPointer('down', e, p);
     });
     picture.addEventListener('pointermove', e => {
       if (retryBox.style.display === 'flex' || (activePointer !== null && activePointer !== e.pointerId)) return;
+      if (isPointerLocked()) {
+        const W = screenInfo?.width || 1920;
+        const H = screenInfo?.height || 1080;
+        lockedPos.x = Math.min(1, Math.max(0, lockedPos.x + (e.movementX || 0) / W));
+        lockedPos.y = Math.min(1, Math.max(0, lockedPos.y + (e.movementY || 0) / H));
+        sendPointer('move', e, lockedPos);
+        return;
+      }
       const p = toDesktop(e);
       if (p.inside || activePointer !== null) sendPointer('move', e, p);
     });
     picture.addEventListener('pointerup', e => {
       if (activePointer !== e.pointerId) return;
       activePointer = null;
-      sendPointer('up', e, toDesktop(e));
+      const p = isPointerLocked() ? { x: lockedPos.x, y: lockedPos.y, inside: true } : toDesktop(e);
+      sendPointer('up', e, p);
     });
     function cancelPointer() {
       if (activePointer === null) return;
