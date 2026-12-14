@@ -256,12 +256,6 @@ class BrowserInput(
             }
             return true
         }
-        if (DesktopController.lockOpen.value) {
-            if (down && (keyCode == KeyEvent.KEYCODE_ENTER || keyCode == KeyEvent.KEYCODE_SPACE)) {
-                DesktopController.lockOpen.value = false
-            }
-            return true
-        }
         val top = DesktopController.topWindow()
         if (metaDown || mods and 8 != 0) {
             if (down) {
@@ -389,7 +383,7 @@ class BrowserInput(
         handleWheel(cursorX, cursorY, dx.toDouble(), dy.toDouble())
     }
 
-    /** Pinch zoom at the cursor: a two-finger touch on the window under it (iDesk zooms the page the same way). */
+    /** Pinch zoom at the cursor: a two-finger touch on the window under it. */
     fun pinch(phase: PinchPhase, scale: Float) {
         DesktopController.pinch(cursorX, cursorY, phase, scale)
     }

@@ -44,8 +44,9 @@
     <string name="sheet_laptop_start">Start streaming</string>
     <string name="sheet_laptop_starting">Creating desktop...</string>
     <string name="sheet_laptop_open_url">Open this address in your laptop browser:</string>
+    <string name="sheet_laptop_pin_label">Pairing PIN</string>
     <string name="sheet_laptop_no_ip">Phone is not connected to Wi-Fi or Hotspot.</string>
-    <string name="sheet_laptop_open_access_warning">Anyone on this network can view and control your desktop while streaming is on.</string>
+    <string name="sheet_laptop_open_access_warning">Protected by a 6-digit pairing PIN for this session. Scan the QR code or enter the PIN in your browser.</string>
     <string name="sheet_laptop_http_warning">HTTP does not encrypt the desktop video or controls. Use a trusted network only.</string>
     <string name="sheet_laptop_copy">Copy</string>
     <string name="sheet_laptop_copied">Copied</string>
@@ -316,6 +317,11 @@
     <string name="desk_layout_hint">Layout name (e.g. Work)</string>
     <string name="desk_layout_save">Save current</string>
     <string name="desk_layouts_empty">Open windows in this workspace to save a layout preset.</string>
+    <string name="desk_layouts_copy">Copy layouts</string>
+    <string name="desk_layouts_paste">Paste layouts</string>
+    <string name="desk_layouts_copied">Layouts copied.</string>
+    <string name="desk_layouts_pasted">%1$d layouts added.</string>
+    <string name="desk_layouts_paste_invalid">The clipboard has no Olyvexis layouts.</string>
     <string name="desk_layout_preset">Layout</string>
     <string name="desk_layout_apps_count">%1$d apps</string>
     <string name="desk_layout_open">Open</string>

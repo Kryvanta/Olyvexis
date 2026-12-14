@@ -44,8 +44,9 @@
     <string name="sheet_laptop_start">Bắt đầu phát</string>
     <string name="sheet_laptop_starting">Đang tạo desktop...</string>
     <string name="sheet_laptop_open_url">Mở địa chỉ này trong trình duyệt của laptop:</string>
+    <string name="sheet_laptop_pin_label">Mã PIN ghép nối</string>
     <string name="sheet_laptop_no_ip">Điện thoại chưa nối Wi-Fi hoặc chưa bật điểm phát Wi-Fi.</string>
-    <string name="sheet_laptop_open_access_warning">Bất kỳ ai trong mạng này cũng có thể xem và điều khiển desktop khi đang phát.</string>
+    <string name="sheet_laptop_open_access_warning">Phiên phát được bảo vệ bằng mã PIN 6 chữ số. Quét mã QR hoặc nhập PIN trên trình duyệt để kết nối.</string>
     <string name="sheet_laptop_http_warning">HTTP không mã hóa hình ảnh desktop hoặc thao tác điều khiển. Chỉ dùng trên mạng đáng tin cậy.</string>
     <string name="sheet_laptop_copy">Sao chép</string>
     <string name="sheet_laptop_copied">Đã chép</string>
@@ -316,6 +317,11 @@
     <string name="desk_layout_hint">Tên bố cục (ví dụ: Làm việc)</string>
     <string name="desk_layout_save">Lưu hiện tại</string>
     <string name="desk_layouts_empty">Mở cửa sổ ở không gian này để lưu bố cục nhanh.</string>
+    <string name="desk_layouts_copy">Sao chép bố cục</string>
+    <string name="desk_layouts_paste">Dán bố cục</string>
+    <string name="desk_layouts_copied">Đã sao chép bố cục.</string>
+    <string name="desk_layouts_pasted">Đã thêm %1$d bố cục.</string>
+    <string name="desk_layouts_paste_invalid">Clipboard không có bố cục của Olyvexis.</string>
     <string name="desk_layout_preset">Bố cục</string>
     <string name="desk_layout_apps_count">%1$d ứng dụng</string>
     <string name="desk_layout_open">Mở</string>

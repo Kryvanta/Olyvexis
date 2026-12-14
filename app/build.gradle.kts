@@ -15,7 +15,7 @@ android {
         minSdk = 30 // Android 11
         targetSdk = 35
         versionCode = (project.findProperty("versionCode") as String?)?.toIntOrNull() ?: 1
-        versionName = (project.findProperty("versionName") as String?) ?: "0.3.22"
+        versionName = (project.findProperty("versionName") as String?) ?: "0.4.0"
     }
 
     signingConfigs {
@@ -47,6 +47,10 @@ android {
         aidl = true
         buildConfig = true
     }
+
+    testOptions {
+        unitTests.isReturnDefaultValues = true
+    }
 }
 
 dependencies {
@@ -61,6 +65,8 @@ dependencies {
 
     implementation(libs.shizuku.api)
     implementation(libs.shizuku.provider)
+
+    testImplementation("junit:junit:4.13.2")
 }
 
 kotlin {

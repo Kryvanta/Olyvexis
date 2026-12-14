@@ -91,7 +91,6 @@ class DesktopActivity : ComponentActivity() {
                 if (host.homeDisplayId != displayId || host.isFinishing || host.movedAway() ||
                     !host.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
                 ) return@post
-                DesktopController.touchInteraction()
                 reusableCoords[0].apply {
                     clear()
                     this.x = x
@@ -159,9 +158,6 @@ class DesktopActivity : ComponentActivity() {
         super.onConfigurationChanged(newConfig)
         if (movedAway()) finish()
     }
-
-    override fun dispatchGenericMotionEvent(ev: MotionEvent): Boolean =
-        dev.kryvanta.olyvexis.input.GamepadInput.onMotion(ev) || super.dispatchGenericMotionEvent(ev)
 
     override fun onResume() {
         super.onResume()
@@ -291,8 +287,6 @@ class DesktopActivity : ComponentActivity() {
      */
     @SuppressLint("RestrictedApi")
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        DesktopController.touchInteraction()
-        if (dev.kryvanta.olyvexis.input.GamepadInput.onKey(event)) return true
         val code = event.keyCode
         val down = event.action == KeyEvent.ACTION_DOWN
         val isMetaKey = code == KeyEvent.KEYCODE_META_LEFT || code == KeyEvent.KEYCODE_META_RIGHT
@@ -300,12 +294,6 @@ class DesktopActivity : ComponentActivity() {
             if (down && event.repeatCount == 0) metaUsedWithOther = false
             if (!down && !metaUsedWithOther) {
                 DesktopController.drawerOpen.value = !DesktopController.drawerOpen.value
-            }
-            return true
-        }
-        if (DesktopController.lockOpen.value) {
-            if (down && (code == KeyEvent.KEYCODE_ENTER || code == KeyEvent.KEYCODE_SPACE)) {
-                DesktopController.lockOpen.value = false
             }
             return true
         }
@@ -418,10 +406,13 @@ internal fun AppSurface(window: AppWindow) {
                     }
 
                     override fun onSurfaceTextureDestroyed(texture: SurfaceTexture): Boolean {
-                        DesktopController.detachSurface(window.id)
-                        surface?.release()
+                        val toRelease = surface
                         surface = null
-                        return true
+                        DesktopController.detachSurface(window.id) {
+                            toRelease?.release()
+                            texture.release()
+                        }
+                        return false
                     }
 
                     override fun onSurfaceTextureUpdated(texture: SurfaceTexture) = Unit

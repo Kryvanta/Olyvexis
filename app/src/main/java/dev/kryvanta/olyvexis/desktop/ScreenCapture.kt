@@ -34,7 +34,7 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * Screenshots and screen recordings of the desktop (iDesk's ScreenRecorder): the Shizuku shell mirrors the desktop
+ * Screenshots and screen recordings of the desktop: the Shizuku shell mirrors the desktop
  * display into an ImageReader (screenshot to Pictures/Olyvexis) or an H.264 encoder (recording to Movies/Olyvexis).
  * Needs Android 14+ for display mirroring. Video only, no sound.
  */

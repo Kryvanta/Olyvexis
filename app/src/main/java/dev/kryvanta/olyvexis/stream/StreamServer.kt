@@ -10,6 +10,10 @@ import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.net.SocketException
+import java.net.URLDecoder
+import java.nio.charset.StandardCharsets
+import java.security.MessageDigest
+import java.security.SecureRandom
 import java.util.ArrayDeque
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
@@ -29,12 +33,14 @@ import kotlin.concurrent.thread
  *   providing a Secure Context so WebCodecs works over Wi-Fi after accepting the warning once.
  */
 class StreamServer(
-    private val assets: AssetManager,
+    private val assets: AssetManager?,
     private var width: Int,
     private var height: Int,
     /** Preferred port; tries subsequent ports if busy. Actual bound port is in [port] after [start]. */
     private val preferredPort: Int = DEFAULT_PORT,
     private val sslContext: SSLContext? = null,
+    val pairingPin: String = generatePin(),
+    private val nowMs: () -> Long = System::currentTimeMillis,
     private val onKeyFrameNeeded: () -> Unit,
     private val onClientsChanged: (Int) -> Unit,
     private val onClientMessage: (String) -> Unit = {},
@@ -45,6 +51,7 @@ class StreamServer(
 ) {
     companion object {
         const val DEFAULT_PORT = 8765
+        const val PIN_COOKIE_NAME = "olyvexis_pin"
         private const val TAG = "Olyvexis/Server"
         private const val FLAG_KEY = 2
         private const val FLAG_AUDIO = 4
@@ -54,10 +61,38 @@ class StreamServer(
         private const val AUDIO_QUEUE = 4
         private const val MAX_CONNECTIONS = 16
         private const val MAX_HANDSHAKES = 8
+        private const val MAX_HEADERS = 64
+        private const val MAX_AUTH_BODY_BYTES = 1024
         private const val HANDSHAKE_TIMEOUT_MS = 5_000
         private const val CLIENT_TIMEOUT_MS = 30_000
         private const val WRITE_TIMEOUT_MS = 10_000L
+        internal const val MAX_PIN_FAILURES = 5
+        internal const val PIN_LOCKOUT_MS = 60_000L
+        private val secureRandom = SecureRandom()
+
+        fun generatePin(): String = "%06d".format(secureRandom.nextInt(1_000_000))
+
+        internal fun constantTimeEquals(a: String, b: String): Boolean =
+            MessageDigest.isEqual(
+                a.toByteArray(StandardCharsets.UTF_8),
+                b.toByteArray(StandardCharsets.UTF_8),
+            )
+
+        internal fun extractCookie(cookieHeader: String?, name: String): String? {
+            if (cookieHeader.isNullOrBlank()) return null
+            for (part in cookieHeader.split(';')) {
+                val trimmed = part.trim()
+                val eq = trimmed.indexOf('=')
+                if (eq > 0 && trimmed.substring(0, eq).trim() == name) {
+                    return trimmed.substring(eq + 1).trim()
+                }
+            }
+            return null
+        }
     }
+
+    private data class PinAttemptState(val failures: Int, val lockedUntilMs: Long)
+    private val failedPinAttempts = ConcurrentHashMap<String, PinAttemptState>()
 
     private var serverSocket: ServerSocket? = null
     private var tlsServerSocket: SSLServerSocket? = null
@@ -260,6 +295,55 @@ class StreamServer(
         onAudioDemandChanged(needed)
     }
 
+    internal fun verifyPin(candidate: String?): Boolean {
+        if (candidate.isNullOrEmpty() || pairingPin.isEmpty()) return false
+        return constantTimeEquals(candidate.trim(), pairingPin)
+    }
+
+    internal fun isPinLockedOut(ip: String): Boolean {
+        val state = failedPinAttempts[ip] ?: return false
+        val now = nowMs()
+        if (state.lockedUntilMs > now) return true
+        if (state.lockedUntilMs != 0L) failedPinAttempts.remove(ip, state)
+        return false
+    }
+
+    internal fun recordPinFailure(ip: String): Boolean {
+        val now = nowMs()
+        if (failedPinAttempts.size > 256) {
+            failedPinAttempts.entries.removeIf { it.value.lockedUntilMs in 1..now }
+        }
+        val updated = failedPinAttempts.compute(ip) { _, prev ->
+            val currentFails = if (prev != null && (prev.lockedUntilMs == 0L || prev.lockedUntilMs > now)) {
+                prev.failures
+            } else {
+                0
+            }
+            val nextFails = currentFails + 1
+            if (nextFails >= MAX_PIN_FAILURES) {
+                PinAttemptState(nextFails, now + PIN_LOCKOUT_MS)
+            } else {
+                PinAttemptState(nextFails, 0L)
+            }
+        }
+        return updated != null && updated.lockedUntilMs > now
+    }
+
+    private fun clearPinFailures(ip: String) {
+        failedPinAttempts.remove(ip)
+    }
+
+    private fun suppliedPin(request: Request): String? {
+        queryParam(request.query, "pin")?.let { raw ->
+            return runCatching { URLDecoder.decode(raw, StandardCharsets.UTF_8.name()) }.getOrDefault(raw)
+        }
+        request.headers["x-olyvexis-pin"]?.let { return it }
+        return extractCookie(request.headers["cookie"], PIN_COOKIE_NAME)
+    }
+
+    private fun pinCookieHeader(): String =
+        "$PIN_COOKIE_NAME=$pairingPin; HttpOnly; SameSite=Strict; Path=/"
+
     private fun handle(socket: Socket) {
         if (!handshakeSlots.tryAcquire()) return
         var handshakeHeld = true
@@ -271,6 +355,65 @@ class StreamServer(
             val input = BufferedInputStream(socket.getInputStream())
             val output = socket.getOutputStream()
             val request = readRequest(input) ?: return socket.close()
+            val clientIp = socket.inetAddress?.hostAddress ?: "unknown"
+            val isIndexPage = (request.path == "/" || request.path == "/index.html") &&
+                (request.method == "GET" || request.method == "HEAD")
+
+            if (request.path == "/api/auth" && request.method == "POST") {
+                handleAuth(input, output, request, clientIp)
+                socket.close()
+                return
+            }
+
+            if (isIndexPage) {
+                val queryPin = queryParam(request.query, "pin")?.let { raw ->
+                    runCatching { URLDecoder.decode(raw, StandardCharsets.UTF_8.name()) }.getOrDefault(raw)
+                }
+                if (queryPin != null) {
+                    if (isPinLockedOut(clientIp)) {
+                        sendPinPage(output, 429, "Too Many Requests", "Too many failed attempts. Try again in 60 seconds.")
+                    } else if (verifyPin(queryPin)) {
+                        clearPinFailures(clientIp)
+                        serveFile(output, request, setCookie = pinCookieHeader())
+                    } else {
+                        val locked = recordPinFailure(clientIp)
+                        if (locked) {
+                            sendPinPage(output, 429, "Too Many Requests", "Too many failed attempts. Try again in 60 seconds.")
+                        } else {
+                            sendPinPage(output, 401, "Unauthorized", "Invalid PIN. Check the 6-digit PIN on your phone.")
+                        }
+                    }
+                    socket.close()
+                    return
+                }
+                val token = suppliedPin(request)
+                if (verifyPin(token)) {
+                    serveFile(output, request)
+                } else {
+                    sendPinPage(output, 200, "OK", null)
+                }
+                socket.close()
+                return
+            }
+
+            if (isPinLockedOut(clientIp)) {
+                sendBytes(output, 429, "Too Many Requests", "application/json; charset=utf-8", """{"ok":false,"error":"too many attempts"}""".toByteArray())
+                socket.close()
+                return
+            }
+
+            val token = suppliedPin(request)
+            if (!verifyPin(token)) {
+                if (!token.isNullOrEmpty() && recordPinFailure(clientIp)) {
+                    sendBytes(output, 429, "Too Many Requests", "application/json; charset=utf-8", """{"ok":false,"error":"too many attempts"}""".toByteArray())
+                } else {
+                    sendBytes(output, 401, "Unauthorized", "application/json; charset=utf-8", """{"ok":false,"error":"unauthorized"}""".toByteArray())
+                }
+                socket.close()
+                return
+            }
+            clearPinFailures(clientIp)
+
             if (request.headers["upgrade"]?.equals("websocket", ignoreCase = true) == true && request.path == "/ws") {
                 handleWebSocket(socket, input, output, request) {
                     deadline?.cancel(false)
@@ -310,6 +453,121 @@ class StreamServer(
             deadline?.cancel(false)
             if (handshakeHeld) handshakeSlots.release()
         }
+    }
+
+    private fun handleAuth(input: InputStream, output: OutputStream, request: Request, clientIp: String) {
+        if (isPinLockedOut(clientIp)) {
+            sendBytes(output, 429, "Too Many Requests", "application/json; charset=utf-8", """{"ok":false,"error":"locked"}""".toByteArray())
+            return
+        }
+        var candidate = request.headers["x-olyvexis-pin"] ?: queryParam(request.query, "pin")
+        if (candidate == null) {
+            val contentLength = (request.headers["content-length"]?.toIntOrNull() ?: 0).coerceIn(0, MAX_AUTH_BODY_BYTES)
+            if (contentLength > 0) {
+                val buf = ByteArray(contentLength)
+                var read = 0
+                while (read < contentLength) {
+                    val n = input.read(buf, read, contentLength - read)
+                    if (n < 0) break
+                    read += n
+                }
+                val raw = String(buf, 0, read, StandardCharsets.UTF_8).trim()
+                candidate = if (raw.startsWith("{")) {
+                    runCatching { org.json.JSONObject(raw).optString("pin") }.getOrNull()
+                } else {
+                    queryParam(raw, "pin")?.let {
+                        runCatching { URLDecoder.decode(it, StandardCharsets.UTF_8.name()) }.getOrDefault(it)
+                    } ?: raw
+                }
+            }
+        }
+        if (verifyPin(candidate)) {
+            clearPinFailures(clientIp)
+            sendBytes(
+                output,
+                200,
+                "OK",
+                "application/json; charset=utf-8",
+                """{"ok":true}""".toByteArray(),
+                extraHeaders = "Set-Cookie: ${pinCookieHeader()}\r\n",
+            )
+        } else {
+            val locked = recordPinFailure(clientIp)
+            if (locked) {
+                sendBytes(output, 429, "Too Many Requests", "application/json; charset=utf-8", """{"ok":false,"error":"locked"}""".toByteArray())
+            } else {
+                sendBytes(output, 401, "Unauthorized", "application/json; charset=utf-8", """{"ok":false,"error":"invalid_pin"}""".toByteArray())
+            }
+        }
+    }
+
+    private fun sendPinPage(output: OutputStream, status: Int, reason: String, errorText: String?) {
+        val errorHtml = errorText?.let { """<p id="err" class="err">$it</p>""" } ?: """<p id="err" class="err"></p>"""
+        val html = """
+            <!doctype html>
+            <html lang="en">
+            <head>
+              <meta charset="utf-8">
+              <meta name="viewport" content="width=device-width, initial-scale=1">
+              <title>Olyvexis - Enter PIN</title>
+              <style>
+                :root { color-scheme: dark; }
+                body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
+                       background: #0b0d12; color: #f5f7fb; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; }
+                .card { width: min(360px, calc(100vw - 32px)); padding: 28px 24px; border-radius: 16px;
+                        background: #141821; border: 1px solid #262c3a; box-shadow: 0 20px 50px rgba(0,0,0,.5); text-align: center; }
+                h1 { margin: 0 0 8px; font-size: 20px; font-weight: 600; }
+                p { margin: 0 0 18px; color: #9aa4b6; font-size: 13.5px; line-height: 1.45; }
+                input { width: 100%; box-sizing: border-box; padding: 12px 14px; border-radius: 10px; border: 1px solid #30384a;
+                        background: #0c0f16; color: #fff; font-size: 22px; letter-spacing: 6px; text-align: center; font-family: monospace; }
+                button { width: 100%; margin-top: 14px; padding: 12px; border: 0; border-radius: 10px;
+                         background: #0a84ff; color: #fff; font-size: 15px; font-weight: 600; cursor: pointer; }
+                button:disabled { opacity: 0.6; cursor: default; }
+                .err { min-height: 18px; margin: 12px 0 0; color: #ff6b6b; font-size: 13px; }
+              </style>
+            </head>
+            <body>
+              <form class="card" id="pinForm">
+                <h1>Olyvexis</h1>
+                <p>Enter the 6-digit pairing PIN shown on your phone.</p>
+                <input id="pin" name="pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="one-time-code" placeholder="000000" autofocus required>
+                <button id="submitBtn" type="submit">Connect</button>
+                $errorHtml
+              </form>
+              <script>
+                const form = document.getElementById('pinForm');
+                const input = document.getElementById('pin');
+                const err = document.getElementById('err');
+                const btn = document.getElementById('submitBtn');
+                form.addEventListener('submit', async e => {
+                  e.preventDefault();
+                  err.textContent = '';
+                  btn.disabled = true;
+                  try {
+                    const res = await fetch('/api/auth', {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({ pin: input.value.trim() }),
+                    });
+                    if (res.ok) {
+                      location.replace(location.pathname);
+                      return;
+                    }
+                    err.textContent = res.status === 429
+                      ? 'Too many failed attempts. Wait 60 seconds and try again.'
+                      : 'Invalid PIN. Check the 6-digit PIN on your phone.';
+                  } catch (_) {
+                    err.textContent = 'Connection error. Please try again.';
+                  } finally {
+                    btn.disabled = false;
+                    input.select();
+                  }
+                });
+              </script>
+            </body>
+            </html>
+        """.trimIndent().toByteArray(StandardCharsets.UTF_8)
+        sendBytes(output, status, reason, "text/html; charset=utf-8", html)
     }
 
     private fun handleWebSocket(socket: Socket, input: InputStream, output: OutputStream, request: Request, handshakeComplete: () -> Unit) {
@@ -373,8 +631,16 @@ class StreamServer(
         }
     }
 
-    private fun sendBytes(output: OutputStream, status: Int, reason: String, contentType: String, body: ByteArray) {
+    private fun sendBytes(
+        output: OutputStream,
+        status: Int,
+        reason: String,
+        contentType: String,
+        body: ByteArray,
+        extraHeaders: String = "",
+    ) {
         val header = "HTTP/1.1 $status $reason\r\nContent-Type: $contentType\r\nContent-Length: ${body.size}\r\n" +
+            extraHeaders +
             "Cache-Control: no-store\r\nConnection: close\r\n\r\n"
         output.write(header.toByteArray())
         output.write(body)
@@ -442,14 +708,20 @@ class StreamServer(
         return null
     }
 
-    private fun serveFile(output: OutputStream, request: Request) {
+    private fun serveFile(output: OutputStream, request: Request, setCookie: String? = null) {
         val name = request.path.trimStart('/').ifEmpty { "index.html" }
         // Block path traversal outside the web assets directory.
-        val body = if (name.contains("..")) null else runCatching { assets.open("web/$name").use { it.readBytes() } }.getOrNull()
+        val body = if (name.contains("..")) {
+            null
+        } else {
+            assets?.let { am -> runCatching { am.open("web/$name").use { it.readBytes() } }.getOrNull() }
+        }
+        val cookieLine = setCookie?.let { "Set-Cookie: $it\r\n" } ?: ""
         val header = if (body == null) {
-            "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+            "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n${cookieLine}Connection: close\r\n\r\n"
         } else {
             "HTTP/1.1 200 OK\r\nContent-Type: ${contentType(name)}\r\nContent-Length: ${body.size}\r\n" +
+                cookieLine +
                 "Cache-Control: no-store\r\nConnection: close\r\n\r\n"
         }
         output.write(header.toByteArray())
@@ -486,6 +758,7 @@ class StreamServer(
                 val s = line.toString(Charsets.UTF_8.name()).trimEnd('\r')
                 line.reset()
                 if (s.isEmpty()) break
+                if (lines.size > MAX_HEADERS) return null
                 lines += s
             } else {
                 line.write(b)

@@ -276,11 +276,7 @@ internal fun Desktop() {
     val shortcutsOpen by DesktopController.shortcutsOpen.collectAsState()
     val settingsOpen by DesktopController.settingsOpen.collectAsState()
     val clipboardOpen by DesktopController.clipboardOpen.collectAsState()
-    val lockOpen by DesktopController.lockOpen.collectAsState()
-    val stickyNoteOpen by DesktopController.stickyNoteOpen.collectAsState()
-    val stickyNoteText by DesktopController.stickyNoteText.collectAsState()
     val quickPanelOpen by DesktopController.quickPanelOpen.collectAsState()
-    val calendarPanelOpen by DesktopController.calendarPanelOpen.collectAsState()
     val imeBridgeOpen by DesktopController.imeBridgeOpen.collectAsState()
     val windowImeEnabled by DesktopController.windowImeEnabled.collectAsState()
     val taskbarCentered by DesktopController.taskbarCentered.collectAsState()
@@ -352,7 +348,6 @@ internal fun Desktop() {
                 else context.getString(R.string.desk_menu_night_on)) to { DesktopController.toggleNightLight() },
                 "" to {},
                 context.getString(R.string.desk_clipboard_title) to { DesktopController.clipboardOpen.value = true },
-                context.getString(R.string.desk_lock_action) to { DesktopController.lockDesktop() },
                 context.getString(R.string.desk_menu_shortcuts) to { DesktopController.shortcutsOpen.value = true },
                 "" to {},
                 context.getString(R.string.desk_menu_close_all) to { DesktopController.closeAll() },
@@ -383,13 +378,11 @@ internal fun Desktop() {
                                 val mx = pos.x.toInt()
                                 val my = pos.y.toInt()
                                 DesktopController.quickPanelOpen.value = false
-                                DesktopController.calendarPanelOpen.value = false
                                 DesktopController.contextMenu.value = DesktopContextMenu(
                                     x = mx,
                                     y = my,
                                     items = listOf(
                                         context.getString(R.string.desk_menu_apps) to { DesktopController.drawerOpen.value = true },
-                                        context.getString(R.string.desk_note_title) to { DesktopController.toggleStickyNote() },
                                         "" to {},
                                         context.getString(R.string.desk_menu_minimize_all) to { DesktopController.minimizeAll() },
                                         "" to {},
@@ -405,7 +398,6 @@ internal fun Desktop() {
                                 )
                             } else {
                                 DesktopController.quickPanelOpen.value = false
-                                DesktopController.calendarPanelOpen.value = false
                             }
                         }
                     }
@@ -434,17 +426,6 @@ internal fun Desktop() {
             },
             modifier = Modifier.fillMaxSize().padding(start = 20.dp, top = 20.dp, bottom = 60.dp),
         )
-
-        if (stickyNoteOpen) {
-            StickyNoteCard(
-                text = stickyNoteText,
-                onTextChange = { DesktopController.setStickyNoteText(it) },
-                onClose = { DesktopController.toggleStickyNote() },
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(top = 20.dp, end = 20.dp),
-            )
-        }
 
         // Edge-snap preview overlay while dragging a window
         snapPreview?.let { SnapPreviewOverlay(it) }
@@ -493,7 +474,6 @@ internal fun Desktop() {
                     DesktopController.drawerOpen.value = false
                     DesktopController.settingsOpen.value = true
                 },
-                onLock = { DesktopController.lockDesktop() },
                 onExitDesktop = { DesktopController.exitDesktop() },
                 onDismiss = { DesktopController.drawerOpen.value = false },
             )
@@ -574,27 +554,6 @@ internal fun Desktop() {
             )
         }
 
-        // Fluent Desktop Calendar & Open Windows flyout
-        AnimatedVisibility(
-            visible = calendarPanelOpen,
-            enter = fadeIn(tween(140)) + scaleIn(tween(150), initialScale = 0.96f),
-            exit = fadeOut(tween(110)) + scaleOut(tween(110), targetScale = 0.96f),
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(end = 12.dp, bottom = taskbarDp + 10.dp),
-        ) {
-            CalendarPanel(
-                windows = windows,
-                doNotDisturb = doNotDisturb,
-                onToggleDnd = { DesktopController.toggleDoNotDisturb() },
-                onFocusWindow = {
-                    DesktopController.focus(it)
-                    DesktopController.calendarPanelOpen.value = false
-                },
-                onCloseWindow = { DesktopController.close(it) },
-            )
-        }
-
         // Desktop IME Bridge floating bar above the taskbar
         AnimatedVisibility(
             visible = imeBridgeOpen,
@@ -615,7 +574,7 @@ internal fun Desktop() {
         val bottomEdgeSource = remember { MutableInteractionSource() }
         val bottomEdgeHovered by bottomEdgeSource.collectIsHoveredAsState()
         val taskbarShown = !autoHideTaskbar || !hasOpenWindow || drawerOpen || quickPanelOpen ||
-            calendarPanelOpen || spotlightOpen || settingsOpen || clipboardOpen ||
+            spotlightOpen || settingsOpen || clipboardOpen ||
             imeBridgeOpen || bottomEdgeHovered
 
         Box(
@@ -639,13 +598,11 @@ internal fun Desktop() {
                     spotlightOpen = spotlightOpen,
                     imeBridgeOpen = imeBridgeOpen,
                     quickPanelOpen = quickPanelOpen,
-                    calendarPanelOpen = calendarPanelOpen,
                     onStart = { DesktopController.toggleOverlay(DesktopController.drawerOpen) },
                     onSearch = { DesktopController.toggleOverlay(DesktopController.spotlightOpen) },
                     onShowDesktop = { DesktopController.minimizeAll() },
                     onToggleImeBridge = { DesktopController.toggleImeBridge() },
                     onToggleQuickPanel = { DesktopController.toggleOverlay(DesktopController.quickPanelOpen) },
-                    onToggleCalendarPanel = { DesktopController.toggleOverlay(DesktopController.calendarPanelOpen) },
                     onItemContextMenu = { app, w, gx, gy ->
                         val pkg = app.component.packageName
                         val pinnedNow = repository.isPinned(pkg)
@@ -732,10 +689,6 @@ internal fun Desktop() {
         }
 
         CursorOverlay()
-
-        if (lockOpen) {
-            DesktopLockOverlay(photoBitmap = photoBitmap, onUnlock = { DesktopController.lockOpen.value = false })
-        }
     }
 }
 
@@ -1001,13 +954,11 @@ private fun Taskbar(
     spotlightOpen: Boolean,
     imeBridgeOpen: Boolean,
     quickPanelOpen: Boolean,
-    calendarPanelOpen: Boolean,
     onStart: () -> Unit,
     onSearch: () -> Unit,
     onShowDesktop: () -> Unit,
     onToggleImeBridge: () -> Unit,
     onToggleQuickPanel: () -> Unit,
-    onToggleCalendarPanel: () -> Unit,
     onItemContextMenu: (LaunchableApp, AppWindow?, Int, Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -1120,10 +1071,7 @@ private fun Taskbar(
                     onClick = onToggleQuickPanel,
                 )
 
-                ClockTrayPill(
-                    active = calendarPanelOpen,
-                    onClick = onToggleCalendarPanel,
-                )
+                ClockTrayPill()
 
                 // Far-right Show Desktop edge strip
                 val showDeskSource = remember { MutableInteractionSource() }
@@ -1354,25 +1302,13 @@ private fun QuickTrayPill(active: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun ClockTrayPill(active: Boolean, onClick: () -> Unit) {
+private fun ClockTrayPill() {
     val now = rememberClockDate()
-    val source = remember { MutableInteractionSource() }
-    val hovered by source.collectIsHoveredAsState()
     val timeFmt = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
     val dateFmt = remember { SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()) }
     Column(
         Modifier
             .height(36.dp)
-            .clip(RoundedCornerShape(4.dp))
-            .background(
-                when {
-                    active -> Color(0x26FFFFFF)
-                    hovered -> Color(0x16FFFFFF)
-                    else -> Color.Transparent
-                },
-            )
-            .hoverable(source)
-            .clickable(interactionSource = source, indication = null, onClick = onClick)
             .padding(horizontal = 8.dp),
         horizontalAlignment = Alignment.End,
         verticalArrangement = Arrangement.Center,
@@ -1396,7 +1332,6 @@ private fun QuickSettingsPanel(
 ) {
     val context = LocalContext.current
     val autoHide by DesktopController.autoHideTaskbar.collectAsState()
-    val stickyNoteOpen by DesktopController.stickyNoteOpen.collectAsState()
     val doNotDisturb by DesktopController.doNotDisturb.collectAsState()
     val recording by ScreenCapture.recording.collectAsState()
     var battery by remember { mutableStateOf(readBattery(context)) }
@@ -1486,16 +1421,6 @@ private fun QuickSettingsPanel(
                             modifier = Modifier.weight(1f),
                         )
                         QuickTile(
-                            icon = DeskIcons.Note,
-                            label = stringResource(R.string.desk_note_title),
-                            active = stickyNoteOpen,
-                            onClick = { DesktopController.toggleStickyNote() },
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                } else {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        QuickTile(
                             icon = DeskIcons.Clipboard,
                             label = stringResource(R.string.desk_clipboard_title),
                             active = false,
@@ -1505,6 +1430,9 @@ private fun QuickSettingsPanel(
                             },
                             modifier = Modifier.weight(1f),
                         )
+                    }
+                } else {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         QuickTile(
                             icon = DeskIcons.Keyboard,
                             label = stringResource(R.string.desk_window_ime),
@@ -1519,15 +1447,6 @@ private fun QuickSettingsPanel(
                             onClick = { DesktopController.toggleDoNotDisturb() },
                             modifier = Modifier.weight(1f),
                         )
-                    }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        QuickTile(
-                            icon = DeskIcons.Lock,
-                            label = stringResource(R.string.desk_lock_action),
-                            active = false,
-                            onClick = { DesktopController.lockDesktop() },
-                            modifier = Modifier.weight(1f),
-                        )
                         QuickTile(
                             icon = DeskIcons.Minimize,
                             label = stringResource(R.string.desk_quick_show_desktop),
@@ -1535,11 +1454,30 @@ private fun QuickSettingsPanel(
                             onClick = { DesktopController.minimizeAll() },
                             modifier = Modifier.weight(1f),
                         )
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        QuickTile(
+                            icon = DeskIcons.Settings,
+                            label = stringResource(R.string.desk_quick_settings),
+                            active = false,
+                            onClick = onOpenDesktopSettings,
+                            modifier = Modifier.weight(1f),
+                        )
                         QuickTile(
                             icon = DeskIcons.Settings,
                             label = stringResource(R.string.desk_quick_android_settings),
                             active = false,
                             onClick = onOpenAndroidSettings,
+                            modifier = Modifier.weight(1f),
+                        )
+                        QuickTile(
+                            icon = DeskIcons.Keys,
+                            label = stringResource(R.string.desk_menu_shortcuts),
+                            active = false,
+                            onClick = {
+                                DesktopController.quickPanelOpen.value = false
+                                DesktopController.shortcutsOpen.value = true
+                            },
                             modifier = Modifier.weight(1f),
                         )
                     }
@@ -1805,113 +1743,6 @@ private fun FooterIconButton(icon: ImageVector, label: String, onClick: () -> Un
     }
 }
 
-// Desktop Calendar & Open Windows Flyout
-@Composable
-private fun CalendarPanel(
-    windows: List<AppWindow>,
-    doNotDisturb: Boolean,
-    onToggleDnd: () -> Unit,
-    onFocusWindow: (Int) -> Unit,
-    onCloseWindow: (Int) -> Unit,
-) {
-    val now = rememberClockDate()
-    val dateFmt = remember { SimpleDateFormat("EEEE, dd MMMM yyyy", Locale.getDefault()) }
-    val density = LocalDensity.current
-    val maxPanelH = with(density) { (DesktopController.desktopHeight - DesktopController.TASKBAR - 24).coerceAtLeast(240).toDp() }
-    Column(
-        Modifier
-            .widthIn(max = 336.dp)
-            .fillMaxWidth()
-            .heightIn(max = maxPanelH)
-            .shadow(24.dp, RoundedCornerShape(DesktopTheme.panelRadius))
-            .clip(RoundedCornerShape(DesktopTheme.panelRadius))
-            .background(DesktopTheme.panelBrush)
-            .border(1.dp, DesktopTheme.specularBorder, RoundedCornerShape(DesktopTheme.panelRadius))
-            .pointerInput(Unit) { detectTapGestures { } }
-            .verticalScroll(rememberScrollState())
-            .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                dateFmt.format(now).replaceFirstChar { it.uppercase() },
-                color = DesktopTheme.text,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.weight(1f),
-            )
-            Box(
-                Modifier
-                    .clip(RoundedCornerShape(4.dp))
-                    .background(if (doNotDisturb) DesktopTheme.accent else DesktopTheme.card)
-                    .clickable { onToggleDnd() }
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
-            ) {
-                Text(
-                    stringResource(R.string.desk_quick_dnd),
-                    color = if (doNotDisturb) DesktopTheme.onAccent else DesktopTheme.textDim,
-                    fontSize = 10.5.sp,
-                    fontWeight = FontWeight.Medium,
-                )
-            }
-        }
-
-        MonthCalendarWidget(now)
-
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(
-                if (windows.isEmpty()) stringResource(R.string.desk_quick_no_windows)
-                else stringResource(R.string.desk_quick_open_windows, windows.size),
-                color = DesktopTheme.textDim,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-            )
-            if (windows.isNotEmpty()) {
-                LazyColumn(
-                    Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 180.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    items(windows, key = { it.id }) { w ->
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .height(38.dp)
-                                .clip(RoundedCornerShape(4.dp))
-                                .background(DesktopTheme.card)
-                                .clickable { onFocusWindow(w.id) }
-                                .padding(horizontal = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            AppIcon(w.app, 18.dp)
-                            Text(
-                                w.app.label,
-                                color = DesktopTheme.text,
-                                fontSize = 12.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f),
-                            )
-                            Box(
-                                Modifier
-                                    .size(22.dp)
-                                    .clip(RoundedCornerShape(4.dp))
-                                    .background(Color(0x16FFFFFF))
-                                    .clickable { onCloseWindow(w.id) },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(DeskIcons.Close, contentDescription = stringResource(R.string.desk_close), tint = DesktopTheme.textDim, modifier = Modifier.size(11.dp))
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
 // Alt+Tab Switcher
 @Composable
 private fun WindowSwitcher(windows: List<AppWindow>, topId: Int?) {
@@ -2038,7 +1869,6 @@ private fun StartMenu(
     onLaunch: (LaunchableApp) -> Unit,
     onAppMenu: (LaunchableApp) -> Unit,
     onOpenSettings: () -> Unit,
-    onLock: () -> Unit,
     onExitDesktop: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -2325,8 +2155,6 @@ private fun StartMenu(
                 }
                 Spacer(Modifier.weight(1f))
                 FooterIconButton(icon = DeskIcons.Settings, label = stringResource(R.string.desk_quick_settings), onClick = onOpenSettings)
-                Spacer(Modifier.width(6.dp))
-                FooterIconButton(icon = DeskIcons.Lock, label = stringResource(R.string.desk_lock_action), onClick = onLock)
                 Spacer(Modifier.width(6.dp))
                 FooterIconButton(icon = DeskIcons.Power, label = stringResource(R.string.desk_start_power), onClick = onExitDesktop)
             }

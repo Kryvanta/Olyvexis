@@ -1,0 +1,54 @@
+name: Device report
+description: Report how Olyvexis runs on your device and ROM, even if everything works.
+title: "[Device] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        These reports build the device compatibility list. One report per device and version.
+  - type: input
+    id: device
+    attributes:
+      label: Device, SoC, RAM and Android version
+      placeholder: "Galaxy Z Flip5 (One UI 7, Android 15)"
+    validations:
+      required: true
+  - type: input
+    id: rom
+    attributes:
+      label: ROM and root
+      placeholder: "One UI 7 stock, no root / HyperOS 2, KernelSU"
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Olyvexis version
+      placeholder: "Olyvexis 0.3.19, Shizuku 13.6.0 (Wireless Debugging)"
+    validations:
+      required: true
+  - type: checkboxes
+    id: works
+    attributes:
+      label: What works
+      description: Tick only what you tested and saw working. Leave untested items empty.
+      options:
+        - label: "Apps open in movable windows"
+        - label: "Per-app DPI scaling"
+        - label: "Workspaces"
+        - label: "Cable output (USB-C DisplayPort or HDMI)"
+        - label: "Wi-Fi Laptop Mode in a browser"
+        - label: "Phone trackpad"
+        - label: "Phone keyboard"
+        - label: "Physical mouse and keyboard"
+  - type: textarea
+    id: broken
+    attributes:
+      label: What does not work
+      description: Features you tested that failed, and what you saw.
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics (optional)
+      description: Paste the diagnostics text from the app's settings, if available.
+      render: text

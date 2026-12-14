@@ -56,14 +56,14 @@ jobs:
           printf '%s' "$KEYSTORE_BASE64" | base64 -d > release.keystore
           echo "KEYSTORE_FILE=$PWD/release.keystore" >> "$GITHUB_ENV"
 
-      - name: Build release APK
+      - name: Run unit tests & build release APK
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           chmod +x gradlew
-          ./gradlew assembleRelease \
+          ./gradlew :suite:testDebugUnitTest :app:testDebugUnitTest assembleRelease \
             -PversionName="${{ steps.version.outputs.version }}" \
             -PversionCode="${{ github.run_number }}"
           APK=$(find app/build/outputs/apk/release -name "*.apk" | head -n 1)

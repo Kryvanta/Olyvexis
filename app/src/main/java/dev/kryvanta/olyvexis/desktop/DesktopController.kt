@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -118,9 +119,7 @@ object DesktopController {
     val settingsOpen = MutableStateFlow(false)
     val settingsInitialPane = MutableStateFlow<String?>(null)
     val clipboardOpen = MutableStateFlow(false)
-    val lockOpen = MutableStateFlow(false)
     val quickPanelOpen = MutableStateFlow(false)
-    val calendarPanelOpen = MutableStateFlow(false)
     val imeBridgeOpen = MutableStateFlow(false)
     val taskbarCentered = MutableStateFlow(true)
     val windowImeEnabled = MutableStateFlow(false)
@@ -128,11 +127,8 @@ object DesktopController {
     val contextMenu = MutableStateFlow<DesktopContextMenu?>(null)
     val snapPreview = MutableStateFlow<Snap?>(null)
 
-    val stickyNoteOpen = MutableStateFlow(false)
-    val stickyNoteText = MutableStateFlow("")
-
     /**
-     * The desktop text field (sticky note) that has focus, if any. While set, typed keys stay on
+     * The desktop text field (IME bridge bar) that has focus, if any. While set, typed keys stay on
      * the desktop instead of going to the top app window. Main thread only.
      */
     var textFocusOwner: Any? = null
@@ -152,8 +148,6 @@ object DesktopController {
     /** 0 = Small, 1 = Medium, 2 = Large. */
     val iconSize = MutableStateFlow(1)
     val doNotDisturb = MutableStateFlow(false)
-    /** Auto-lock minutes (0 = Never). */
-    val lockIdleMinutes = MutableStateFlow(0)
     /** User desktop UI scale multiplier (0.75..1.75). */
     val displayScale = MutableStateFlow(1f)
     val highRefreshRate = MutableStateFlow(false)
@@ -172,7 +166,6 @@ object DesktopController {
 
     @Volatile var desktopWidth = 1280
     @Volatile var desktopHeight = 720
-    @Volatile private var lastInteractionMs = System.currentTimeMillis()
     private val activeFocusTransitions = AtomicInteger(0)
     @Volatile private var lastFocusTransitionEndMs = 0L
 
@@ -205,22 +198,7 @@ object DesktopController {
         }
     }
 
-    fun touchInteraction() {
-        lastInteractionMs = System.currentTimeMillis()
-    }
-
     init {
-        scope.launch {
-            while (true) {
-                delay(30_000L)
-                val idleMinutes = lockIdleMinutes.value
-                if (idleMinutes > 0 && !lockOpen.value && _windows.value.isNotEmpty() &&
-                    System.currentTimeMillis() - lastInteractionMs >= idleMinutes * 60_000L
-                ) {
-                    lockDesktop()
-                }
-            }
-        }
         scope.launch(Dispatchers.IO) {
             for (item in inputQueue) {
                 val changesFocus = when (item) {
@@ -270,28 +248,14 @@ object DesktopController {
         autoHideTaskbar.value = p.getBoolean("auto_hide_taskbar", false)
         iconSize.value = p.getInt("icon_size", 1).coerceIn(0, 2)
         doNotDisturb.value = p.getBoolean("do_not_disturb", false)
-        lockIdleMinutes.value = p.getInt("lock_idle_minutes", 0)
         displayScale.value = p.getFloat("display_scale", 1f).coerceIn(0.75f, 1.75f)
         highRefreshRate.value = p.getBoolean("high_refresh_rate", false)
         windowImeEnabled.value = p.getBoolean("window_ime_enabled", false)
         mouseAsTouchEnabled.value = p.getBoolean("mouse_as_touch", true)
         taskbarCentered.value = p.getBoolean("taskbar_centered", true)
-        stickyNoteOpen.value = p.getBoolean("sticky_note_open", false)
-        stickyNoteText.value = p.getString("sticky_note_text", "") ?: ""
         val recentsRaw = p.getString("recent_packages", "") ?: ""
         recentPackages.value = recentsRaw.split('|').filter { it.isNotBlank() }
         presets.value = decodePresets(p.getString("workspace_presets", null))
-    }
-
-    fun toggleStickyNote() {
-        val next = !stickyNoteOpen.value
-        stickyNoteOpen.value = next
-        prefs?.edit()?.putBoolean("sticky_note_open", next)?.apply()
-    }
-
-    fun setStickyNoteText(text: String) {
-        stickyNoteText.value = text
-        prefs?.edit()?.putString("sticky_note_text", text)?.apply()
     }
 
     fun toggleOverlay(flag: kotlinx.coroutines.flow.MutableStateFlow<Boolean>) {
@@ -309,7 +273,7 @@ object DesktopController {
     /** Meta + [keyCode] (hardware keyboard on the desktop, or a laptop's keyboard in the browser). */
     /** Keys [metaShortcut] acts on; Ctrl+Alt+one of these stands in for Win+key. */
     val shortcutKeys = setOf(
-        KeyEvent.KEYCODE_SPACE, KeyEvent.KEYCODE_SLASH, KeyEvent.KEYCODE_V, KeyEvent.KEYCODE_L, KeyEvent.KEYCODE_S,
+        KeyEvent.KEYCODE_SPACE, KeyEvent.KEYCODE_SLASH, KeyEvent.KEYCODE_V, KeyEvent.KEYCODE_S,
         KeyEvent.KEYCODE_R, KeyEvent.KEYCODE_D, KeyEvent.KEYCODE_TAB, KeyEvent.KEYCODE_DPAD_UP,
         KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
     )
@@ -320,7 +284,6 @@ object DesktopController {
      * so shortcuts do not depend on the key reaching the desktop. Returns true when the key is consumed.
      */
     fun handleShortcutKey(event: KeyEvent): Boolean {
-        if (lockOpen.value) return false
         val code = event.keyCode
         // Act once per press: a held Alt+F4 would otherwise close every window on key repeat.
         val first = event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0
@@ -346,7 +309,6 @@ object DesktopController {
             KeyEvent.KEYCODE_SPACE -> toggleOverlay(spotlightOpen)
             KeyEvent.KEYCODE_SLASH -> toggleOverlay(shortcutsOpen)
             KeyEvent.KEYCODE_V -> if (shift) toggleOverlay(clipboardOpen)
-            KeyEvent.KEYCODE_L -> lockDesktop()
             KeyEvent.KEYCODE_S -> if (shift) ScreenCapture.screenshot()
             KeyEvent.KEYCODE_R -> if (shift) ScreenCapture.toggleRecording()
             KeyEvent.KEYCODE_D -> minimizeAll()
@@ -417,25 +379,30 @@ object DesktopController {
 
     fun applyPreset(context: Context, name: String) {
         val preset = presets.value.firstOrNull { it.name == name } ?: return
-        val apps = AppRepository(context).launchableApps().associateBy { it.component.packageName }
-        val maxW = desktopWidth.coerceAtLeast(MIN_WIDTH)
-        val maxH = (workAreaHeight - TITLE_BAR).coerceAtLeast(MIN_HEIGHT)
-        preset.windows.forEach { spec ->
-            val app = apps[spec.pkg] ?: return@forEach
-            val w = even(spec.w.coerceIn(MIN_WIDTH, maxW))
-            val h = even(spec.h.coerceIn(MIN_HEIGHT, maxH))
-            val x = spec.x.coerceIn(0, (desktopWidth - w).coerceAtLeast(0))
-            val y = spec.y.coerceIn(0, (maxH - h).coerceAtLeast(0))
-            val existing = _windows.value.firstOrNull { it.app.component.packageName == spec.pkg }
-            if (existing != null) {
-                update(existing.id) {
-                    it.copy(x = x, y = y, width = w, height = h, minimized = false, restoreBounds = null)
+        val appCtx = context.applicationContext
+        scope.launch {
+            val apps = withContext(Dispatchers.IO) {
+                AppRepository(appCtx).launchableApps().associateBy { it.component.packageName }
+            }
+            val maxW = desktopWidth.coerceAtLeast(MIN_WIDTH)
+            val maxH = (workAreaHeight - TITLE_BAR).coerceAtLeast(MIN_HEIGHT)
+            preset.windows.forEach { spec ->
+                val app = apps[spec.pkg] ?: return@forEach
+                val w = even(spec.w.coerceIn(MIN_WIDTH, maxW))
+                val h = even(spec.h.coerceIn(MIN_HEIGHT, maxH))
+                val x = spec.x.coerceIn(0, (desktopWidth - w).coerceAtLeast(0))
+                val y = spec.y.coerceIn(0, (maxH - h).coerceAtLeast(0))
+                val existing = _windows.value.firstOrNull { it.app.component.packageName == spec.pkg }
+                if (existing != null) {
+                    update(existing.id) {
+                        it.copy(x = x, y = y, width = w, height = h, minimized = false, restoreBounds = null)
+                    }
+                    focus(existing.id)
+                    commitResize(existing.id)
+                } else {
+                    prefs?.edit()?.putString("bounds_${spec.pkg}", "$x,$y,$w,$h")?.apply()
+                    open(app)
                 }
-                focus(existing.id)
-                commitResize(existing.id)
-            } else {
-                prefs?.edit()?.putString("bounds_${spec.pkg}", "$x,$y,$w,$h")?.apply()
-                open(app)
             }
         }
     }
@@ -503,12 +470,6 @@ object DesktopController {
                 }
             }
         }.getOrDefault(emptyList())
-    }
-
-    fun lockDesktop() {
-        closeOverlays()
-        imeBridgeOpen.value = false
-        lockOpen.value = true
     }
 
     fun toggleImeBridge() {
@@ -627,8 +588,7 @@ object DesktopController {
 
     fun hasOpenOverlay(): Boolean =
         drawerOpen.value || spotlightOpen.value || shortcutsOpen.value || settingsOpen.value ||
-            clipboardOpen.value || contextMenu.value != null || quickPanelOpen.value ||
-            calendarPanelOpen.value
+            clipboardOpen.value || contextMenu.value != null || quickPanelOpen.value
 
     fun closeOverlays() {
         drawerOpen.value = false
@@ -637,22 +597,26 @@ object DesktopController {
         settingsOpen.value = false
         clipboardOpen.value = false
         quickPanelOpen.value = false
-        calendarPanelOpen.value = false
         contextMenu.value = null
     }
 
     /** Open Android System Settings in a desktop window. */
     fun openAndroidSettings(context: Context) {
-        val apps = AppRepository(context).launchableApps()
-        val settingsApp = apps.firstOrNull { it.component.packageName == "com.android.settings" }
-        if (settingsApp != null) {
-            open(settingsApp)
-        } else {
-            showToast(context.getString(R.string.desk_win_error, context.getString(R.string.desk_quick_android_settings)))
+        val appCtx = context.applicationContext
+        scope.launch {
+            val settingsApp = withContext(Dispatchers.IO) {
+                AppRepository(appCtx).launchableApps()
+                    .firstOrNull { it.component.packageName == "com.android.settings" }
+            }
+            if (settingsApp != null) {
+                open(settingsApp)
+            } else {
+                showToast(appCtx.getString(R.string.desk_win_error, appCtx.getString(R.string.desk_quick_android_settings)))
+            }
         }
     }
 
-    /** [wallpaper] value for the user's own photo (iDesk: wallpaper from Photos). */
+    /** [wallpaper] value for the user's own photo. */
     const val WALLPAPER_PHOTO = -2
     private const val PHOTO_FILE = "wallpaper.jpg"
     val photoWallpaper = MutableStateFlow<android.graphics.Bitmap?>(null)
@@ -748,13 +712,6 @@ object DesktopController {
         if (next) toastMessage.value = null
     }
 
-    fun setLockIdleMinutes(minutes: Int) {
-        val m = minutes.coerceAtLeast(0)
-        lockIdleMinutes.value = m
-        lastInteractionMs = System.currentTimeMillis()
-        prefs?.edit()?.putInt("lock_idle_minutes", m)?.apply()
-    }
-
     fun setDisplayScale(value: Float) {
         val s = value.coerceIn(0.75f, 1.75f)
         displayScale.value = s
@@ -774,12 +731,14 @@ object DesktopController {
     }
 
     fun showToast(message: String) {
-        if (doNotDisturb.value) return
-        toastMessage.value = message
-        toastJob?.cancel()
-        toastJob = scope.launch {
-            delay(2_200)
-            toastMessage.value = null
+        scope.launch {
+            if (doNotDisturb.value) return@launch
+            toastMessage.value = message
+            toastJob?.cancel()
+            toastJob = launch {
+                delay(2_200)
+                toastMessage.value = null
+            }
         }
     }
 
@@ -791,7 +750,6 @@ object DesktopController {
         val pkg = app.component.packageName
         recordRecent(pkg)
         quickPanelOpen.value = false
-        calendarPanelOpen.value = false
         contextMenu.value = null
 
         val existing = _windows.value.firstOrNull { it.app.component.packageName == pkg }
@@ -843,6 +801,7 @@ object DesktopController {
     fun attachSurface(windowId: Int, surface: Surface) {
         scope.launch {
             val window = find(windowId) ?: return@launch
+            var createdDisplay: VirtualDisplayController? = null
             try {
                 val existing = displays[windowId]
                 if (existing != null) {
@@ -850,6 +809,7 @@ object DesktopController {
                     return@launch
                 }
                 val vd = VirtualDisplayController()
+                createdDisplay = vd
                 displays[windowId] = vd
                 val (bw, bh, dpi) = computeBufferSpec(window.width, window.height, window.app.component.packageName)
                 val (displayId, _) = vd.attach(bw, bh, dpi, surface)
@@ -857,6 +817,7 @@ object DesktopController {
                     vd.release()
                     return@launch
                 }
+                createdDisplay = null
                 update(windowId) { it.copy(displayId = displayId, bufferWidth = bw, bufferHeight = bh, error = null) }
                 if (windowImeEnabled.value) {
                     scope.launch(Dispatchers.IO) {
@@ -868,6 +829,10 @@ object DesktopController {
                     update(windowId) { it.copy(error = (r.stdout + "\n" + r.stderr).trim()) }
                 }
             } catch (e: Exception) {
+                createdDisplay?.let { vd ->
+                    displays.remove(windowId, vd)
+                    runCatching { vd.release() }
+                }
                 Log.e(TAG, "Could not open a window for ${window.app.label}", e)
                 update(windowId) { it.copy(error = e.message ?: e.toString()) }
             }
@@ -914,8 +879,14 @@ object DesktopController {
         }
     }
 
-    fun detachSurface(windowId: Int) {
-        scope.launch { runCatching { displays[windowId]?.setSurface(null) } }
+    fun detachSurface(windowId: Int, onDetached: () -> Unit = {}) {
+        scope.launch {
+            try {
+                runCatching { displays[windowId]?.setSurface(null) }
+            } finally {
+                onDetached()
+            }
+        }
     }
 
     fun focus(windowId: Int) {
@@ -1101,7 +1072,6 @@ object DesktopController {
     fun minimizeAll() {
         _windows.update { list -> list.map { it.copy(minimized = true) } }
         quickPanelOpen.value = false
-        calendarPanelOpen.value = false
     }
 
     /** Alt+Tab: focus the next window and briefly show the window switcher overlay. */
@@ -1254,7 +1224,10 @@ object DesktopController {
     fun pinch(x: Float, y: Float, phase: dev.kryvanta.olyvexis.input.PinchPhase, scale: Float) {
         when (phase) {
             dev.kryvanta.olyvexis.input.PinchPhase.Begin -> {
-                pinchState?.let { pinchEvent(it, MotionEvent.ACTION_UP) }
+                pinchState?.let {
+                    pinchEvent(it, MotionEvent.ACTION_POINTER_UP or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT))
+                    pinchEvent(it, MotionEvent.ACTION_UP)
+                }
                 pinchState = null
                 val window = visibleWindows()
                     .filter { !it.minimized && it.displayId != null }
@@ -1315,7 +1288,6 @@ object DesktopController {
 
     /** The input loop in init owns [event] from here on and recycles MotionEvents after injecting. */
     private fun enqueue(displayId: Int, event: android.view.InputEvent) {
-        touchInteraction()
         val item = when (event) {
             is MotionEvent -> PendingInput.Motion(displayId, event)
             is KeyEvent -> PendingInput.Key(displayId, event)
@@ -1344,7 +1316,6 @@ object DesktopController {
     fun forwardText(windowId: Int, text: String) {
         if (text.isEmpty()) return
         val displayId = find(windowId)?.displayId ?: return
-        touchInteraction()
         inputQueue.trySend(PendingInput.Text(displayId, text))
     }
 

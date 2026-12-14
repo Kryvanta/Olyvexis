@@ -213,6 +213,11 @@
   <script src="mse.js"></script>
   <script>
     const IS_VI = (navigator.language || '').toLowerCase().startsWith('vi');
+    if (new URLSearchParams(location.search).has('pin')) {
+      const cleanUrl = new URL(location.href);
+      cleanUrl.searchParams.delete('pin');
+      history.replaceState(null, '', cleanUrl.pathname + cleanUrl.search + cleanUrl.hash);
+    }
     const T = IS_VI ? {
       connecting: 'Đang kết nối...',
       connectedWait: 'Đã kết nối, chờ hình...',

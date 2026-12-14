@@ -182,7 +182,8 @@ fun LaptopSheet(state: StreamState, onStart: () -> Unit, onStop: () -> Unit, onD
             }
             is StreamState.Running -> {
                 var copiedUrl by remember(state.urls) { mutableStateOf<String?>(null) }
-                val primaryQr = remember(state.url) { state.url?.let { QrCode.encode(it) } }
+                var copiedPin by remember(state.pairingPin) { mutableStateOf(false) }
+                val primaryQr = remember(state.qrUrl) { state.qrUrl?.let { QrCode.encode(it) } }
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     if (primaryQr != null) {
                         Column(
@@ -220,6 +221,41 @@ fun LaptopSheet(state: StreamState, onStart: () -> Unit, onStop: () -> Unit, onD
                             )
                         }
                     }
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(DeskRadius.Control))
+                            .background(RowColor)
+                            .clickable {
+                                val clipboard = context.getSystemService(ClipboardManager::class.java)
+                                clipboard?.setPrimaryClip(ClipData.newPlainText("Olyvexis PIN", state.pairingPin))
+                                copiedPin = true
+                            }
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                stringResource(R.string.sheet_laptop_pin_label),
+                                color = DeskColors.TextCaption,
+                                fontSize = 12.sp,
+                            )
+                            Text(
+                                state.pairingPin,
+                                color = DeskColors.TextPrimary,
+                                fontSize = 20.sp,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+                        Text(
+                            stringResource(if (copiedPin) R.string.sheet_laptop_copied else R.string.sheet_laptop_copy),
+                            color = if (copiedPin) DeskColors.Success else DeskColors.Accent,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                    Spacer(Modifier.height(10.dp))
                     Text(stringResource(R.string.sheet_laptop_open_url), color = DeskColors.TextCaption, fontSize = 14.sp)
                     Spacer(Modifier.height(10.dp))
                     if (state.urls.isEmpty()) {

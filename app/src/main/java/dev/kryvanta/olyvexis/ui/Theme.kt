@@ -52,8 +52,9 @@ object DeskColors {
 
     val Success = Color(SuiteColors.Success)
     val Warning = Color(SuiteColors.Warn)
-    val WarningContainer = Warning.copy(alpha = 0x22 / 255f)
+    val WarningContainer = Color(SuiteColors.WarnBg)
     val Error = Color(SuiteColors.Error)
+    val ErrorContainer = Color(SuiteColors.ErrorBg)
 
     val TextPrimary = Color(SuiteColors.TextPrimary)
     val TextSecondary = Color(SuiteColors.TextMuted)

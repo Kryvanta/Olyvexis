@@ -136,84 +136,6 @@ internal fun rememberClockDate(): Date {
     return now
 }
 
-@Composable
-private fun WidgetCard(content: @Composable () -> Unit) {
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(DesktopTheme.cardRadius))
-            .background(Color(0xEC242424))
-            .border(1.dp, Color(0x22FFFFFF), RoundedCornerShape(DesktopTheme.cardRadius))
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) { content() }
-}
-
-@Composable
-internal fun MonthCalendarWidget(now: Date) {
-    val cal = remember(now) {
-        Calendar.getInstance().apply { time = now }
-    }
-    val today = cal.get(Calendar.DAY_OF_MONTH)
-    val monthFmt = remember { SimpleDateFormat("MMMM yyyy", Locale.getDefault()) }
-    val monthTitle = monthFmt.format(now)
-    val firstDayOffset = remember(cal.get(Calendar.YEAR), cal.get(Calendar.MONTH)) {
-        val c = cal.clone() as Calendar
-        c.set(Calendar.DAY_OF_MONTH, 1)
-        (c.get(Calendar.DAY_OF_WEEK) + 5) % 7 // Monday = 0
-    }
-    val daysInMonth = cal.getActualMaximum(Calendar.DAY_OF_MONTH)
-    val weekdays = stringResource(R.string.desk_widget_weekdays).split(",")
-    val cells = List(firstDayOffset) { 0 } + (1..daysInMonth).toList()
-    val rows = cells.chunked(7)
-
-    WidgetCard {
-        Text(
-            monthTitle.replaceFirstChar { it.uppercase() },
-            color = Color.White,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.SemiBold,
-        )
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            weekdays.forEach { d ->
-                Text(
-                    d,
-                    color = Color(0xFF8E8E93),
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-        }
-        rows.forEach { week ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                for (i in 0 until 7) {
-                    val day = week.getOrElse(i) { 0 }
-                    val isToday = day == today
-                    Box(
-                        Modifier
-                            .weight(1f)
-                            .height(22.dp)
-                            .clip(CircleShape)
-                            .background(if (isToday) DesktopTheme.accent else Color.Transparent),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        if (day > 0) {
-                            Text(
-                                "$day",
-                                color = if (isToday) DesktopTheme.onAccent else Color(0xFFE5E5EA),
-                                fontSize = 11.sp,
-                                fontWeight = if (isToday) FontWeight.Bold else FontWeight.Normal,
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
 // Windows 11 Search Flyout (Meta + Space or Taskbar Search)
 private data class SpotlightItem(
     val category: String,
@@ -229,7 +151,6 @@ private val SEARCH_QUICK_ITEMS = listOf(
     R.string.desk_settings_personalization to "Wallpaper",
     R.string.desk_settings_taskbar_tab to "DesktopDock",
     R.string.desk_settings_multitasking to "Multitasking",
-    R.string.desk_settings_privacy_lock to "Lock",
     R.string.desk_settings_trackpad_mouse to "Input",
 )
 
@@ -266,10 +187,7 @@ internal fun SpotlightOverlay(
         if (query.isBlank()) {
             emptyList()
         } else {
-            buildSpotlightResults(context, query, apps, windows, presets) { value ->
-                clipboard.setText(AnnotatedString(value))
-                DesktopController.showToast(context.getString(R.string.desk_copied, value))
-            }
+            buildSpotlightResults(context, query, apps, windows, presets)
         }
     }
     val orderedApps = remember(apps, recentPackages) {
@@ -744,22 +662,9 @@ private fun buildSpotlightResults(
     apps: List<LaunchableApp>,
     windows: List<AppWindow>,
     presets: List<WorkspacePreset>,
-    onCopyAnswer: (String) -> Unit,
 ): List<SpotlightItem> {
     val q = foldAccents(query.trim())
     val out = mutableListOf<SpotlightItem>()
-
-    if (q.isNotEmpty()) {
-        evalExpression(query.trim())?.let { result ->
-            out += SpotlightItem(
-                category = context.getString(R.string.desk_spotlight_answer),
-                title = result,
-                subtitle = context.getString(R.string.desk_spotlight_copy_hint),
-                icon = DeskIcons.CheckCircle,
-                action = { onCopyAnswer(result) },
-            )
-        }
-    }
 
     windows
         .filter { q.isEmpty() || foldAccents(it.app.label).contains(q) }
@@ -790,8 +695,6 @@ private fun buildSpotlightResults(
         Triple(context.getString(R.string.desk_quick_settings), DeskIcons.Settings) { DesktopController.openSettings() },
         Triple(context.getString(R.string.desk_settings_android), DeskIcons.Settings) { DesktopController.openAndroidSettings(context) },
         Triple(context.getString(R.string.desk_clipboard_title), DeskIcons.AppsGrid) { DesktopController.clipboardOpen.value = true },
-        Triple(context.getString(R.string.desk_note_title), DeskIcons.AppsGrid) { DesktopController.toggleStickyNote() },
-        Triple(context.getString(R.string.desk_lock_action), DeskIcons.Lock) { DesktopController.lockDesktop() },
         Triple(context.getString(R.string.desk_quick_night), DeskIcons.NightLight) { DesktopController.toggleNightLight() },
         Triple(context.getString(R.string.desk_quick_show_desktop), DeskIcons.Monitor) { DesktopController.minimizeAll() },
         Triple(context.getString(R.string.desk_menu_shortcuts), DeskIcons.Keys) { DesktopController.shortcutsOpen.value = true },
@@ -824,65 +727,6 @@ private fun buildSpotlightResults(
     return out.take(14)
 }
 
-private class ExprParser(private val expr: String) {
-    private var idx = 0
-
-    fun parse(): Double {
-        val v = parseExpr()
-        require(idx == expr.length && v.isFinite())
-        return v
-    }
-
-    private fun parseExpr(): Double {
-        var v = parseTerm()
-        while (idx < expr.length && (expr[idx] == '+' || expr[idx] == '-')) {
-            val op = expr[idx++]
-            val r = parseTerm()
-            v = if (op == '+') v + r else v - r
-        }
-        return v
-    }
-
-    private fun parseTerm(): Double {
-        var v = parseFactor()
-        while (idx < expr.length && (expr[idx] == '*' || expr[idx] == '/')) {
-            val op = expr[idx++]
-            val r = parseFactor()
-            v = if (op == '*') v * r else v / r
-        }
-        return v
-    }
-
-    private fun parseFactor(): Double {
-        if (idx < expr.length && expr[idx] == '-') {
-            idx++
-            return -parseFactor()
-        }
-        if (idx < expr.length && expr[idx] == '(') {
-            idx++
-            val v = parseExpr()
-            require(idx < expr.length && expr[idx] == ')')
-            idx++
-            return v
-        }
-        val start = idx
-        while (idx < expr.length && (expr[idx].isDigit() || expr[idx] == '.')) idx++
-        require(idx > start)
-        return expr.substring(start, idx).toDouble()
-    }
-}
-
-/** Simple arithmetic expression evaluator (+ - * / parentheses) for Spotlight. */
-private fun evalExpression(raw: String): String? {
-    val expr = raw.replace(" ", "")
-    if (expr.isEmpty() || !expr.any { it in "+-*/" }) return null
-    if (!expr.all { it in "0123456789.+-*/()" }) return null
-    return runCatching {
-        val res = ExprParser(expr).parse()
-        if (res == res.toLong().toDouble()) res.toLong().toString() else "%.4f".format(Locale.US, res).trimEnd('0').trimEnd('.')
-    }.getOrNull()
-}
-
 // Shortcuts Cheat-Sheet (Meta + /)
 /** Every desktop keyboard shortcut: the desktop's cheat sheet and the phone's Shortcuts sheet both list these. */
 @Composable
@@ -890,7 +734,6 @@ internal fun desktopShortcutRows(): List<Pair<String, String>> = listOf(
     "Win" to stringResource(R.string.desk_shortcut_drawer),
     "Win + Space" to stringResource(R.string.desk_shortcut_search),
     "Win + Shift + V" to stringResource(R.string.desk_shortcut_clipboard),
-    "Win + L" to stringResource(R.string.desk_shortcut_lock),
     "Win + Shift + S" to stringResource(R.string.capture_screenshot),
     "Win + Shift + R" to stringResource(R.string.capture_record),
     "Win + Left / Right" to stringResource(R.string.desk_shortcut_snap),
@@ -983,10 +826,6 @@ private enum class SettingsPane(
         R.string.desk_settings_multitasking, R.string.desk_settings_desc_multitasking, DeskIcons.Recents,
         listOf(R.string.desk_layouts_title, R.string.desk_menu_shortcuts, R.string.desk_menu_minimize_all),
     ),
-    Lock(
-        R.string.desk_settings_privacy_lock, R.string.desk_settings_desc_lock, DeskIcons.Lock,
-        listOf(R.string.desk_lock_action, R.string.desk_autolock_label, R.string.desk_clipboard_title),
-    ),
     Input(
         R.string.desk_settings_trackpad_mouse, R.string.desk_settings_desc_input, DeskIcons.Touchpad,
         listOf(R.string.desk_ime_bridge, R.string.setting_pointer, R.string.setting_scroll, R.string.desk_mouse_as_touch_setting),
@@ -1009,7 +848,6 @@ internal fun DesktopSettingsOverlay(
     val taskbarCentered by DesktopController.taskbarCentered.collectAsState()
     val iconSize by DesktopController.iconSize.collectAsState()
     val doNotDisturb by DesktopController.doNotDisturb.collectAsState()
-    val lockIdleMinutes by DesktopController.lockIdleMinutes.collectAsState()
     val displayScale by DesktopController.displayScale.collectAsState()
     val highRefreshRate by DesktopController.highRefreshRate.collectAsState()
     val streamQuality by StreamSession.quality.collectAsState()
@@ -1801,15 +1639,6 @@ internal fun DesktopSettingsOverlay(
                                     },
                                 )
                                 WinSettingsCard(
-                                    icon = DeskIcons.Lock,
-                                    title = stringResource(R.string.desk_settings_lock_screen),
-                                    subtitle = stringResource(R.string.desk_settings_sub_lock),
-                                    onClick = { openPane(SettingsPane.Lock) },
-                                    trailing = {
-                                        Icon(DeskIcons.ChevronRight, contentDescription = null, tint = Color(0x88FFFFFF), modifier = Modifier.size(14.dp))
-                                    },
-                                )
-                                WinSettingsCard(
                                     icon = DeskIcons.Monitor,
                                     title = stringResource(R.string.desk_settings_displays),
                                     subtitle = stringResource(R.string.desk_settings_sub_displays),
@@ -1911,6 +1740,25 @@ internal fun DesktopSettingsOverlay(
                                                 presetName = ""
                                             }
                                         }
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            if (presets.isNotEmpty()) {
+                                                FluentButton(label = stringResource(R.string.desk_layouts_copy)) {
+                                                    context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(
+                                                        ClipData.newPlainText("Olyvexis layouts", DesktopController.exportPresets()),
+                                                    )
+                                                    DesktopController.showToast(context.getString(R.string.desk_layouts_copied))
+                                                }
+                                            }
+                                            FluentButton(label = stringResource(R.string.desk_layouts_paste)) {
+                                                val clip = context.getSystemService(ClipboardManager::class.java)?.primaryClip
+                                                val text = clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString()
+                                                val count = text?.let { DesktopController.importPresets(it) } ?: -1
+                                                DesktopController.showToast(
+                                                    if (count < 0) context.getString(R.string.desk_layouts_paste_invalid)
+                                                    else context.getString(R.string.desk_layouts_pasted, count),
+                                                )
+                                            }
+                                        }
                                         if (presets.isEmpty()) {
                                             Text(stringResource(R.string.desk_layouts_empty), color = Color(0xFFB4B4BC), fontSize = 12.sp)
                                         } else {
@@ -1946,45 +1794,6 @@ internal fun DesktopSettingsOverlay(
                                         }
                                     }
                                 }
-                            }
-
-                            SettingsPane.Lock -> {
-                                WinSettingsCard(
-                                    icon = DeskIcons.Lock,
-                                    title = stringResource(R.string.desk_lock_action),
-                                    onClick = {
-                                        onDismiss()
-                                        DesktopController.lockDesktop()
-                                    },
-                                    trailing = {
-                                        Icon(DeskIcons.ChevronRight, contentDescription = null, tint = Color(0x88FFFFFF), modifier = Modifier.size(14.dp))
-                                    },
-                                )
-                                FluentOptionPickerCard(
-                                    icon = DeskIcons.Monitor,
-                                    title = stringResource(R.string.desk_autolock_label),
-                                    subtitle = stringResource(R.string.desk_settings_sub_autolock),
-                                    options = listOf(
-                                        0 to stringResource(R.string.desk_autolock_never),
-                                        5 to stringResource(R.string.desk_autolock_min, 5),
-                                        10 to stringResource(R.string.desk_autolock_min, 10),
-                                        15 to stringResource(R.string.desk_autolock_min, 15),
-                                        30 to stringResource(R.string.desk_autolock_min, 30),
-                                    ),
-                                    selected = lockIdleMinutes,
-                                    onSelect = { DesktopController.setLockIdleMinutes(it) },
-                                )
-                                WinSettingsCard(
-                                    icon = DeskIcons.Clipboard,
-                                    title = stringResource(R.string.desk_clipboard_title),
-                                    onClick = {
-                                        onDismiss()
-                                        DesktopController.clipboardOpen.value = true
-                                    },
-                                    trailing = {
-                                        Icon(DeskIcons.ChevronRight, contentDescription = null, tint = Color(0x88FFFFFF), modifier = Modifier.size(14.dp))
-                                    },
-                                )
                             }
 
                             SettingsPane.Input -> {
@@ -2591,7 +2400,7 @@ internal fun ClipboardHistoryOverlay(onDismiss: () -> Unit) {
     }
 }
 
-// Sticky Note
+// Desktop text input focus helper (used by DesktopImeBridgeBar)
 /**
  * For a text field that lives on the desktop itself (not in an overlay): while it has focus, typing goes to it
  * even when app windows are open (see [DesktopActivity.dispatchKeyEvent]).
@@ -2601,51 +2410,6 @@ internal fun Modifier.desktopTextInput(): Modifier = composed {
     DisposableEffect(owner) { onDispose { DesktopController.releaseTextFocus(owner) } }
     onFocusChanged {
         if (it.isFocused) DesktopController.textFocusOwner = owner else DesktopController.releaseTextFocus(owner)
-    }
-}
-
-@Composable
-internal fun StickyNoteCard(
-    text: String,
-    onTextChange: (String) -> Unit,
-    onClose: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Column(
-        modifier
-            .width(240.dp)
-            .shadow(16.dp, RoundedCornerShape(8.dp))
-            .clip(RoundedCornerShape(8.dp))
-            .background(Color(0xEA2B2412))
-            .border(1.dp, Color(0x44FBBF24), RoundedCornerShape(8.dp))
-            .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.desk_note_title), color = Color(0xFFFDE68A), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-            Box(
-                Modifier
-                    .size(20.dp)
-                    .clip(CircleShape)
-                    .background(Color(0x22FFFFFF))
-                    .clickable { onClose() },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(DeskIcons.Close, contentDescription = stringResource(R.string.desk_close), tint = Color(0xFFFDE68A), modifier = Modifier.size(11.dp))
-            }
-        }
-        Box(Modifier.fillMaxWidth().height(120.dp)) {
-            if (text.isEmpty()) {
-                Text(stringResource(R.string.desk_note_hint), color = Color(0x99FDE68A), fontSize = 12.sp)
-            }
-            BasicTextField(
-                value = text,
-                onValueChange = onTextChange,
-                textStyle = TextStyle(color = Color(0xFFFEF3C7), fontSize = 12.sp, lineHeight = 17.sp),
-                cursorBrush = SolidColor(Color(0xFFFBBF24)),
-                modifier = Modifier.fillMaxSize().desktopTextInput(),
-            )
-        }
     }
 }
 
@@ -2861,56 +2625,5 @@ private fun ImeKeyChip(label: String, active: Boolean = false, onClick: () -> Un
         contentAlignment = Alignment.Center,
     ) {
         Text(label, color = if (active) DesktopTheme.onAccent else Color.White, fontSize = 11.sp, fontWeight = FontWeight.Medium)
-    }
-}
-
-// Desktop Lock Screen (Fluent style, Meta + L)
-@Composable
-internal fun DesktopLockOverlay(photoBitmap: ImageBitmap?, onUnlock: () -> Unit) {
-    val now = rememberClockDate()
-    val wallpaper by DesktopController.wallpaper.collectAsState()
-    val timeFmt = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
-    val dateFmt = remember { SimpleDateFormat("EEEE, d MMMM", Locale.getDefault()) }
-
-    Box(
-        Modifier
-            .fillMaxSize()
-            .pointerInput(Unit) { detectTapGestures { onUnlock() } },
-    ) {
-        DesktopWallpaperLayer(wallpaper, photoBitmap, Modifier.fillMaxSize())
-        Box(Modifier.fillMaxSize().background(Color(0x56000000)))
-        Column(
-            Modifier
-                .align(Alignment.TopCenter)
-                .padding(top = 84.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Text(
-                timeFmt.format(now),
-                color = Color.White,
-                fontSize = 84.sp,
-                fontWeight = FontWeight.SemiBold,
-                letterSpacing = (-2).sp,
-            )
-            Text(
-                dateFmt.format(now).replaceFirstChar { it.uppercase() },
-                color = Color(0xE6FFFFFF),
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Medium,
-            )
-        }
-        Box(
-            Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = 56.dp)
-                .clip(RoundedCornerShape(6.dp))
-                .background(Color(0xCC242424))
-                .border(1.dp, Color(0x36FFFFFF), RoundedCornerShape(6.dp))
-                .clickable { onUnlock() }
-                .padding(horizontal = 22.dp, vertical = 10.dp),
-        ) {
-            Text(stringResource(R.string.desk_lock_hint), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-        }
     }
 }

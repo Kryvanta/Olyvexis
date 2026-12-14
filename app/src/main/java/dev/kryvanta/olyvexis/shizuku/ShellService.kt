@@ -27,6 +27,9 @@ import android.view.MotionEvent
 import android.view.Surface
 import java.lang.reflect.Method
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 import kotlin.system.exitProcess
 
@@ -42,9 +45,13 @@ class ShellService(context: Context) : IShellService.Stub() {
     private val displays = ConcurrentHashMap<Int, VirtualDisplay>()
     private val audioLock = Any()
     private var audioRecord: AudioRecord? = null
+    private var audioRecordReleased: AtomicBoolean? = null
     private var audioWriteFd: ParcelFileDescriptor? = null
     private var audioThread: Thread? = null
     @Volatile private var audioRunning = false
+    private val backgroundExecutor = Executors.newSingleThreadScheduledExecutor { task ->
+        Thread(task, "olyvexis-shell-bg").apply { isDaemon = true }
+    }
 
     /** DisplayManager backed by [ShellContext]. DisplayManager(Context) is hidden, so invoke via reflection. */
     private val displayManager: DisplayManager by lazy {
@@ -156,7 +163,11 @@ class ShellService(context: Context) : IShellService.Stub() {
      */
     private val clipboard: ClipboardManager? by lazy {
         runCatching {
-            val looper = Looper.myLooper() ?: Looper.getMainLooper() ?: run { Looper.prepare(); Looper.myLooper()!! }
+            val looper = Looper.getMainLooper() ?: Looper.myLooper()
+            if (looper == null) {
+                Log.w(TAG, "No Looper available for ClipboardManager on current thread")
+                return@runCatching null
+            }
             ClipboardManager::class.java
                 .getDeclaredConstructor(Context::class.java, Handler::class.java)
                 .apply { isAccessible = true }
@@ -202,6 +213,7 @@ class ShellService(context: Context) : IShellService.Stub() {
 
     override fun destroy() {
         Log.i(TAG, "destroy")
+        backgroundExecutor.shutdownNow()
         stopAudioCapture()
         displays.values.forEach { runCatching { it.release() } }
         displays.clear()
@@ -230,9 +242,16 @@ class ShellService(context: Context) : IShellService.Stub() {
             }
             val readFd = pipe[0]
             val writeFd = pipe[1]
+            val released = AtomicBoolean(false)
+            fun releaseOnce() {
+                if (released.compareAndSet(false, true)) {
+                    runCatching { record.release() }
+                }
+            }
             return try {
                 synchronized(audioLock) {
                     audioRecord = record
+                    audioRecordReleased = released
                     audioWriteFd = writeFd
                     audioRunning = true
                 }
@@ -250,7 +269,10 @@ class ShellService(context: Context) : IShellService.Stub() {
                         // Reader closed the pipe or recording stopped.
                     } finally {
                         synchronized(audioLock) {
-                            if (audioRecord === record) audioRecord = null
+                            if (audioRecord === record) {
+                                audioRecord = null
+                                audioRecordReleased = null
+                            }
                             if (audioWriteFd === writeFd) audioWriteFd = null
                             if (audioThread === Thread.currentThread()) audioThread = null
                             audioRunning = false
@@ -258,7 +280,7 @@ class ShellService(context: Context) : IShellService.Stub() {
                         runCatching { out.close() }
                         runCatching { writeFd.close() }
                         runCatching { record.stop() }
-                        runCatching { record.release() }
+                        releaseOnce()
                     }
                 }
                 synchronized(audioLock) {
@@ -269,9 +291,12 @@ class ShellService(context: Context) : IShellService.Stub() {
                 Log.w(TAG, "Could not start audio capture", e)
                 runCatching { readFd.close() }
                 runCatching { writeFd.close() }
-                runCatching { record.release() }
+                releaseOnce()
                 synchronized(audioLock) {
-                    if (audioRecord === record) audioRecord = null
+                    if (audioRecord === record) {
+                        audioRecord = null
+                        audioRecordReleased = null
+                    }
                     if (audioWriteFd === writeFd) audioWriteFd = null
                     audioRunning = false
                 }
@@ -284,12 +309,15 @@ class ShellService(context: Context) : IShellService.Stub() {
 
     override fun stopAudioCapture() {
         val record: AudioRecord?
+        val released: AtomicBoolean?
         val writeFd: ParcelFileDescriptor?
         val worker: Thread?
         synchronized(audioLock) {
             audioRunning = false
             record = audioRecord
             audioRecord = null
+            released = audioRecordReleased
+            audioRecordReleased = null
             writeFd = audioWriteFd
             audioWriteFd = null
             worker = audioThread
@@ -298,7 +326,9 @@ class ShellService(context: Context) : IShellService.Stub() {
         runCatching { record?.stop() }
         runCatching { writeFd?.close() }
         worker?.join(500)
-        runCatching { record?.release() }
+        if (record != null && (released == null || released.compareAndSet(false, true))) {
+            runCatching { record.release() }
+        }
     }
 
     private fun submixAttributes(): AudioAttributes {
@@ -445,20 +475,23 @@ class ShellService(context: Context) : IShellService.Stub() {
         runShell("am compat enable FORCE_RESIZE_APP $qPkg", 2_000)
         runShell("am compat enable OVERRIDE_ANY_ORIENTATION $qPkg", 2_000)
         runShell("am compat enable OVERRIDE_MIN_ASPECT_RATIO $qPkg", 2_000)
-        // If the app is already running on the phone, `am start --display` just brings up its old
-        // task on the phone (e.g. Chrome), so move any existing task to this display first.
-        val moved = moveTasksToDisplay(pkg, displayId)
-        if (!moved) {
-            // Clear cached background processes bound to phone DPI before launching on the virtual display.
-            runShell("am force-stop $qPkg", 2_000)
-        }
+        // If the app is already running on the phone, move its existing task to this display first
+        // instead of force-stopping the user's running app (explicit restartInWindow handles DPI resets).
+        moveTasksToDisplay(pkg, displayId)
         // Fullscreen inside the window's own virtual display (do not let system wrap it as freeform).
         val result = runShell("am start --display $displayId --windowingMode 1 -n $qComp", 10_000)
-        // Apps with a splash screen may launch their main activity onto the existing phone task
-        // (e.g. App Market). Poll briefly and move any matching task back to the virtual display.
-        repeat(4) {
-            Thread.sleep(350)
-            moveTasksToDisplay(pkg, displayId)
+        // Apps with a splash screen may launch their main activity onto the phone display.
+        // Schedule follow-up moves off the Binder thread so IPC stays responsive.
+        for (attempt in 1..3) {
+            backgroundExecutor.schedule(
+                {
+                    if (displays.containsKey(displayId)) {
+                        runCatching { moveTasksToDisplay(pkg, displayId) }
+                    }
+                },
+                attempt * 400L,
+                TimeUnit.MILLISECONDS,
+            )
         }
         return result
     }

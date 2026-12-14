@@ -102,7 +102,7 @@ class MainActivity : ComponentActivity() {
         super.onDestroy()
     }
 
-    // Game controller and mouse check: the phone app is usually the focused one.
+    // Mouse check and external keyboard forwarding: the phone app is usually the focused one.
     // androidx.core's ComponentActivity marks dispatchKeyEvent @RestrictTo even though Activity.dispatchKeyEvent is public.
     @android.annotation.SuppressLint("RestrictedApi")
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
@@ -120,8 +120,7 @@ class MainActivity : ComponentActivity() {
                 return true
             }
         }
-        return dev.kryvanta.olyvexis.input.GamepadInput.onKey(event) ||
-            dev.kryvanta.olyvexis.input.PhysicalKeyboardInput.onKey(event) ||
+        return dev.kryvanta.olyvexis.input.PhysicalKeyboardInput.onKey(event) ||
             super.dispatchKeyEvent(event)
     }
 
@@ -151,7 +150,7 @@ class MainActivity : ComponentActivity() {
             }
             if (handled) return true
         }
-        return dev.kryvanta.olyvexis.input.GamepadInput.onMotion(ev) || super.dispatchGenericMotionEvent(ev)
+        return super.dispatchGenericMotionEvent(ev)
     }
 
     override fun onResume() {

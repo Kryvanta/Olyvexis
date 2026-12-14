@@ -52,9 +52,12 @@ sealed interface StreamState {
         /** Active encoder frame rate (60, or 30 if the encoder cannot sustain 60). */
         val frameRate: Int,
         val httpsPort: Int?,
+        /** 6-digit pairing PIN required for browser access. */
+        val pairingPin: String,
     ) : StreamState {
         val urls get() = ips.map { ip -> httpsPort?.let { "https://$ip:$it/" } ?: "http://$ip:$port/" }
         val url get() = urls.firstOrNull()
+        val qrUrl get() = url?.let { "${it}?pin=$pairingPin" }
     }
     data class Failed(val message: String) : StreamState
 }
@@ -230,6 +233,7 @@ object StreamSession {
                 clients = 0,
                 frameRate = frameRate,
                 httpsPort = srv.httpsPort,
+                pairingPin = srv.pairingPin,
             )
             if (srv.hasAudioDemand()) scope.launch { syncAudio(true) }
             Log.i(TAG, "Session running: display #$id, port ${srv.port}")
