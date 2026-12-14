@@ -143,6 +143,8 @@ object PhysicalMouseInput {
     @Volatile var onExplicitReleaseRequested: (() -> Unit)? = null
     @Volatile var onReclaimRequested: (() -> Unit)? = null
     @Volatile private var lastInjectedClickMs: Long = 0L
+    @Volatile private var refocusTouchDownTime: Long = -1L
+    @Volatile private var refocusTouchSentAtMs: Long = 0L
 
     fun markInjectedClick() {
         lastInjectedClickMs = android.os.SystemClock.uptimeMillis()
@@ -150,6 +152,29 @@ object PhysicalMouseInput {
 
     fun wasRecentClick(windowMs: Long = 1200L): Boolean =
         (android.os.SystemClock.uptimeMillis() - lastInjectedClickMs) <= windowMs
+
+    fun markRefocusTouch(downTime: Long) {
+        refocusTouchDownTime = downTime
+        refocusTouchSentAtMs = android.os.SystemClock.uptimeMillis()
+    }
+
+    /** Consumes the synthetic refocus tap injected onto the phone display so the trackpad never clicks. */
+    fun consumeRefocusTouch(event: MotionEvent): Boolean {
+        if (event.deviceId > 0) return false
+        if (!event.isFromSource(InputDevice.SOURCE_TOUCHSCREEN)) return false
+        val down = refocusTouchDownTime
+        if (down <= 0L) return false
+        val now = android.os.SystemClock.uptimeMillis()
+        if (now - refocusTouchSentAtMs > 1_000L) {
+            refocusTouchDownTime = -1L
+            return false
+        }
+        if (abs(event.downTime - down) > 50L) return false
+        if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) {
+            refocusTouchDownTime = -1L
+        }
+        return true
+    }
 
     fun requestExplicitRelease() {
         onExplicitReleaseRequested?.invoke()
@@ -321,6 +346,97 @@ object PhysicalMouseInput {
         } else {
             pressedButtons = 0
         }
+    }
+}
+
+/**
+ * Bounded state machine for reclaiming Android pointer capture after a virtual-display interaction
+ * steals global window focus on Android < 14. Tries [Step.FocusTask] once, falls back to at most
+ * one rate-limited [Step.RefocusTap] per drop (waiting out the cooldown instead of skipping it),
+ * and gives up if focus or capture still does not return.
+ */
+internal class PointerCaptureReclaim(
+    private val focusTaskWaitMs: Long = 60L,
+    private val refocusTouchGapMs: Long = 300L,
+    private val postRefocusRetryDelayMs: Long = 100L,
+    private val requestCaptureRetryDelayMs: Long = 80L,
+    private val maxPostRefocusRetries: Int = 20,
+    private val maxRefocusTouchesWithoutCapture: Int = 6,
+) {
+    sealed interface Step {
+        data class FocusTask(val nextDelayMs: Long) : Step
+        data class Wait(val nextDelayMs: Long) : Step
+        data class RefocusTap(val nextDelayMs: Long) : Step
+        data class RequestCapture(val nextDelayMs: Long) : Step
+        data object GiveUp : Step
+    }
+
+    private var focusTaskAttempted = false
+    private var refocusTouchSent = false
+    private var postRefocusRetries = 0
+    private var refocusTouchesWithoutCapture = 0
+    private var lastRefocusTouchMs = Long.MIN_VALUE
+
+    fun resetForNewDrop() {
+        focusTaskAttempted = false
+        refocusTouchSent = false
+        postRefocusRetries = 0
+    }
+
+    fun onAppClick() {
+        // Only start a fresh refocus cycle if the previous drop already sent its refocus tap;
+        // otherwise keep the in-flight attempt moving so ACTION_UP of the same click does not delay it.
+        if (refocusTouchSent) {
+            resetForNewDrop()
+        }
+    }
+
+    fun onWindowFocusGained() {
+        // Focus came back; if it is stolen again before pointer capture completes, allow a fresh attempt.
+        resetForNewDrop()
+    }
+
+    fun onCaptureGained() {
+        resetForNewDrop()
+        refocusTouchesWithoutCapture = 0
+    }
+
+    fun onReleased() {
+        resetForNewDrop()
+        refocusTouchesWithoutCapture = 0
+    }
+
+    fun nextStep(hasWindowFocus: Boolean, nowMs: Long): Step {
+        if (!hasWindowFocus) {
+            if (!focusTaskAttempted) {
+                focusTaskAttempted = true
+                return Step.FocusTask(focusTaskWaitMs)
+            }
+            if (!refocusTouchSent) {
+                if (refocusTouchesWithoutCapture >= maxRefocusTouchesWithoutCapture) {
+                    return Step.GiveUp
+                }
+                val elapsed = if (lastRefocusTouchMs == Long.MIN_VALUE) refocusTouchGapMs else nowMs - lastRefocusTouchMs
+                if (elapsed < refocusTouchGapMs) {
+                    return Step.Wait((refocusTouchGapMs - elapsed).coerceAtLeast(30L))
+                }
+                lastRefocusTouchMs = nowMs
+                refocusTouchSent = true
+                refocusTouchesWithoutCapture++
+                postRefocusRetries = 0
+                return Step.RefocusTap(60L)
+            }
+            if (postRefocusRetries >= maxPostRefocusRetries) {
+                return Step.GiveUp
+            }
+            postRefocusRetries++
+            return Step.Wait(postRefocusRetryDelayMs)
+        }
+        if (postRefocusRetries >= maxPostRefocusRetries) {
+            return Step.GiveUp
+        }
+        postRefocusRetries++
+        return Step.RequestCapture(requestCaptureRetryDelayMs)
     }
 }
 

@@ -95,6 +95,7 @@ object DesktopController {
         class FocusTask(val taskId: Int) : PendingInput {
             override val displayId: Int = 0
         }
+        class RefocusTap(override val displayId: Int, val x: Float, val y: Float) : PendingInput
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -198,6 +199,7 @@ object DesktopController {
                             is PendingInput.Key -> it.injectKeyEvent(item.displayId, item.event)
                             is PendingInput.Text -> it.injectText(item.displayId, item.text)
                             is PendingInput.FocusTask -> it.focusTask(item.taskId)
+                            is PendingInput.RefocusTap -> injectRefocusTap(it, item.displayId, item.x, item.y)
                         }
                     }
                 }.onFailure { Log.w(TAG, "Could not forward the event", it) }
@@ -391,7 +393,31 @@ object DesktopController {
         }
     }
 
+    /** All saved layouts as JSON for sharing; [importPresets] reads it back. */
+    fun exportPresets(): String =
+        org.json.JSONObject().put("olyvexisLayouts", 1).put("presets", encodePresets(presets.value)).toString()
+
+    /**
+     * Adds the layouts in [raw] (from [exportPresets]), replacing ones with the same name and keeping the newest 8.
+     * Returns how many were imported, or -1 if [raw] is not an Olyvexis layout export.
+     */
+    fun importPresets(raw: String): Int {
+        val obj = runCatching { org.json.JSONObject(raw) }.getOrNull()
+        val arr = obj?.takeIf { it.optInt("olyvexisLayouts") == 1 }?.optJSONArray("presets") ?: return -1
+        val imported = decodePresets(arr.toString())
+        if (imported.isEmpty()) return -1
+        val names = imported.map { it.name.lowercase() }.toSet()
+        val next = (imported + presets.value.filterNot { it.name.lowercase() in names }).take(8)
+        presets.value = next
+        savePresets(next)
+        return imported.size
+    }
+
     private fun savePresets(list: List<WorkspacePreset>) {
+        prefs?.edit()?.putString("workspace_presets", encodePresets(list).toString())?.apply()
+    }
+
+    private fun encodePresets(list: List<WorkspacePreset>): org.json.JSONArray {
         val arr = org.json.JSONArray()
         list.forEach { preset ->
             val wins = org.json.JSONArray()
@@ -407,7 +433,7 @@ object DesktopController {
             }
             arr.put(org.json.JSONObject().put("name", preset.name).put("windows", wins))
         }
-        prefs?.edit()?.putString("workspace_presets", arr.toString())?.apply()
+        return arr
     }
 
     private fun decodePresets(raw: String?): List<WorkspacePreset> {
@@ -1073,6 +1099,65 @@ object DesktopController {
 
     fun usesTouchScroll(): Boolean =
         dev.kryvanta.olyvexis.input.InputCompat.mouseInjectionUnsafe || mouseAsTouchEnabled.value
+
+    private fun injectRefocusTap(
+        shell: dev.kryvanta.olyvexis.shizuku.IShellService,
+        displayId: Int,
+        x: Float,
+        y: Float,
+    ) {
+        val now = android.os.SystemClock.uptimeMillis()
+        dev.kryvanta.olyvexis.input.PhysicalMouseInput.markRefocusTouch(now)
+        val props = arrayOf(
+            MotionEvent.PointerProperties().apply {
+                id = 0
+                toolType = MotionEvent.TOOL_TYPE_FINGER
+            },
+        )
+        val downCoords = arrayOf(
+            MotionEvent.PointerCoords().apply {
+                this.x = x
+                this.y = y
+                pressure = 1f
+                size = 1f
+            },
+        )
+        val upCoords = arrayOf(
+            MotionEvent.PointerCoords().apply {
+                this.x = x
+                this.y = y
+                pressure = 0f
+                size = 1f
+            },
+        )
+        val down = MotionEvent.obtain(
+            now, now, MotionEvent.ACTION_DOWN, 1, props, downCoords,
+            0, 0, 1f, 1f, 0, 0, android.view.InputDevice.SOURCE_TOUCHSCREEN, 0,
+        )
+        val up = MotionEvent.obtain(
+            now, now + 1, MotionEvent.ACTION_UP, 1, props, upCoords,
+            0, 0, 1f, 1f, 0, 0, android.view.InputDevice.SOURCE_TOUCHSCREEN, 0,
+        )
+        try {
+            shell.injectMotionEvent(displayId, down)
+            shell.injectMotionEvent(displayId, up)
+        } finally {
+            down.recycle()
+            up.recycle()
+        }
+    }
+
+    fun requestFocusTask(taskId: Int) {
+        if (taskId > 0) inputQueue.trySend(PendingInput.FocusTask(taskId))
+    }
+
+    /**
+     * Moves display focus back to [displayId] with a clean synthetic finger tap serialized through
+     * [inputQueue], consumed in MainActivity so the trackpad never registers a click.
+     */
+    fun requestRefocusTap(displayId: Int, x: Float, y: Float) {
+        inputQueue.trySend(PendingInput.RefocusTap(displayId, x, y))
+    }
 
     private fun maybeRestoreHostFocusAfterInput() {
         val mouse = dev.kryvanta.olyvexis.input.PhysicalMouseInput

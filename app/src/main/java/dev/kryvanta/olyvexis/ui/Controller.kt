@@ -97,11 +97,9 @@ import dev.kryvanta.olyvexis.input.MouseCheck
 import dev.kryvanta.olyvexis.input.PhysicalKeyboardInput
 import dev.kryvanta.olyvexis.input.PhysicalMouseInput
 import dev.kryvanta.olyvexis.input.PinchPhase
-import dev.kryvanta.olyvexis.shizuku.ShizukuManager
+import dev.kryvanta.olyvexis.input.PointerCaptureReclaim
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -563,9 +561,7 @@ private class TrackpadMouseCaptureView(
     private var capturePending = false
     private var captureLocked = false
     private var reclaimScheduled = false
-    private var reclaimRetries = 0
-    private var lastRefocusTouchMs = 0L
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val reclaim = PointerCaptureReclaim()
 
     private val reclaimRunnable = Runnable {
         reclaimScheduled = false
@@ -587,14 +583,15 @@ private class TrackpadMouseCaptureView(
         captureLocked = true
         PhysicalMouseInput.isCaptureLocked = true
         capturePending = true
-        reclaimRetries = 0
+        reclaim.onCaptureGained()
         if (!isFocused) {
             requestFocus()
         }
         post {
-            if (mouseEnabled && !hasPointerCapture() && isAttachedToWindow) {
+            if (captureLocked && mouseEnabled && hostStarted && isAttachedToWindow && !hasPointerCapture()) {
                 if (!isFocused) requestFocus()
                 requestPointerCapture()
+                scheduleCaptureReclaim(60L)
             }
         }
     }
@@ -603,7 +600,7 @@ private class TrackpadMouseCaptureView(
         captureLocked = false
         capturePending = false
         reclaimScheduled = false
-        reclaimRetries = 0
+        reclaim.onReleased()
         removeCallbacks(reclaimRunnable)
         PhysicalMouseInput.isCaptureLocked = false
         PhysicalMouseInput.isCaptured = false
@@ -617,6 +614,7 @@ private class TrackpadMouseCaptureView(
     fun scheduleReclaimFromAppClick() {
         post {
             if (captureLocked && mouseEnabled && hostStarted && isAttachedToWindow && !hasPointerCapture()) {
+                reclaim.onAppClick()
                 scheduleCaptureReclaim(25L)
             }
         }
@@ -635,70 +633,52 @@ private class TrackpadMouseCaptureView(
             return
         }
         if (hasPointerCapture()) {
-            reclaimRetries = 0
+            reclaim.onCaptureGained()
             return
         }
-        // Reclaim even mid-drag: uncaptured, the pointer is clamped to the phone screen and the drag stalls there.
-        // Bounded: retrying forever hammered system_server until it died on an Android 13 ROM.
-        if (reclaimRetries >= MAX_RECLAIM_RETRIES) {
-            releaseCaptureExplicitly()
-            return
-        }
-        reclaimRetries++
-        val nextDelay = if (reclaimRetries <= 8) 60L else 120L
-        if (!hasWindowFocus()) {
-            val taskId = context.findHostActivity()?.taskId ?: -1
-            if (taskId > 0) {
-                scope.launch {
-                    runCatching { ShizukuManager.withShell { it.focusTask(taskId) } }
-                }
+        val now = android.os.SystemClock.uptimeMillis()
+        when (val step = reclaim.nextStep(hasWindowFocus = hasWindowFocus(), nowMs = now)) {
+            is PointerCaptureReclaim.Step.FocusTask -> {
+                val taskId = context.findHostActivity()?.taskId ?: -1
+                DesktopController.requestFocusTask(taskId)
+                scheduleCaptureReclaim(step.nextDelayMs)
             }
-            // Once per lost capture: repeated injected touches are what can take system_server down.
-            // Also at most once per REFOCUS_TOUCH_GAP_MS: capture lost again and again must not become a touch stream.
-            val now = android.os.SystemClock.uptimeMillis()
-            if (reclaimRetries == FOCUS_TASK_ONLY_RETRIES + 1 && now - lastRefocusTouchMs >= REFOCUS_TOUCH_GAP_MS) {
-                lastRefocusTouchMs = now
+            is PointerCaptureReclaim.Step.RefocusTap -> {
                 touchToRefocus()
+                scheduleCaptureReclaim(step.nextDelayMs)
             }
-            scheduleCaptureReclaim(nextDelay)
-            return
+            is PointerCaptureReclaim.Step.Wait -> {
+                scheduleCaptureReclaim(step.nextDelayMs)
+            }
+            is PointerCaptureReclaim.Step.RequestCapture -> {
+                if (!isFocused) requestFocus()
+                requestPointerCapture()
+                scheduleCaptureReclaim(step.nextDelayMs)
+            }
+            PointerCaptureReclaim.Step.GiveUp -> {
+                releaseCaptureExplicitly()
+            }
         }
-        if (!isFocused) requestFocus()
-        requestPointerCapture()
-        postDelayed({
-            if (captureLocked && mouseEnabled && hostStarted && isAttachedToWindow && !hasPointerCapture()) {
-                scheduleCaptureReclaim(nextDelay)
-            }
-        }, 60L)
     }
 
     /**
-     * Some Android 13 ROMs ignore setFocusedTask, leaving focus on the desktop display. A touch on this view moves
-     * focus back like a real tap would; it is cancelled at once so the trackpad never sees a click.
+     * Some Android 13 ROMs ignore setFocusedTask, leaving focus on the desktop display. A clean
+     * synthetic tap on this view moves focus back like a real tap; MainActivity consumes it so the
+     * trackpad never sees a click, and DesktopController serializes it with app-window injections.
      */
     private fun touchToRefocus() {
         val displayId = display?.displayId ?: return
+        if (width <= 0 || height <= 0 || !isAttachedToWindow) return
         val loc = IntArray(2).also(::getLocationOnScreen)
         val x = loc[0] + width / 2f
         val y = loc[1] + height / 2f
-        val now = android.os.SystemClock.uptimeMillis()
-        val down = MotionEvent.obtain(now, now, MotionEvent.ACTION_DOWN, x, y, 0).apply { source = InputDevice.SOURCE_TOUCHSCREEN }
-        val cancel = MotionEvent.obtain(now, now + 1, MotionEvent.ACTION_CANCEL, x, y, 0).apply { source = InputDevice.SOURCE_TOUCHSCREEN }
-        scope.launch {
-            runCatching {
-                ShizukuManager.withShell {
-                    it.injectMotionEvent(displayId, down)
-                    it.injectMotionEvent(displayId, cancel)
-                }
-            }
-            down.recycle()
-            cancel.recycle()
-        }
+        DesktopController.requestRefocusTap(displayId, x, y)
     }
 
     override fun onDetachedFromWindow() {
         removeCallbacks(reclaimRunnable)
         reclaimScheduled = false
+        reclaim.onReleased()
         captureLocked = false
         capturePending = false
         PhysicalMouseInput.isCaptureLocked = false
@@ -720,12 +700,16 @@ private class TrackpadMouseCaptureView(
     override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
         super.onWindowFocusChanged(hasWindowFocus)
         if (hasWindowFocus && (capturePending || captureLocked) && mouseEnabled && !hasPointerCapture()) {
+            reclaim.onWindowFocusGained()
             post {
                 if (mouseEnabled && !hasPointerCapture() && isAttachedToWindow) {
                     if (!isFocused) requestFocus()
                     requestPointerCapture()
+                    if (captureLocked) scheduleCaptureReclaim(60L)
                 }
             }
+        } else if (!hasWindowFocus && captureLocked && mouseEnabled && hostStarted && isAttachedToWindow && !hasPointerCapture()) {
+            scheduleCaptureReclaim(40L)
         }
     }
 
@@ -736,7 +720,7 @@ private class TrackpadMouseCaptureView(
             val wasLocked = captureLocked
             capturePending = false
             reclaimScheduled = false
-            reclaimRetries = 0
+            reclaim.onCaptureGained()
             removeCallbacks(reclaimRunnable)
             captureLocked = true
             PhysicalMouseInput.isCaptureLocked = true
@@ -747,14 +731,15 @@ private class TrackpadMouseCaptureView(
             }
             onCaptureChanged(true)
         } else if (captureLocked && mouseEnabled && hostStarted && isAttachedToWindow) {
-            // Android < 14 VirtualDisplays share global window focus, so app-window clicks or scrolls steal focus briefly.
+            // Android < 14 VirtualDisplays share global window focus, so app-window clicks steal focus briefly.
             // Keep pointer capture locked in UI state and reclaim focus instead of dropping out on transient focus switches.
+            reclaim.resetForNewDrop()
             scheduleCaptureReclaim(40L)
         } else {
             captureLocked = false
             capturePending = false
             reclaimScheduled = false
-            reclaimRetries = 0
+            reclaim.onReleased()
             removeCallbacks(reclaimRunnable)
             PhysicalMouseInput.isCaptureLocked = false
             PhysicalMouseInput.reset()
@@ -778,9 +763,7 @@ private class TrackpadMouseCaptureView(
             if (captureLocked && !hasPointerCapture() &&
                 (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_BUTTON_RELEASE)
             ) {
-                removeCallbacks(reclaimRunnable)
-                reclaimScheduled = false
-                scheduleCaptureReclaim(30L)
+                scheduleReclaimFromAppClick()
             }
             return handled
         }
@@ -798,17 +781,9 @@ private class TrackpadMouseCaptureView(
         if (captureLocked && !hasPointerCapture() &&
             (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_BUTTON_RELEASE)
         ) {
-            removeCallbacks(reclaimRunnable)
-            reclaimScheduled = false
-            scheduleCaptureReclaim(30L)
+            scheduleReclaimFromAppClick()
         }
         return handled
-    }
-
-    private companion object {
-        const val MAX_RECLAIM_RETRIES = 25
-        const val FOCUS_TASK_ONLY_RETRIES = 3
-        const val REFOCUS_TOUCH_GAP_MS = 2_000L
     }
 }
 

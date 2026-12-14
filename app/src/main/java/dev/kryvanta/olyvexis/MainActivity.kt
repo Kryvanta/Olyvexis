@@ -127,6 +127,7 @@ class MainActivity : ComponentActivity() {
 
     override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
         val mouse = dev.kryvanta.olyvexis.input.PhysicalMouseInput
+        if (mouse.consumeRefocusTouch(ev)) return true
         if (mouse.isCaptureLocked && !mouse.isCaptured && mouse.isMouse(ev)) {
             dev.kryvanta.olyvexis.input.MouseCheck.record(ev)
             val handled = mouse.onTrackpadEvent(ev)
