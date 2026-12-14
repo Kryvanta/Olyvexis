@@ -382,10 +382,12 @@ fun SettingsSheet(
             Spacer(Modifier.height(8.dp))
             UpdateRows()
             SettingRow(DeskIcons.Info, stringResource(R.string.setting_copy_diagnostics), onClick = {
-                val report = OlyvexisDiagnostics.buildReport(context, shizuku)
-                context.getSystemService(ClipboardManager::class.java)
-                    ?.setPrimaryClip(ClipData.newPlainText("Olyvexis diagnostics", report))
-                Toast.makeText(context, context.getString(R.string.setting_diagnostics_copied), Toast.LENGTH_SHORT).show()
+                unlockScope.launch {
+                    val report = OlyvexisDiagnostics.buildFullReport(context, shizuku)
+                    context.getSystemService(ClipboardManager::class.java)
+                        ?.setPrimaryClip(ClipData.newPlainText("Olyvexis diagnostics", report))
+                    Toast.makeText(context, context.getString(R.string.setting_diagnostics_copied), Toast.LENGTH_SHORT).show()
+                }
             }) {
                 Icon(DeskIcons.ChevronRight, contentDescription = null, tint = DeskColors.TextCaption, modifier = Modifier.size(18.dp))
             }

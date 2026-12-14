@@ -589,8 +589,10 @@ private class TrackpadMouseCaptureView(
         }
         post {
             if (captureLocked && mouseEnabled && hostStarted && isAttachedToWindow && !hasPointerCapture()) {
-                if (!isFocused) requestFocus()
-                requestPointerCapture()
+                if (hasWindowFocus()) {
+                    if (!isFocused) requestFocus()
+                    requestPointerCapture()
+                }
                 scheduleCaptureReclaim(60L)
             }
         }
@@ -690,7 +692,7 @@ private class TrackpadMouseCaptureView(
         super.onFocusChanged(gainFocus, direction, previouslyFocusedRect)
         if (gainFocus && (capturePending || captureLocked) && mouseEnabled && !hasPointerCapture()) {
             post {
-                if (mouseEnabled && !hasPointerCapture() && isAttachedToWindow) {
+                if (mouseEnabled && hasWindowFocus() && !hasPointerCapture() && isAttachedToWindow) {
                     requestPointerCapture()
                 }
             }
@@ -702,7 +704,7 @@ private class TrackpadMouseCaptureView(
         if (hasWindowFocus && (capturePending || captureLocked) && mouseEnabled && !hasPointerCapture()) {
             reclaim.onWindowFocusGained()
             post {
-                if (mouseEnabled && !hasPointerCapture() && isAttachedToWindow) {
+                if (mouseEnabled && hasWindowFocus() && !hasPointerCapture() && isAttachedToWindow) {
                     if (!isFocused) requestFocus()
                     requestPointerCapture()
                     if (captureLocked) scheduleCaptureReclaim(60L)

@@ -179,6 +179,17 @@ private fun Phone(onDesktopActiveChanged: (Boolean) -> Unit = {}) {
     var liveTyping by rememberSaveable { mutableStateOf(false) }
     /** The last run's crash report, shown once after an unexpected exit. */
     var crashReport by rememberSaveable { mutableStateOf(CrashReporter.takeLastReport(context)) }
+    LaunchedEffect(crashReport, shizuku) {
+        val current = crashReport ?: return@LaunchedEffect
+        if (shizuku == ShizukuState.Ready &&
+            current.contains("DeadSystemException") &&
+            !current.contains("SystemServerCrash:") &&
+            !current.contains("CrashLogcat:")
+        ) {
+            val sysCrash = dev.kryvanta.olyvexis.update.OlyvexisDiagnostics.readLastSystemServerCrash()
+            if (sysCrash != null) crashReport = "$current\n\n$sysCrash"
+        }
+    }
     /** Display ID already auto-started in this connection so stopping doesn't immediately relaunch. */
     var autoStartedFor by remember { mutableIntStateOf(-1) }
 
