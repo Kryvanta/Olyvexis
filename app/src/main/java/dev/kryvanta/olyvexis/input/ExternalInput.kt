@@ -145,6 +145,28 @@ object PhysicalMouseInput {
     @Volatile private var lastInjectedClickMs: Long = 0L
     @Volatile private var refocusTouchDownTime: Long = -1L
     @Volatile private var refocusTouchSentAtMs: Long = 0L
+    @Volatile private var captureRequestInFlight: Boolean = false
+    @Volatile private var captureRequestSentAtMs: Long = 0L
+    private const val CAPTURE_REQUEST_TIMEOUT_MS = 300L
+
+    fun markCaptureRequestInFlight() {
+        captureRequestSentAtMs = android.os.SystemClock.uptimeMillis()
+        captureRequestInFlight = true
+    }
+
+    fun clearCaptureRequestInFlight() {
+        captureRequestInFlight = false
+    }
+
+    /** True while a requestPointerCapture() call is still settling in InputDispatcher. */
+    fun isCaptureRequestInFlight(): Boolean {
+        if (!captureRequestInFlight) return false
+        if (android.os.SystemClock.uptimeMillis() - captureRequestSentAtMs >= CAPTURE_REQUEST_TIMEOUT_MS) {
+            captureRequestInFlight = false
+            return false
+        }
+        return true
+    }
 
     fun markInjectedClick() {
         lastInjectedClickMs = android.os.SystemClock.uptimeMillis()
@@ -359,7 +381,7 @@ internal class PointerCaptureReclaim(
     private val focusTaskWaitMs: Long = 60L,
     private val refocusTouchGapMs: Long = 300L,
     private val postRefocusRetryDelayMs: Long = 100L,
-    private val requestCaptureRetryDelayMs: Long = 80L,
+    private val requestCaptureRetryDelayMs: Long = 220L,
     private val maxPostRefocusRetries: Int = 20,
     private val maxRefocusTouchesWithoutCapture: Int = 6,
 ) {

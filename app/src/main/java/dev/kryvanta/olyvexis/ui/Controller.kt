@@ -561,7 +561,15 @@ private class TrackpadMouseCaptureView(
     private var capturePending = false
     private var captureLocked = false
     private var reclaimScheduled = false
+    private var lastWindowFocusGainedMs = 0L
     private val reclaim = PointerCaptureReclaim()
+
+    private val focusSettleMs: Long
+        get() = if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            ANDROID_13_FOCUS_SETTLE_MS
+        } else {
+            0L
+        }
 
     private val reclaimRunnable = Runnable {
         reclaimScheduled = false
@@ -589,11 +597,8 @@ private class TrackpadMouseCaptureView(
         }
         post {
             if (captureLocked && mouseEnabled && hostStarted && isAttachedToWindow && !hasPointerCapture()) {
-                if (hasWindowFocus()) {
-                    if (!isFocused) requestFocus()
-                    requestPointerCapture()
-                }
-                scheduleCaptureReclaim(60L)
+                if (!isFocused) requestFocus()
+                scheduleCaptureReclaim(25L)
             }
         }
     }
@@ -604,6 +609,7 @@ private class TrackpadMouseCaptureView(
         reclaimScheduled = false
         reclaim.onReleased()
         removeCallbacks(reclaimRunnable)
+        PhysicalMouseInput.clearCaptureRequestInFlight()
         PhysicalMouseInput.isCaptureLocked = false
         PhysicalMouseInput.isCaptured = false
         if (hasPointerCapture()) {
@@ -635,11 +641,41 @@ private class TrackpadMouseCaptureView(
             return
         }
         if (hasPointerCapture()) {
+            PhysicalMouseInput.clearCaptureRequestInFlight()
             reclaim.onCaptureGained()
             return
         }
         val now = android.os.SystemClock.uptimeMillis()
-        when (val step = reclaim.nextStep(hasWindowFocus = hasWindowFocus(), nowMs = now)) {
+        val windowFocused = hasWindowFocus()
+        if (windowFocused) {
+            // Android 13 InputDispatcher aborts system_server if PointerCaptureChangedEntry is
+            // dequeued while mFocusResolver has no focused window. Never overlap duplicate requests
+            // or request capture while focus or cross-display injections are still settling.
+            if (PhysicalMouseInput.isCaptureRequestInFlight()) {
+                scheduleCaptureReclaim(60L)
+                return
+            }
+            val settle = focusSettleMs
+            if (settle > 0L) {
+                val windowWait = if (lastWindowFocusGainedMs > 0L) {
+                    (settle - (now - lastWindowFocusGainedMs)).coerceAtLeast(0L)
+                } else {
+                    0L
+                }
+                val inputWait = DesktopController.msUntilFocusQuiet(settle)
+                val wait = maxOf(windowWait, inputWait)
+                if (wait > 0L) {
+                    scheduleCaptureReclaim(wait.coerceAtLeast(30L))
+                    return
+                }
+            }
+            if (!isFocused) {
+                requestFocus()
+                scheduleCaptureReclaim(40L)
+                return
+            }
+        }
+        when (val step = reclaim.nextStep(hasWindowFocus = windowFocused, nowMs = now)) {
             is PointerCaptureReclaim.Step.FocusTask -> {
                 val taskId = context.findHostActivity()?.taskId ?: -1
                 DesktopController.requestFocusTask(taskId)
@@ -653,8 +689,10 @@ private class TrackpadMouseCaptureView(
                 scheduleCaptureReclaim(step.nextDelayMs)
             }
             is PointerCaptureReclaim.Step.RequestCapture -> {
-                if (!isFocused) requestFocus()
-                requestPointerCapture()
+                if (hasWindowFocus() && isFocused && !hasPointerCapture() && !PhysicalMouseInput.isCaptureRequestInFlight()) {
+                    PhysicalMouseInput.markCaptureRequestInFlight()
+                    requestPointerCapture()
+                }
                 scheduleCaptureReclaim(step.nextDelayMs)
             }
             PointerCaptureReclaim.Step.GiveUp -> {
@@ -683,6 +721,7 @@ private class TrackpadMouseCaptureView(
         reclaim.onReleased()
         captureLocked = false
         capturePending = false
+        PhysicalMouseInput.clearCaptureRequestInFlight()
         PhysicalMouseInput.isCaptureLocked = false
         PhysicalMouseInput.isCaptured = false
         super.onDetachedFromWindow()
@@ -690,33 +729,31 @@ private class TrackpadMouseCaptureView(
 
     override fun onFocusChanged(gainFocus: Boolean, direction: Int, previouslyFocusedRect: android.graphics.Rect?) {
         super.onFocusChanged(gainFocus, direction, previouslyFocusedRect)
-        if (gainFocus && (capturePending || captureLocked) && mouseEnabled && !hasPointerCapture()) {
-            post {
-                if (mouseEnabled && hasWindowFocus() && !hasPointerCapture() && isAttachedToWindow) {
-                    requestPointerCapture()
-                }
-            }
+        if (gainFocus && (capturePending || captureLocked) && mouseEnabled && hostStarted && isAttachedToWindow && !hasPointerCapture()) {
+            scheduleCaptureReclaim(focusSettleMs.coerceAtLeast(25L))
         }
     }
 
     override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
         super.onWindowFocusChanged(hasWindowFocus)
-        if (hasWindowFocus && (capturePending || captureLocked) && mouseEnabled && !hasPointerCapture()) {
-            reclaim.onWindowFocusGained()
-            post {
-                if (mouseEnabled && hasWindowFocus() && !hasPointerCapture() && isAttachedToWindow) {
-                    if (!isFocused) requestFocus()
-                    requestPointerCapture()
-                    if (captureLocked) scheduleCaptureReclaim(60L)
-                }
+        if (hasWindowFocus) {
+            lastWindowFocusGainedMs = android.os.SystemClock.uptimeMillis()
+            if ((capturePending || captureLocked) && mouseEnabled && hostStarted && isAttachedToWindow && !hasPointerCapture()) {
+                reclaim.onWindowFocusGained()
+                if (!isFocused) requestFocus()
+                scheduleCaptureReclaim(focusSettleMs.coerceAtLeast(25L))
             }
-        } else if (!hasWindowFocus && captureLocked && mouseEnabled && hostStarted && isAttachedToWindow && !hasPointerCapture()) {
-            scheduleCaptureReclaim(40L)
+        } else {
+            PhysicalMouseInput.clearCaptureRequestInFlight()
+            if (captureLocked && mouseEnabled && hostStarted && isAttachedToWindow && !hasPointerCapture()) {
+                scheduleCaptureReclaim(40L)
+            }
         }
     }
 
     override fun onPointerCaptureChange(hasCapture: Boolean) {
         super.onPointerCaptureChange(hasCapture)
+        PhysicalMouseInput.clearCaptureRequestInFlight()
         PhysicalMouseInput.isCaptured = hasCapture
         if (hasCapture) {
             val wasLocked = captureLocked
@@ -786,6 +823,10 @@ private class TrackpadMouseCaptureView(
             scheduleReclaimFromAppClick()
         }
         return handled
+    }
+
+    private companion object {
+        const val ANDROID_13_FOCUS_SETTLE_MS = 120L
     }
 }
 

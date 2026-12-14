@@ -173,6 +173,37 @@ object DesktopController {
     @Volatile var desktopWidth = 1280
     @Volatile var desktopHeight = 720
     @Volatile private var lastInteractionMs = System.currentTimeMillis()
+    private val activeFocusTransitions = AtomicInteger(0)
+    @Volatile private var lastFocusTransitionEndMs = 0L
+
+    fun msUntilFocusQuiet(quietMs: Long): Long {
+        if (activeFocusTransitions.get() > 0) return quietMs
+        val last = lastFocusTransitionEndMs
+        if (last == 0L) return 0L
+        val elapsed = android.os.SystemClock.uptimeMillis() - last
+        return (quietMs - elapsed).coerceAtLeast(0L)
+    }
+
+    private suspend fun awaitCaptureRequestSettled() {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return
+        val deadline = android.os.SystemClock.uptimeMillis() + 250L
+        while (dev.kryvanta.olyvexis.input.PhysicalMouseInput.isCaptureRequestInFlight() &&
+            android.os.SystemClock.uptimeMillis() < deadline
+        ) {
+            delay(10L)
+        }
+    }
+
+    private suspend fun <T> withFocusTransition(block: suspend () -> T): T {
+        awaitCaptureRequestSettled()
+        activeFocusTransitions.incrementAndGet()
+        return try {
+            block()
+        } finally {
+            lastFocusTransitionEndMs = android.os.SystemClock.uptimeMillis()
+            activeFocusTransitions.decrementAndGet()
+        }
+    }
 
     fun touchInteraction() {
         lastInteractionMs = System.currentTimeMillis()
@@ -192,18 +223,34 @@ object DesktopController {
         }
         scope.launch(Dispatchers.IO) {
             for (item in inputQueue) {
-                runCatching {
-                    ShizukuManager.withShell {
-                        when (item) {
-                            is PendingInput.Motion -> it.injectMotionEvent(item.displayId, item.event)
-                            is PendingInput.Key -> it.injectKeyEvent(item.displayId, item.event)
-                            is PendingInput.Text -> it.injectText(item.displayId, item.text)
-                            is PendingInput.FocusTask -> it.focusTask(item.taskId)
-                            is PendingInput.RefocusTap -> injectRefocusTap(it, item.displayId, item.x, item.y)
+                val changesFocus = when (item) {
+                    is PendingInput.Motion -> item.event.actionMasked == MotionEvent.ACTION_DOWN
+                    is PendingInput.FocusTask, is PendingInput.RefocusTap -> true
+                    is PendingInput.Key, is PendingInput.Text -> false
+                }
+                if (changesFocus) {
+                    awaitCaptureRequestSettled()
+                    activeFocusTransitions.incrementAndGet()
+                }
+                try {
+                    runCatching {
+                        ShizukuManager.withShell {
+                            when (item) {
+                                is PendingInput.Motion -> it.injectMotionEvent(item.displayId, item.event)
+                                is PendingInput.Key -> it.injectKeyEvent(item.displayId, item.event)
+                                is PendingInput.Text -> it.injectText(item.displayId, item.text)
+                                is PendingInput.FocusTask -> it.focusTask(item.taskId)
+                                is PendingInput.RefocusTap -> injectRefocusTap(it, item.displayId, item.x, item.y)
+                            }
                         }
+                    }.onFailure { Log.w(TAG, "Could not forward the event", it) }
+                } finally {
+                    if (changesFocus) {
+                        lastFocusTransitionEndMs = android.os.SystemClock.uptimeMillis()
+                        activeFocusTransitions.decrementAndGet()
                     }
-                }.onFailure { Log.w(TAG, "Could not forward the event", it) }
-                if (item is PendingInput.Motion) item.event.recycle()
+                    if (item is PendingInput.Motion) item.event.recycle()
+                }
             }
         }
     }
@@ -816,7 +863,7 @@ object DesktopController {
                         runCatching { ShizukuManager.runCommand(ShellCommands.displayImePolicy(displayId, "local")) }
                     }
                 }
-                val r = vd.launchInWindow(window.app.component)
+                val r = withFocusTransition { vd.launchInWindow(window.app.component) }
                 if (!r.isSuccess || r.stdout.contains("Error")) {
                     update(windowId) { it.copy(error = (r.stdout + "\n" + r.stderr).trim()) }
                 }
@@ -833,7 +880,7 @@ object DesktopController {
         update(windowId) { it.copy(error = null) }
         scope.launch {
             try {
-                val r = vd.launchInWindow(window.app.component)
+                val r = withFocusTransition { vd.launchInWindow(window.app.component) }
                 if (!r.isSuccess || r.stdout.contains("Error")) {
                     update(windowId) { it.copy(error = (r.stdout + "\n" + r.stderr).trim()) }
                 }
@@ -857,7 +904,7 @@ object DesktopController {
                 val qPkg = "'${window.app.component.packageName.replace("'", "'\\''")}'"
                 ShizukuManager.runCommand("am force-stop $qPkg")
                 vd.resize(bw, bh, dpi)
-                val r = vd.launchInWindow(window.app.component)
+                val r = withFocusTransition { vd.launchInWindow(window.app.component) }
                 if (!r.isSuccess || r.stdout.contains("Error")) {
                     update(windowId) { it.copy(error = (r.stdout + "\n" + r.stderr).trim()) }
                 }
@@ -1083,7 +1130,7 @@ object DesktopController {
         find(windowId)?.let(::saveBounds)
         _windows.update { list -> list.filterNot { it.id == windowId } }
         val vd = displays.remove(windowId) ?: return
-        scope.launch { vd.release() }
+        scope.launch { withFocusTransition { vd.release() } }
     }
 
     fun closeAll() {
@@ -1165,7 +1212,6 @@ object DesktopController {
             mouse.isCaptureLocked &&
             mouse.hostTaskId > 0
         ) {
-            inputQueue.trySend(PendingInput.FocusTask(mouse.hostTaskId))
             mouse.requestReclaim()
         }
     }
