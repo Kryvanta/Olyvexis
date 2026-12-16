@@ -708,13 +708,22 @@ internal fun Desktop() {
             toast?.let { msg ->
                 Box(
                     Modifier
+                        .widthIn(max = 420.dp)
                         .shadow(14.dp, RoundedCornerShape(8.dp))
                         .clip(RoundedCornerShape(8.dp))
                         .background(DesktopTheme.panelGlass)
                         .border(1.dp, DesktopTheme.borderLight, RoundedCornerShape(8.dp))
+                        .clickable(enabled = DesktopController.toastAction != null) { DesktopController.clickToast() }
                         .padding(horizontal = 16.dp, vertical = 9.dp),
                 ) {
-                    Text(msg, color = DesktopTheme.text, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                    Text(
+                        msg,
+                        color = DesktopTheme.text,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 4,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
         }

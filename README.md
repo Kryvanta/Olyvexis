@@ -19,6 +19,7 @@
 - Resizable virtual display windows with workspaces and per-app DPI scaling.
 - Output over USB-C DisplayPort Alt Mode / HDMI, Wi-Fi Laptop Mode, or phone preview.
 - Built-in phone trackpad and keyboard input.
+- Phone notifications shown on the desktop; click one to open its app.
 
 ## Install
 

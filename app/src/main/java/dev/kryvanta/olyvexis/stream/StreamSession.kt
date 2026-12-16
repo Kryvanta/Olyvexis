@@ -7,6 +7,7 @@ import dev.kryvanta.olyvexis.R
 import dev.kryvanta.olyvexis.desktop.DesktopActivity
 import dev.kryvanta.olyvexis.desktop.DesktopClipboard
 import dev.kryvanta.olyvexis.desktop.DesktopController
+import dev.kryvanta.olyvexis.desktop.DesktopNotificationService
 import dev.kryvanta.olyvexis.display.CableSession
 import dev.kryvanta.olyvexis.display.CableState
 import dev.kryvanta.olyvexis.display.VirtualDisplayController
@@ -247,6 +248,7 @@ object StreamSession {
                 },
             ).also { ActiveInput.current = it }
             ShortcutKeyService.setEnabled(true)
+            DesktopNotificationService.setEnabled(true)
             DesktopClipboard.onLocalClipChanged = { text ->
                 val payload = org.json.JSONObject().put("type", "clip").put("text", text).toString()
                 server?.broadcastText(payload)
@@ -369,6 +371,7 @@ object StreamSession {
         DesktopController.closeAll()
         if (ActiveInput.current === input) ActiveInput.current = null
         ShortcutKeyService.setEnabled(false)
+        DesktopNotificationService.setEnabled(false)
         input?.close()
         input = null
         // Release the virtual display first so it stops rendering into the encoder surface.

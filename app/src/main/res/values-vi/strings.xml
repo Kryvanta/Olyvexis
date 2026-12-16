@@ -175,6 +175,7 @@
     <string name="desk_shortcut_switch">Chuyển cửa sổ</string>
     <string name="desk_shortcut_close">Đóng cửa sổ</string>
     <string name="desk_shortcut_help">Bảng phím tắt</string>
+    <string name="notification_service_label">Thông báo trên desktop Olyvexis</string>
     <string name="shortcut_service_label">Phím tắt desktop Olyvexis</string>
     <string name="shortcut_service_description">Giúp các phím tắt desktop như Ctrl + Alt + D chạy cả khi cửa sổ app đang nhận bàn phím. Olyvexis chỉ bật mục này khi desktop đang chạy, trên Android 13 trở xuống.</string>
     <string name="desk_shortcut_ctrl_alt">Giống Win + phím, khi điện thoại giữ phím Win</string>

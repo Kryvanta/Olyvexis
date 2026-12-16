@@ -15,6 +15,7 @@ import android.view.Surface
 import dev.kryvanta.olyvexis.R
 import dev.kryvanta.olyvexis.desktop.DesktopActivity
 import dev.kryvanta.olyvexis.desktop.DesktopController
+import dev.kryvanta.olyvexis.desktop.DesktopNotificationService
 import dev.kryvanta.olyvexis.desktop.ScreenCapture
 import dev.kryvanta.olyvexis.input.ActiveInput
 import dev.kryvanta.olyvexis.input.BrowserInput
@@ -162,6 +163,7 @@ object CableSession {
                 ActiveInput.current = it
             }
             ShortcutKeyService.setEnabled(true)
+            DesktopNotificationService.setEnabled(true)
             watchUnplug(context.applicationContext, mode.displayId)
             _state.value = CableState.Running(activeDisplayId, mode.name, vendor)
             Log.i(TAG, "Desktop on ${mode.name} (#$activeDisplayId, physical #${mode.displayId}) ${mode.width}x${mode.height}")
@@ -329,6 +331,7 @@ object CableSession {
         releasePresentationFallback()
         if (ActiveInput.current === input) ActiveInput.current = null
         ShortcutKeyService.setEnabled(false)
+        DesktopNotificationService.setEnabled(false)
         input?.close()
         input = null
         runCatching { restoreSettings(context) }

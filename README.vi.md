@@ -19,6 +19,7 @@
 - Cửa sổ virtual display đổi kích thước được, hỗ trợ workspaces và DPI riêng từng app.
 - Xuất hình qua USB-C DisplayPort Alt Mode / HDMI, Wi-Fi Laptop Mode hoặc preview trên điện thoại.
 - Tích hợp phone trackpad và bàn phím.
+- Hiện thông báo của điện thoại trên desktop, bấm vào để mở app.
 
 ## Cài đặt
 

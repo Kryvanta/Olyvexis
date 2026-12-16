@@ -170,6 +170,10 @@ object DesktopController {
     /** Transient toast banner at the top edge of the desktop. */
     val toastMessage = MutableStateFlow<String?>(null)
 
+    /** Runs when the current toast is clicked; null for plain toasts. */
+    var toastAction: (() -> Unit)? = null
+        private set
+
     @Volatile var desktopWidth = 1280
     @Volatile var desktopHeight = 720
     private val activeFocusTransitions = AtomicInteger(0)
@@ -823,16 +827,25 @@ object DesktopController {
         prefs?.edit()?.putFloat("brightness", v)?.apply()
     }
 
-    fun showToast(message: String) {
+    fun showToast(message: String, durationMs: Long = 2_200, onClick: (() -> Unit)? = null) {
         scope.launch {
             if (doNotDisturb.value) return@launch
+            toastAction = onClick
             toastMessage.value = message
             toastJob?.cancel()
             toastJob = launch {
-                delay(2_200)
+                delay(durationMs)
                 toastMessage.value = null
             }
         }
+    }
+
+    /** Clicking a toast runs its action and dismisses it. */
+    fun clickToast() {
+        val action = toastAction ?: return
+        toastAction = null
+        toastMessage.value = null
+        action()
     }
 
     /**
