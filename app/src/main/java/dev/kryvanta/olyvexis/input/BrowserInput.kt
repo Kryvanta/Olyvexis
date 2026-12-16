@@ -79,7 +79,7 @@ class BrowserInput(
             "w" -> wheel(msg)
             "k" -> key(msg)
             "txt" -> msg.optString("s").takeIf { it.isNotEmpty() }?.let { s ->
-                send { it.injectText(displayId, s) }
+                sendKeys { it.injectText(displayId, s) }
             }
             "resize" -> {
                 val w = msg.optInt("w")
@@ -292,11 +292,16 @@ class BrowserInput(
         val dt = if (down) keyDownTimes.getOrPut(keyCode) { now } else keyDownTimes.remove(keyCode) ?: now
         val action = if (down) KeyEvent.ACTION_DOWN else KeyEvent.ACTION_UP
         val repeat = msg.optInt("r")
-        send { it.injectKey(displayId, action, keyCode, meta, dt, repeat) }
+        sendKeys { it.injectKey(displayId, action, keyCode, meta, dt, repeat) }
     }
 
     private fun send(block: (dev.kryvanta.olyvexis.shizuku.IShellService) -> Unit) {
         queue.trySend { ShizukuManager.withShell(block) }
+    }
+
+    /** Keys and text move display focus on Android 13, so they must not overlap a pointer capture request. */
+    private fun sendKeys(block: (dev.kryvanta.olyvexis.shizuku.IShellService) -> Unit) {
+        queue.trySend { DesktopController.withFocusTransition { ShizukuManager.withShell(block) } }
     }
 
     // phone trackpad
@@ -342,7 +347,7 @@ class BrowserInput(
             DesktopActivity.postKey(displayId, copy)
             return
         }
-        send { it.injectKeyEvent(displayId, copy) }
+        sendKeys { it.injectKeyEvent(displayId, copy) }
     }
 
     fun injectKey(keyCode: Int, pressed: Boolean, metaState: Int = 0) {
@@ -357,7 +362,7 @@ class BrowserInput(
             DesktopActivity.postKey(displayId, event)
             return
         }
-        send { it.injectKey(displayId, action, keyCode, metaState, dt, 0) }
+        sendKeys { it.injectKey(displayId, action, keyCode, metaState, dt, 0) }
     }
 
     fun injectText(text: String) {
@@ -369,7 +374,7 @@ class BrowserInput(
                 return
             }
         }
-        send { it.injectText(displayId, text) }
+        sendKeys { it.injectText(displayId, text) }
     }
 
     /** [button]: MotionEvent.BUTTON_PRIMARY / SECONDARY / TERTIARY. */

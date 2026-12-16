@@ -16,10 +16,11 @@ import dev.kryvanta.olyvexis.shizuku.ShizukuManager
  * desktop session runs.
  */
 class ShortcutKeyService : AccessibilityService() {
-    override fun onKeyEvent(event: KeyEvent): Boolean =
-        ActiveInput.current != null &&
-            ExternalDevices.isPhysicalKeyboardEvent(event) &&
-            DesktopController.handleShortcutKey(event)
+    override fun onKeyEvent(event: KeyEvent): Boolean {
+        if (ActiveInput.current == null || !ExternalDevices.isPhysicalKeyboardEvent(event)) return false
+        DesktopController.markTyping() // keys that go straight to the app window are only seen here
+        return DesktopController.handleShortcutKey(event)
+    }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent) = Unit
 

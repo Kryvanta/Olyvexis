@@ -645,6 +645,11 @@ private class TrackpadMouseCaptureView(
             reclaim.onCaptureGained()
             return
         }
+        val typingWait = DesktopController.msUntilTypingQuiet()
+        if (typingWait > 0L) {
+            scheduleCaptureReclaim(typingWait)
+            return
+        }
         val now = android.os.SystemClock.uptimeMillis()
         val windowFocused = hasWindowFocus()
         if (windowFocused) {

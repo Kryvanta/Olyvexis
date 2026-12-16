@@ -72,6 +72,7 @@ data class DesktopContextMenu(
 object DesktopController {
     private const val TAG = "Olyvexis/Desktop"
     private const val PREFS = "desktop_prefs"
+    private const val TYPING_QUIET_MS = 1_000L
     const val MAX_WINDOWS = 6
     const val WORKSPACE_COUNT = 4
 
@@ -192,7 +193,20 @@ object DesktopController {
         }
     }
 
-    private suspend fun <T> withFocusTransition(block: suspend () -> T): T {
+    @Volatile private var lastKeyMs = 0L
+
+    /** Records a key press, so pointer capture is only reclaimed once typing pauses (see [msUntilTypingQuiet]). */
+    fun markTyping() {
+        lastKeyMs = android.os.SystemClock.uptimeMillis()
+    }
+
+    /** On Android 13 every key sent to an app window moves focus there, so reclaiming between keys would flip it per key. */
+    fun msUntilTypingQuiet(): Long {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE || lastKeyMs == 0L) return 0L
+        return (TYPING_QUIET_MS - (android.os.SystemClock.uptimeMillis() - lastKeyMs)).coerceAtLeast(0L)
+    }
+
+    internal suspend fun <T> withFocusTransition(block: suspend () -> T): T {
         awaitCaptureRequestSettled()
         activeFocusTransitions.incrementAndGet()
         return try {
@@ -209,7 +223,8 @@ object DesktopController {
                 val changesFocus = when (item) {
                     is PendingInput.Motion -> item.event.actionMasked == MotionEvent.ACTION_DOWN
                     is PendingInput.FocusTask, is PendingInput.RefocusTap -> true
-                    is PendingInput.Key, is PendingInput.Text -> false
+                    // Android 13 moves the target display to the top for every injected key (PhoneWindowManager).
+                    is PendingInput.Key, is PendingInput.Text -> true
                 }
                 if (changesFocus) {
                     awaitCaptureRequestSettled()
@@ -1389,7 +1404,10 @@ object DesktopController {
     private fun enqueue(displayId: Int, event: android.view.InputEvent) {
         val item = when (event) {
             is MotionEvent -> PendingInput.Motion(displayId, event)
-            is KeyEvent -> PendingInput.Key(displayId, event)
+            is KeyEvent -> {
+                markTyping()
+                PendingInput.Key(displayId, event)
+            }
             else -> return
         }
         inputQueue.trySend(item)
