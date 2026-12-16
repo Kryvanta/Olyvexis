@@ -51,6 +51,7 @@
     <string name="sheet_laptop_copy">Copy</string>
     <string name="sheet_laptop_copied">Copied</string>
     <string name="sheet_laptop_cert_hint">First time over HTTPS: your browser will show a self-signed certificate warning. Choose Advanced and proceed to continue.</string>
+    <string name="sheet_laptop_tv_http_title">Smart TV / HTTP (use this if your TV browser blocks HTTPS):</string>
     <string name="sheet_laptop_stop">Stop streaming</string>
 
     <string name="sheet_settings_title">Settings</string>

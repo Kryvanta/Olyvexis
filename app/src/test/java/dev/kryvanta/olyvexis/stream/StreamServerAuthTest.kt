@@ -104,6 +104,13 @@ class StreamServerAuthTest {
             )
             assertTrue(authedFiles.startsWith("HTTP/1.1 200 "))
             assertTrue(authedFiles.endsWith("[]"))
+
+            val queryAuthedFiles = httpRaw(
+                srv.port,
+                "GET /api/files?pin=246810 HTTP/1.1\r\nHost: localhost\r\n\r\n",
+            )
+            assertTrue(queryAuthedFiles.startsWith("HTTP/1.1 200 "))
+            assertTrue(queryAuthedFiles.endsWith("[]"))
         } finally {
             srv.stop()
         }

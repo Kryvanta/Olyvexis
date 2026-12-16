@@ -51,6 +51,7 @@
     <string name="sheet_laptop_copy">Sao chép</string>
     <string name="sheet_laptop_copied">Đã chép</string>
     <string name="sheet_laptop_cert_hint">Lần đầu mở qua HTTPS: trình duyệt sẽ báo cảnh báo chứng chỉ tự ký. Chọn Nâng cao rồi tiếp tục để vào desktop.</string>
+    <string name="sheet_laptop_tv_http_title">Smart TV / HTTP (dùng link này nếu trình duyệt TV không mở được HTTPS):</string>
     <string name="sheet_laptop_stop">Dừng phát</string>
 
     <string name="sheet_settings_title">Cài đặt</string>

@@ -51,18 +51,19 @@ class MsePlayer {
 
   start(sps, pps) {
     const MS = window.MediaSource || window.ManagedMediaSource;
-    const codec = 'avc1.' + [sps[1], sps[2], sps[3]].map(b => b.toString(16).padStart(2, '0')).join('');
+    const codec = 'avc1.' + [sps[1], sps[2], sps[3]].map(b => ('0' + b.toString(16)).slice(-2)).join('');
     const size = spsSize(sps);
     this.source = new MS();
     if (window.ManagedMediaSource && MS === window.ManagedMediaSource) this.video.disableRemotePlayback = true;
     this.url = URL.createObjectURL(this.source);
     this.video.src = this.url;
     this.ready = true;
-    this.source.addEventListener('sourceopen', () => {
+    const onSourceOpen = () => {
+      this.source.removeEventListener('sourceopen', onSourceOpen);
       if (!this.ready) return;
       try {
         this.buffer = this.source.addSourceBuffer(`video/mp4; codecs="${codec}"`);
-        this.buffer.mode = 'segments';
+        try { this.buffer.mode = 'segments'; } catch (modeErr) {}
         this.buffer.addEventListener('updateend', () => {
           if (!this.ready) return;
           this.catchUp();
@@ -74,8 +75,10 @@ class MsePlayer {
       } catch (e) {
         this.onError('MSE: ' + e.message);
       }
-    }, { once: true });
-    this.video.play().catch(() => {});
+    };
+    this.source.addEventListener('sourceopen', onSourceOpen);
+    const playPromise = this.video.play();
+    if (playPromise && playPromise.catch) playPromise.catch(() => {});
   }
 
   fragment(sample, duration) {
@@ -109,7 +112,10 @@ class MsePlayer {
     const end = v.buffered.end(v.buffered.length - 1);
     const start = v.buffered.start(v.buffered.length - 1);
     if (v.currentTime < start || end - v.currentTime > 0.12) v.currentTime = Math.max(start, end - 0.02);
-    if (v.paused) v.play().catch(() => {});
+    if (v.paused) {
+      const p = v.play();
+      if (p && p.catch) p.catch(() => {});
+    }
     const now = performance.now();
     if (now - this.lastTrim > 10000) { this.lastTrim = now; this.trim(false); }
   }

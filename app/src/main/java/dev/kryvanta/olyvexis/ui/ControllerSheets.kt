@@ -324,6 +324,45 @@ fun LaptopSheet(state: StreamState, onStart: () -> Unit, onStop: () -> Unit, onD
                     if (state.urls.any { it.startsWith("https://") }) {
                         Spacer(Modifier.height(10.dp))
                         Text(stringResource(R.string.sheet_laptop_cert_hint), color = DeskColors.TextCaption, fontSize = 12.sp)
+                        if (state.httpUrls.isNotEmpty()) {
+                            Spacer(Modifier.height(12.dp))
+                            Text(stringResource(R.string.sheet_laptop_tv_http_title), color = DeskColors.TextCaption, fontSize = 12.sp)
+                            Spacer(Modifier.height(6.dp))
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                state.httpUrls.forEach { url ->
+                                    val isCopied = copiedUrl == url
+                                    Row(
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(DeskRadius.Control))
+                                            .background(RowColor)
+                                            .clickable {
+                                                val clipboard = context.getSystemService(ClipboardManager::class.java)
+                                                clipboard?.setPrimaryClip(ClipData.newPlainText("Olyvexis TV HTTP URL", url))
+                                                copiedUrl = url
+                                            }
+                                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(
+                                            url,
+                                            color = DeskColors.TextPrimary,
+                                            fontSize = 14.sp,
+                                            fontFamily = FontFamily.Monospace,
+                                            fontWeight = FontWeight.Medium,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        Spacer(Modifier.width(10.dp))
+                                        Text(
+                                            stringResource(if (isCopied) R.string.sheet_laptop_copied else R.string.sheet_laptop_copy),
+                                            color = if (isCopied) DeskColors.Success else DeskColors.Accent,
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
                     Spacer(Modifier.height(14.dp))
                     Text(stringResource(R.string.sheet_laptop_usb_title), color = DeskColors.TextCaption, fontSize = 12.sp)

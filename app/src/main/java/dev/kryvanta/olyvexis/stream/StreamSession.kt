@@ -58,6 +58,7 @@ sealed interface StreamState {
         val pairingPin: String,
     ) : StreamState {
         val urls get() = ips.map { ip -> httpsPort?.let { "https://$ip:$it/" } ?: "http://$ip:$port/" }
+        val httpUrls get() = ips.map { ip -> "http://$ip:$port/" }
         val url get() = urls.firstOrNull()
         val qrUrl get() = url?.let { "${it}?pin=$pairingPin" }
         val activePort get() = httpsPort ?: port

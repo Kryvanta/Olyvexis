@@ -542,7 +542,7 @@ class StreamServer(
                 :root { color-scheme: dark; }
                 body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
                        background: #0b0d12; color: #f5f7fb; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; }
-                .card { width: min(360px, calc(100vw - 32px)); padding: 28px 24px; border-radius: 16px;
+                .card { width: 360px; max-width: calc(100vw - 32px); padding: 28px 24px; border-radius: 16px;
                         background: #141821; border: 1px solid #262c3a; box-shadow: 0 20px 50px rgba(0,0,0,.5); text-align: center; }
                 h1 { margin: 0 0 8px; font-size: 20px; font-weight: 600; }
                 p { margin: 0 0 18px; color: #9aa4b6; font-size: 13.5px; line-height: 1.45; }
@@ -563,33 +563,36 @@ class StreamServer(
                 $errorHtml
               </form>
               <script>
-                const form = document.getElementById('pinForm');
-                const input = document.getElementById('pin');
-                const err = document.getElementById('err');
-                const btn = document.getElementById('submitBtn');
-                form.addEventListener('submit', async e => {
+                var form = document.getElementById('pinForm');
+                var input = document.getElementById('pin');
+                var err = document.getElementById('err');
+                var btn = document.getElementById('submitBtn');
+                form.addEventListener('submit', function(e) {
                   e.preventDefault();
                   err.textContent = '';
                   btn.disabled = true;
-                  try {
-                    const res = await fetch('/api/auth', {
-                      method: 'POST',
-                      headers: { 'Content-Type': 'application/json' },
-                      body: JSON.stringify({ pin: input.value.trim() }),
-                    });
+                  var pin = input.value.trim();
+                  fetch('/api/auth', {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ pin: pin })
+                  }).then(function(res) {
                     if (res.ok) {
-                      location.replace(location.pathname);
+                      try { sessionStorage.setItem('olyvexis_pin', pin); } catch (se) {}
+                      location.replace(location.pathname + '?pin=' + encodeURIComponent(pin));
                       return;
                     }
                     err.textContent = res.status === 429
                       ? 'Too many failed attempts. Wait 60 seconds and try again.'
                       : 'Invalid PIN. Check the 6-digit PIN on your phone.';
-                  } catch (_) {
-                    err.textContent = 'Connection error. Please try again.';
-                  } finally {
                     btn.disabled = false;
                     input.select();
-                  }
+                  }).catch(function() {
+                    err.textContent = 'Connection error. Please try again.';
+                    btn.disabled = false;
+                    input.select();
+                  });
                 });
               </script>
             </body>
