@@ -170,7 +170,7 @@
     <button id="audioBtn" class="hud-btn hud-extra">Sound</button>
     <button id="clipBtn" class="hud-btn hud-extra">Clip</button>
     <button id="filesBtn" class="hud-btn hud-extra">Files</button>
-    <button id="kbdBtn" class="hud-btn hud-extra" style="display:none">Keyboard</button>
+    <button id="kbdBtn" class="hud-btn hud-extra">Keyboard</button>
     <button id="fitBtn" class="hud-btn hud-extra">Fit Window</button>
     <button id="fs" class="hud-btn hud-extra">Fullscreen</button>
     <button id="toggleHud" class="hud-btn">v</button>
@@ -208,7 +208,7 @@
   <div id="dropOverlay">Drop files to send to phone</div>
   <div id="webToast"></div>
   <div id="emptyHint">Connected. Open an app on your phone or from the taskbar.</div>
-  <textarea id="kbd" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+  <textarea id="kbd" inputmode="none" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
 
   <div id="retry"><span id="retryText"></span><button id="retryBtn" type="button">Retry</button></div>
 
@@ -659,7 +659,8 @@
 
     // Mouse & keyboard
     const kbd = document.getElementById('kbd');
-    // On touch-only devices focusing the hidden field pops up the on-screen keyboard, so only the Keyboard button does it.
+    // Focusing the hidden field must not pop up an on-screen keyboard: inputmode="none" keeps it closed (a TV box with a
+    // mouse looks like a desktop here), and touch-only devices skip the focus. The Keyboard button opens it.
     const TOUCH_ONLY = matchMedia('(hover: none)').matches;
     function focusKbd() { if (!TOUCH_ONLY) kbd.focus({ preventScroll: true }); }
     function send(obj) { if (connected && ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(obj)); }
@@ -969,11 +970,14 @@
 
     const kbdBtn = document.getElementById('kbdBtn');
     kbdBtn.textContent = T.kbdBtn;
-    if (TOUCH_ONLY) kbdBtn.style.display = '';
+    kbd.addEventListener('blur', () => { kbd.inputMode = 'none'; });
     kbdBtn.addEventListener('pointerdown', e => e.preventDefault());
     kbdBtn.addEventListener('click', () => {
-      if (document.activeElement === kbd) kbd.blur();
-      else kbd.focus({ preventScroll: true });
+      const open = document.activeElement === kbd && kbd.inputMode !== 'none';
+      kbd.blur();
+      if (open) return;
+      kbd.inputMode = 'text';
+      kbd.focus({ preventScroll: true });
     });
 
     document.getElementById('fitBtn').addEventListener('click', () => {
