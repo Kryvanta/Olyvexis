@@ -289,6 +289,14 @@ class DesktopActivity : ComponentActivity() {
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val code = event.keyCode
         val down = event.action == KeyEvent.ACTION_DOWN
+        if (DesktopController.lockOpen.value) {
+            if (down && event.repeatCount == 0 &&
+                (code == KeyEvent.KEYCODE_ENTER || code == KeyEvent.KEYCODE_SPACE || code == KeyEvent.KEYCODE_ESCAPE)
+            ) {
+                DesktopController.lockOpen.value = false
+            }
+            return true
+        }
         val isMetaKey = code == KeyEvent.KEYCODE_META_LEFT || code == KeyEvent.KEYCODE_META_RIGHT
         if (isMetaKey) {
             if (down && event.repeatCount == 0) metaUsedWithOther = false

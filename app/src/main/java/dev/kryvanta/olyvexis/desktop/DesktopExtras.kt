@@ -695,6 +695,7 @@ private fun buildSpotlightResults(
         Triple(context.getString(R.string.desk_quick_settings), DeskIcons.Settings) { DesktopController.openSettings() },
         Triple(context.getString(R.string.desk_settings_android), DeskIcons.Settings) { DesktopController.openAndroidSettings(context) },
         Triple(context.getString(R.string.desk_clipboard_title), DeskIcons.AppsGrid) { DesktopController.clipboardOpen.value = true },
+        Triple(context.getString(R.string.desk_lock_action), DeskIcons.Lock) { DesktopController.lockDesktop() },
         Triple(context.getString(R.string.desk_quick_night), DeskIcons.NightLight) { DesktopController.toggleNightLight() },
         Triple(context.getString(R.string.desk_quick_show_desktop), DeskIcons.Monitor) { DesktopController.minimizeAll() },
         Triple(context.getString(R.string.desk_menu_shortcuts), DeskIcons.Keys) { DesktopController.shortcutsOpen.value = true },
@@ -739,6 +740,10 @@ internal fun desktopShortcutRows(): List<Pair<String, String>> = listOf(
     "Win + Left / Right" to stringResource(R.string.desk_shortcut_snap),
     "Win + Up / Down" to stringResource(R.string.desk_shortcut_maxmin),
     "Win + D" to stringResource(R.string.desk_shortcut_desktop),
+    "Win + W" to stringResource(R.string.desk_shortcut_mission_control),
+    "Win + 1..4" to stringResource(R.string.desk_shortcut_workspace_num),
+    "Win + [ / ]" to stringResource(R.string.desk_shortcut_workspace_prev_next),
+    "Win + L" to stringResource(R.string.desk_shortcut_lock),
     "Alt + Tab" to stringResource(R.string.desk_shortcut_switch),
     "Alt + Esc / Alt + `" to stringResource(R.string.desk_shortcut_switch),
     "Alt + F4" to stringResource(R.string.desk_shortcut_close),
@@ -2610,6 +2615,56 @@ internal fun DesktopImeBridgeBar(
                     Icon(DeskIcons.Paste, contentDescription = stringResource(R.string.compose_paste), tint = Color(0xFFB5B5BD), modifier = Modifier.size(17.dp))
                 }
             }
+        }
+    }
+}
+
+@Composable
+internal fun DesktopLockOverlay(photoBitmap: ImageBitmap?, onUnlock: () -> Unit) {
+    val now = rememberClockDate()
+    val wallpaper by DesktopController.wallpaper.collectAsState()
+    val timeFmt = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
+    val dateFmt = remember { SimpleDateFormat("EEEE, d MMMM", Locale.getDefault()) }
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .pointerInput(Unit) { detectTapGestures { onUnlock() } },
+    ) {
+        DesktopWallpaperLayer(wallpaper, photoBitmap, Modifier.fillMaxSize())
+        Box(Modifier.fillMaxSize().background(Color(0x56000000)))
+        Column(
+            Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = 84.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(
+                timeFmt.format(now),
+                color = Color.White,
+                fontSize = 84.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = (-2).sp,
+            )
+            Text(
+                dateFmt.format(now).replaceFirstChar { it.uppercase() },
+                color = Color(0xE6FFFFFF),
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Medium,
+            )
+        }
+        Box(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 56.dp)
+                .clip(RoundedCornerShape(6.dp))
+                .background(Color(0xCC242424))
+                .border(1.dp, Color(0x36FFFFFF), RoundedCornerShape(6.dp))
+                .clickable { onUnlock() }
+                .padding(horizontal = 22.dp, vertical = 10.dp),
+        ) {
+            Text(stringResource(R.string.desk_lock_hint), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
         }
     }
 }

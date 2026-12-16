@@ -244,6 +244,13 @@ class BrowserInput(
     @Synchronized
     private fun shortcut(keyCode: Int, down: Boolean, mods: Int): Boolean {
         val isMeta = keyCode == KeyEvent.KEYCODE_META_LEFT || keyCode == KeyEvent.KEYCODE_META_RIGHT
+        if (DesktopController.lockOpen.value) {
+            if (isMeta && !down) metaDown = false
+            if (down && (keyCode == KeyEvent.KEYCODE_ENTER || keyCode == KeyEvent.KEYCODE_SPACE || keyCode == KeyEvent.KEYCODE_ESCAPE)) {
+                DesktopController.lockOpen.value = false
+            }
+            return true
+        }
         if (isMeta) {
             if (down) {
                 if (!metaDown) metaUsed = false
@@ -261,6 +268,15 @@ class BrowserInput(
             if (down) {
                 metaUsed = true
                 DesktopController.metaShortcut(keyCode, shift = mods and 1 != 0, ctrl = mods and 2 != 0)
+            }
+            return true
+        }
+        if ((mods and 2 != 0) && (mods and 4 != 0) &&
+            (keyCode == KeyEvent.KEYCODE_A || keyCode in DesktopController.shortcutKeys)
+        ) {
+            if (down) {
+                if (keyCode == KeyEvent.KEYCODE_A) DesktopController.drawerOpen.value = !DesktopController.drawerOpen.value
+                else DesktopController.metaShortcut(keyCode, shift = mods and 1 != 0)
             }
             return true
         }

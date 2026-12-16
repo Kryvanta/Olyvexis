@@ -66,6 +66,16 @@ data class DesktopContextMenu(
     val items: List<Pair<String, () -> Unit>>,
 )
 
+/** Rich desktop notification banner posted by [DesktopNotificationService]. */
+data class DesktopNotification(
+    val key: String,
+    val appLabel: String,
+    val title: String,
+    val text: String,
+    val app: LaunchableApp?,
+    val timeLabel: String,
+)
+
 /**
  * Olyvexis desktop window manager.
  */
@@ -109,6 +119,7 @@ object DesktopController {
     private var prefs: SharedPreferences? = null
     private var appContext: Context? = null
     private var toastJob: Job? = null
+    private var notificationJob: Job? = null
     private var switcherJob: Job? = null
 
     private val inputQueue = Channel<PendingInput>(Channel.UNLIMITED)
@@ -125,6 +136,7 @@ object DesktopController {
     val settingsOpen = MutableStateFlow(false)
     val settingsInitialPane = MutableStateFlow<String?>(null)
     val clipboardOpen = MutableStateFlow(false)
+    val lockOpen = MutableStateFlow(false)
     val quickPanelOpen = MutableStateFlow(false)
     val imeBridgeOpen = MutableStateFlow(false)
     val taskbarCentered = MutableStateFlow(true)
@@ -173,6 +185,9 @@ object DesktopController {
     /** Runs when the current toast is clicked; null for plain toasts. */
     var toastAction: (() -> Unit)? = null
         private set
+
+    /** Rich app notification banner at the top-right corner of the desktop. */
+    val notification = MutableStateFlow<DesktopNotification?>(null)
 
     @Volatile var desktopWidth = 1280
     @Volatile var desktopHeight = 720
@@ -297,8 +312,9 @@ object DesktopController {
     /** Meta + [keyCode] (hardware keyboard on the desktop, or a laptop's keyboard in the browser). */
     /** Keys [metaShortcut] acts on; Ctrl+Alt+one of these stands in for Win+key. */
     val shortcutKeys = setOf(
-        KeyEvent.KEYCODE_SPACE, KeyEvent.KEYCODE_SLASH, KeyEvent.KEYCODE_V, KeyEvent.KEYCODE_S,
-        KeyEvent.KEYCODE_R, KeyEvent.KEYCODE_D, KeyEvent.KEYCODE_TAB, KeyEvent.KEYCODE_W,
+        KeyEvent.KEYCODE_SPACE, KeyEvent.KEYCODE_SLASH, KeyEvent.KEYCODE_V, KeyEvent.KEYCODE_L,
+        KeyEvent.KEYCODE_S, KeyEvent.KEYCODE_R, KeyEvent.KEYCODE_D, KeyEvent.KEYCODE_TAB,
+        KeyEvent.KEYCODE_W, KeyEvent.KEYCODE_LEFT_BRACKET, KeyEvent.KEYCODE_RIGHT_BRACKET,
         KeyEvent.KEYCODE_1, KeyEvent.KEYCODE_2, KeyEvent.KEYCODE_3, KeyEvent.KEYCODE_4,
         KeyEvent.KEYCODE_DPAD_UP,
         KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
@@ -313,6 +329,12 @@ object DesktopController {
         val code = event.keyCode
         // Act once per press: a held Alt+F4 would otherwise close every window on key repeat.
         val first = event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0
+        if (lockOpen.value) {
+            if (first && (code == KeyEvent.KEYCODE_ENTER || code == KeyEvent.KEYCODE_SPACE || code == KeyEvent.KEYCODE_ESCAPE)) {
+                lockOpen.value = false
+            }
+            return true
+        }
         if (event.isCtrlPressed && event.isAltPressed && (code == KeyEvent.KEYCODE_A || code in shortcutKeys)) {
             if (first) {
                 if (code == KeyEvent.KEYCODE_A) drawerOpen.value = !drawerOpen.value
@@ -335,6 +357,7 @@ object DesktopController {
             KeyEvent.KEYCODE_SPACE -> toggleOverlay(spotlightOpen)
             KeyEvent.KEYCODE_SLASH -> toggleOverlay(shortcutsOpen)
             KeyEvent.KEYCODE_V -> if (shift) toggleOverlay(clipboardOpen)
+            KeyEvent.KEYCODE_L -> lockDesktop()
             KeyEvent.KEYCODE_S -> if (shift) ScreenCapture.screenshot()
             KeyEvent.KEYCODE_R -> if (shift) ScreenCapture.toggleRecording()
             KeyEvent.KEYCODE_D -> minimizeAll()
@@ -343,12 +366,14 @@ object DesktopController {
             KeyEvent.KEYCODE_2 -> switchWorkspace(1)
             KeyEvent.KEYCODE_3 -> switchWorkspace(2)
             KeyEvent.KEYCODE_4 -> switchWorkspace(3)
+            KeyEvent.KEYCODE_LEFT_BRACKET -> switchWorkspaceRelative(-1)
+            KeyEvent.KEYCODE_RIGHT_BRACKET -> switchWorkspaceRelative(1)
             KeyEvent.KEYCODE_TAB -> if (shift) toggleOverlay(missionControlOpen) else cycle()
             KeyEvent.KEYCODE_DPAD_UP -> top?.let { snap(it.id, Snap.Top) }
             // Like Win+Down: a maximized or snapped window is restored first, then minimized.
             KeyEvent.KEYCODE_DPAD_DOWN -> top?.let { if (it.restoreBounds != null) toggleMaximize(it.id) else minimize(it.id) }
-            KeyEvent.KEYCODE_DPAD_LEFT -> top?.let { snap(it.id, Snap.Left) }
-            KeyEvent.KEYCODE_DPAD_RIGHT -> top?.let { snap(it.id, Snap.Right) }
+            KeyEvent.KEYCODE_DPAD_LEFT -> if (ctrl || shift) switchWorkspaceRelative(-1) else top?.let { snap(it.id, Snap.Left) }
+            KeyEvent.KEYCODE_DPAD_RIGHT -> if (ctrl || shift) switchWorkspaceRelative(1) else top?.let { snap(it.id, Snap.Right) }
         }
     }
 
@@ -366,6 +391,17 @@ object DesktopController {
         closeOverlays()
         activeWorkspace.value = target
         showToast(str(R.string.desk_workspace_label, target + 1))
+    }
+
+    fun switchWorkspaceRelative(delta: Int) {
+        switchWorkspace(DesktopWorkspaces.step(activeWorkspace.value, delta))
+    }
+
+    fun lockDesktop() {
+        closeOverlays()
+        dismissNotification()
+        imeBridgeOpen.value = false
+        lockOpen.value = true
     }
 
     fun moveWindowToWorkspace(windowId: Int, targetWorkspace: Int) {
@@ -630,6 +666,8 @@ object DesktopController {
 
     fun exitDesktop() {
         closeOverlays()
+        dismissNotification()
+        lockOpen.value = false
         imeBridgeOpen.value = false
         val ctx = appContext
         val streamActive = StreamSession.state.value !is StreamState.Idle
@@ -806,7 +844,10 @@ object DesktopController {
         val next = !doNotDisturb.value
         doNotDisturb.value = next
         prefs?.edit()?.putBoolean("do_not_disturb", next)?.apply()
-        if (next) toastMessage.value = null
+        if (next) {
+            toastMessage.value = null
+            dismissNotification()
+        }
     }
 
     fun setDisplayScale(value: Float) {
@@ -846,6 +887,30 @@ object DesktopController {
         toastAction = null
         toastMessage.value = null
         action()
+    }
+
+    fun showNotification(item: DesktopNotification, durationMs: Long = 6_000L) {
+        scope.launch {
+            if (doNotDisturb.value || lockOpen.value) return@launch
+            notification.value = item
+            notificationJob?.cancel()
+            notificationJob = launch {
+                delay(durationMs)
+                notification.value = null
+            }
+        }
+    }
+
+    fun openNotification() {
+        val item = notification.value ?: return
+        dismissNotification()
+        item.app?.let { open(it) }
+    }
+
+    fun dismissNotification() {
+        notificationJob?.cancel()
+        notificationJob = null
+        notification.value = null
     }
 
     /**
@@ -1234,6 +1299,8 @@ object DesktopController {
         mouseAsTouch.reset()
         _windows.value.forEach { close(it.id) }
         closeOverlays()
+        dismissNotification()
+        lockOpen.value = false
         imeBridgeOpen.value = false
     }
 

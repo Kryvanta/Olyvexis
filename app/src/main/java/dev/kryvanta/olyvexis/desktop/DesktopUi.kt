@@ -281,6 +281,7 @@ internal fun Desktop() {
     val shortcutsOpen by DesktopController.shortcutsOpen.collectAsState()
     val settingsOpen by DesktopController.settingsOpen.collectAsState()
     val clipboardOpen by DesktopController.clipboardOpen.collectAsState()
+    val lockOpen by DesktopController.lockOpen.collectAsState()
     val quickPanelOpen by DesktopController.quickPanelOpen.collectAsState()
     val imeBridgeOpen by DesktopController.imeBridgeOpen.collectAsState()
     val windowImeEnabled by DesktopController.windowImeEnabled.collectAsState()
@@ -298,6 +299,7 @@ internal fun Desktop() {
     val recentPkgs by DesktopController.recentPackages.collectAsState()
     val pinsVersion by DesktopController.pinsVersion.collectAsState()
     val toast by DesktopController.toastMessage.collectAsState()
+    val desktopNotification by DesktopController.notification.collectAsState()
 
     val repository = remember { AppRepository(context) }
     val apps by remember { repository.observeLaunchableApps() }.collectAsState(initial = emptyList())
@@ -353,6 +355,7 @@ internal fun Desktop() {
                 else context.getString(R.string.desk_menu_night_on)) to { DesktopController.toggleNightLight() },
                 "" to {},
                 context.getString(R.string.desk_clipboard_title) to { DesktopController.clipboardOpen.value = true },
+                context.getString(R.string.desk_lock_action) to { DesktopController.lockDesktop() },
                 context.getString(R.string.desk_menu_shortcuts) to { DesktopController.shortcutsOpen.value = true },
                 "" to {},
                 context.getString(R.string.desk_menu_close_all) to { DesktopController.closeAll() },
@@ -700,7 +703,7 @@ internal fun Desktop() {
 
         // Transient toast banner
         AnimatedVisibility(
-            visible = toast != null,
+            visible = toast != null && !lockOpen,
             enter = fadeIn(tween(140)),
             exit = fadeOut(tween(180)),
             modifier = Modifier.align(Alignment.TopCenter).padding(top = 18.dp),
@@ -728,6 +731,29 @@ internal fun Desktop() {
             }
         }
 
+        // Rich desktop app notification card
+        AnimatedVisibility(
+            visible = desktopNotification != null && !lockOpen,
+            enter = fadeIn(tween(160)) + slideInVertically(tween(180)) { -it / 3 },
+            exit = fadeOut(tween(160)) + slideOutVertically(tween(160)) { -it / 3 },
+            modifier = Modifier.align(Alignment.TopEnd).padding(top = 16.dp, end = 16.dp),
+        ) {
+            desktopNotification?.let { item ->
+                DesktopNotificationCard(
+                    item = item,
+                    onOpen = { DesktopController.openNotification() },
+                    onDismiss = { DesktopController.dismissNotification() },
+                )
+            }
+        }
+
+        if (lockOpen) {
+            DesktopLockOverlay(
+                photoBitmap = photoBitmap,
+                onUnlock = { DesktopController.lockOpen.value = false },
+            )
+        }
+
         // Night Light filter + software brightness dimming overlay
         if (nightLight) {
             Box(
@@ -745,6 +771,120 @@ internal fun Desktop() {
         }
 
         CursorOverlay()
+    }
+}
+
+@Composable
+private fun DesktopNotificationCard(
+    item: DesktopNotification,
+    onOpen: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val cardSource = remember { MutableInteractionSource() }
+    val cardHovered by cardSource.collectIsHoveredAsState()
+    val closeSource = remember { MutableInteractionSource() }
+    val closeHovered by closeSource.collectIsHoveredAsState()
+    val shape = RoundedCornerShape(12.dp)
+    val showTitle = item.title.isNotBlank() &&
+        (!item.title.equals(item.appLabel, ignoreCase = true) || item.text.isBlank())
+
+    Row(
+        Modifier
+            .widthIn(min = 280.dp, max = 356.dp)
+            .shadow(20.dp, shape)
+            .clip(shape)
+            .background(if (cardHovered) DesktopTheme.card else DesktopTheme.panelGlass)
+            .border(
+                1.dp,
+                if (cardHovered) DesktopTheme.borderActive else DesktopTheme.borderLight,
+                shape,
+            )
+            .hoverable(cardSource)
+            .clickable(enabled = item.app != null, onClick = onOpen)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        if (item.app != null) {
+            AppIcon(item.app, size = 40.dp, modifier = Modifier.padding(top = 2.dp))
+        } else {
+            val initial = item.appLabel.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "!"
+            Box(
+                Modifier
+                    .padding(top = 2.dp)
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(DesktopTheme.accent.copy(alpha = 0.2f))
+                    .border(1.dp, DesktopTheme.accent.copy(alpha = 0.4f), RoundedCornerShape(10.dp)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(initial, color = DesktopTheme.accentBright, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+
+        Column(
+            Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    item.appLabel,
+                    color = DesktopTheme.accentBright,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                if (item.timeLabel.isNotBlank()) {
+                    Text(
+                        item.timeLabel,
+                        color = DesktopTheme.textDim,
+                        fontSize = 11.sp,
+                    )
+                }
+                Box(
+                    Modifier
+                        .size(22.dp)
+                        .clip(CircleShape)
+                        .background(if (closeHovered) Color(0x28FFFFFF) else Color.Transparent)
+                        .hoverable(closeSource)
+                        .clickable(onClick = onDismiss),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        DeskIcons.Close,
+                        contentDescription = stringResource(R.string.desk_notification_dismiss),
+                        tint = if (closeHovered) DesktopTheme.text else DesktopTheme.textDim,
+                        modifier = Modifier.size(12.dp),
+                    )
+                }
+            }
+            if (showTitle) {
+                Text(
+                    item.title,
+                    color = DesktopTheme.text,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (item.text.isNotBlank()) {
+                Text(
+                    item.text,
+                    color = Color(0xFFD2D7E3),
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
     }
 }
 

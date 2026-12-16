@@ -196,6 +196,10 @@
     <string name="desk_lock_hint">Click or press Enter to unlock</string>
     <string name="desk_shortcut_clipboard">Clipboard history</string>
     <string name="desk_shortcut_lock">Lock desktop</string>
+    <string name="desk_shortcut_mission_control">Virtual desktops overview</string>
+    <string name="desk_shortcut_workspace_num">Switch to desktop 1-4</string>
+    <string name="desk_shortcut_workspace_prev_next">Previous / next desktop</string>
+    <string name="desk_notification_dismiss">Dismiss notification</string>
     <string name="desk_win_snap_third_left">Snap to left third</string>
     <string name="desk_win_snap_third_center">Snap to center third</string>
     <string name="desk_win_snap_third_right">Snap to right third</string>

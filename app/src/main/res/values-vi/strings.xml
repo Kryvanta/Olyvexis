@@ -196,6 +196,10 @@
     <string name="desk_lock_hint">Nhấp chuột hoặc nhấn Enter để mở khoá</string>
     <string name="desk_shortcut_clipboard">Lịch sử Clipboard</string>
     <string name="desk_shortcut_lock">Khoá desktop</string>
+    <string name="desk_shortcut_mission_control">Tổng quan màn hình ảo</string>
+    <string name="desk_shortcut_workspace_num">Chuyển nhanh desktop 1-4</string>
+    <string name="desk_shortcut_workspace_prev_next">Chuyển desktop trước / sau</string>
+    <string name="desk_notification_dismiss">Đóng thông báo</string>
     <string name="desk_win_snap_third_left">Bám 1/3 trái</string>
     <string name="desk_win_snap_third_center">Bám 1/3 giữa</string>
     <string name="desk_win_snap_third_right">Bám 1/3 phải</string>

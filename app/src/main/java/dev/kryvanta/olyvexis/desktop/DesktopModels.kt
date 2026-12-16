@@ -14,6 +14,8 @@ object DesktopWorkspaces {
 
     fun clamp(index: Int): Int = index.coerceIn(0, COUNT - 1)
 
+    fun step(current: Int, delta: Int): Int = clamp(clamp(current) + delta)
+
     fun filterForWorkspace(list: List<AppWindow>, workspace: Int): List<AppWindow> {
         val ws = clamp(workspace)
         return list.filter { it.workspace == ws }

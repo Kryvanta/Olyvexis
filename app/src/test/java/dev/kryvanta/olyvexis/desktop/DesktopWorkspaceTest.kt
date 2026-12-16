@@ -38,4 +38,13 @@ class DesktopWorkspaceTest {
         assertEquals(2, DesktopWorkspaces.clamp(2))
         assertEquals(DesktopWorkspaces.COUNT - 1, DesktopWorkspaces.clamp(99))
     }
+
+    @Test
+    fun stepWorkspaceMovesRelativeWithinBounds() {
+        assertEquals(0, DesktopWorkspaces.step(0, -1))
+        assertEquals(1, DesktopWorkspaces.step(0, 1))
+        assertEquals(2, DesktopWorkspaces.step(1, 1))
+        assertEquals(1, DesktopWorkspaces.step(2, -1))
+        assertEquals(DesktopWorkspaces.COUNT - 1, DesktopWorkspaces.step(DesktopWorkspaces.COUNT - 1, 1))
+    }
 }
