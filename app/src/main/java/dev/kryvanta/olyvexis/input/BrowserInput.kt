@@ -230,6 +230,10 @@ class BrowserInput(
         val v = (-dy / 100.0).toFloat().coerceIn(-10f, 10f)
         val h = (dx / 100.0).toFloat().coerceIn(-10f, 10f)
         if (v == 0f && h == 0f) return
+        if (DesktopActivity.canPostPointer(displayId)) {
+            DesktopActivity.postPointer(displayId, MotionEvent.ACTION_SCROLL, x, y, 0L, 0, v, h)
+            return
+        }
         pointer(MotionEvent.ACTION_SCROLL, x, y, 0, 0, 0, v, h)
     }
 
@@ -402,6 +406,14 @@ class BrowserInput(
     fun scrollBy(dx: Float, dy: Float) {
         DesktopController.cursor.value = cursorX to cursorY
         handleWheel(cursorX, cursorY, dx.toDouble(), dy.toDouble())
+    }
+
+    fun endScroll() {
+        if (DesktopActivity.canPostPointer(displayId)) {
+            DesktopActivity.postScrollEnd()
+        } else {
+            send { DesktopActivity.postScrollEnd() }
+        }
     }
 
     /** Pinch zoom at the cursor: a two-finger touch on the window under it. */

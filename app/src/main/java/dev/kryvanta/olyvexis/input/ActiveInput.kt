@@ -92,6 +92,7 @@ object ActiveInput {
                 event.pressed,
             )
             is InputEvent.Scroll -> input.scrollBy(event.dx * scrollGain, event.dy * scrollGain)
+            is InputEvent.ScrollEnd -> input.endScroll()
             is InputEvent.Key -> input.injectKey(event.keyCode, event.pressed, event.metaState)
             is InputEvent.Text -> input.injectText(event.text)
             is InputEvent.Pinch -> input.pinch(event.phase, event.scale)

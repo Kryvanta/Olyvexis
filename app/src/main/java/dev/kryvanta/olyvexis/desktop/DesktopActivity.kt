@@ -121,6 +121,10 @@ class DesktopActivity : ComponentActivity() {
             }
         }
 
+        internal fun postScrollEnd() {
+            pointerHandler.post { DesktopController.endTouchScroll() }
+        }
+
         internal fun postKey(displayId: Int, event: KeyEvent) {
             val copy = KeyEvent(event)
             pointerHandler.post {

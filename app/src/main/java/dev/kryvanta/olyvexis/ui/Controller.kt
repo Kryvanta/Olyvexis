@@ -1012,14 +1012,22 @@ private suspend fun PointerInputScope.trackpadGestures(
         var multiDx = 0f
         var multiDy = 0f
         var multiTriggered = false
-        var scrollVx = 0f
-        var scrollVy = 0f
-        var lastScrollTime = start
+        val scrollFilter = dev.kryvanta.olyvexis.input.TrackpadScrollFilter(density)
+        var pendingScrollDx = 0f
+        var pendingScrollDy = 0f
+        var scrollActive = false
         // Two fingers: scroll, or pinch-to-zoom when finger spacing changes more than travel.
         var twoFingerMode = 0 // 0 undecided, 1 scroll, 2 pinch
         var pinchStartSpan = 0f
         var pinchLastSpan = 0f
         var twoFingerTravel = 0f
+
+        fun finishScrollIfActive() {
+            if (scrollActive) {
+                scrollActive = false
+                onInput(InputEvent.ScrollEnd)
+            }
+        }
 
         val holdJob = scope.launch {
             delay(260)
@@ -1062,40 +1070,49 @@ private suspend fun PointerInputScope.trackpadGestures(
                     }
                     twoFingerTravel += d.getDistance()
                     if (twoFingerMode == 0) {
+                        pendingScrollDx += d.x
+                        pendingScrollDy += d.y
                         val spread = abs(span - pinchStartSpan)
                         if (spread > 22f * density && spread > twoFingerTravel * 1.4f) {
                             twoFingerMode = 2
                             pinchLastSpan = span
+                            pendingScrollDx = 0f
+                            pendingScrollDy = 0f
                             onInput(InputEvent.Pinch(PinchPhase.Begin))
-                        } else if (twoFingerTravel > slop * 1.5f) {
+                        } else if (twoFingerTravel > slop * 0.6f) {
                             twoFingerMode = 1
+                            scrollFilter.onMove(pendingScrollDx, pendingScrollDy, end)?.let { (sx, sy) ->
+                                scrollActive = true
+                                onInput(InputEvent.Scroll(sx, sy))
+                            }
+                            pendingScrollDx = 0f
+                            pendingScrollDy = 0f
                         }
-                    }
-                    if (twoFingerMode == 2) {
+                    } else if (twoFingerMode == 2) {
                         if (pinchLastSpan > 1f && span > 1f) onInput(InputEvent.Pinch(PinchPhase.Change, span / pinchLastSpan))
                         pinchLastSpan = span
                     } else if (d != Offset.Zero) {
-                        val sx = -d.x * 1.5f
-                        val sy = -d.y * 1.5f
-                        onInput(InputEvent.Scroll(sx, sy))
-                        val dt = max(1L, end - lastScrollTime)
-                        scrollVx = scrollVx * 0.35f + (sx / dt * 16f) * 0.65f
-                        scrollVy = scrollVy * 0.35f + (sy / dt * 16f) * 0.65f
-                        lastScrollTime = end
+                        scrollFilter.onMove(d.x, d.y, end)?.let { (sx, sy) ->
+                            scrollActive = true
+                            onInput(InputEvent.Scroll(sx, sy))
+                        }
                     }
-                } else if (pressed.size >= 3) {
-                    holdJob.cancel()
-                    val d = pressed.fold(Offset.Zero) { acc, c -> acc + c.positionChange() } / pressed.size.toFloat()
-                    multiDx += d.x
-                    multiDy += d.y
-                    travelled += d.getDistance()
-                    if (!multiTriggered && max(abs(multiDx), abs(multiDy)) > 90f) {
-                        multiTriggered = true
-                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                        when {
-                            abs(multiDx) > abs(multiDy) -> DesktopController.cycle()
-                            multiDy > 0 -> DesktopController.minimizeAll()
-                            else -> DesktopController.drawerOpen.value = !DesktopController.drawerOpen.value
+                } else {
+                    finishScrollIfActive()
+                    if (pressed.size >= 3) {
+                        holdJob.cancel()
+                        val d = pressed.fold(Offset.Zero) { acc, c -> acc + c.positionChange() } / pressed.size.toFloat()
+                        multiDx += d.x
+                        multiDy += d.y
+                        travelled += d.getDistance()
+                        if (!multiTriggered && max(abs(multiDx), abs(multiDy)) > 90f) {
+                            multiTriggered = true
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            when {
+                                abs(multiDx) > abs(multiDy) -> DesktopController.cycle()
+                                multiDy > 0 -> DesktopController.minimizeAll()
+                                else -> DesktopController.drawerOpen.value = !DesktopController.drawerOpen.value
+                            }
                         }
                     }
                 }
@@ -1103,23 +1120,26 @@ private suspend fun PointerInputScope.trackpadGestures(
             }
         } finally {
             holdJob.cancel()
+            finishScrollIfActive()
             if (dragging) onInput(InputEvent.Button(MouseButton.Primary, pressed = false))
             if (twoFingerMode == 2) onInput(InputEvent.Pinch(PinchPhase.End))
         }
 
         if (!dragging && twoFingerMode != 2) {
-            if (maxPointers == 2 && travelled >= slop && (end - lastScrollTime) < 80L) {
-                // In MouseAsTouch mode, lifting promptly triggers native fling; sending 720ms of synthetic wheel ticks keeps the virtual finger held down and stalls ViewPager2 transitions (e.g. TikTok).
-                if (!DesktopController.usesTouchScroll() && hypot(scrollVx, scrollVy) > 2.5f) {
-                    var vx = scrollVx
-                    var vy = scrollVy
-                    momentumJob = scope.launch {
-                        repeat(45) {
-                            delay(16)
-                            onInput(InputEvent.Scroll(vx, vy))
-                            vx *= 0.90f
-                            vy *= 0.90f
-                            if (hypot(vx, vy) < 0.4f) return@launch
+            if (twoFingerMode == 1 && travelled >= slop) {
+                // In MouseAsTouch mode, lifting promptly triggers native fling; sending synthetic wheel ticks would hold the virtual finger down.
+                if (!DesktopController.usesTouchScroll()) {
+                    scrollFilter.releaseMomentum(end)?.let { (initVx, initVy) ->
+                        var vx = initVx
+                        var vy = initVy
+                        momentumJob = scope.launch {
+                            repeat(45) {
+                                delay(16)
+                                onInput(InputEvent.Scroll(vx, vy))
+                                vx *= 0.90f
+                                vy *= 0.90f
+                                if (hypot(vx, vy) < 0.4f) return@launch
+                            }
                         }
                     }
                 }

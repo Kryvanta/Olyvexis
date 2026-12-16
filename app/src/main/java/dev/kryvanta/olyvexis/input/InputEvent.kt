@@ -12,6 +12,9 @@ sealed interface InputEvent {
 
     data class Scroll(val dx: Float, val dy: Float) : InputEvent
 
+    /** Signals that a two-finger trackpad scroll gesture has ended so touch-scroll can lift immediately. */
+    data object ScrollEnd : InputEvent
+
     /** [keyCode] is `KeyEvent.KEYCODE_*`; [metaState] combines Ctrl, Alt, Shift, and Meta. */
     data class Key(val keyCode: Int, val pressed: Boolean, val metaState: Int) : InputEvent
 

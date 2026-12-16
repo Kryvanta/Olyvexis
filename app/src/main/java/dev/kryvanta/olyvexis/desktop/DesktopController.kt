@@ -1311,6 +1311,10 @@ object DesktopController {
     fun usesTouchScroll(): Boolean =
         dev.kryvanta.olyvexis.input.InputCompat.mouseInjectionUnsafe || mouseAsTouchEnabled.value
 
+    fun endTouchScroll() {
+        mouseAsTouch.endWheel()
+    }
+
     private fun injectRefocusTap(
         shell: dev.kryvanta.olyvexis.shizuku.IShellService,
         displayId: Int,
