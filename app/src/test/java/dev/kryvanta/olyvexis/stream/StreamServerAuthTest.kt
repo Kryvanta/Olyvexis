@@ -212,4 +212,17 @@ class StreamServerAuthTest {
             srv.stop()
         }
     }
+
+    @Test
+    fun staticMseScriptIsNotBlockedWhenCookiesAreAbsent() {
+        val srv = newServer(pin = "135790", preferredPort = 18860)
+        srv.start()
+        try {
+            val res = httpRaw(srv.port, "GET /mse.js HTTP/1.1\r\nHost: localhost\r\n\r\n")
+            // With assets = null in JVM tests, serveFile returns 404 rather than 401 Unauthorized.
+            assertTrue(res.startsWith("HTTP/1.1 404 "))
+        } finally {
+            srv.stop()
+        }
+    }
 }

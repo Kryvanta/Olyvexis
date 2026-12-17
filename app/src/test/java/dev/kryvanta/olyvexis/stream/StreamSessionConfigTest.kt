@@ -46,5 +46,11 @@ class StreamSessionConfigTest {
         val httpState = httpsState.copy(httpsPort = null)
         assertEquals("adb reverse tcp:8080 tcp:8080", httpState.usbReverseCommand)
         assertEquals("http://localhost:8080/?pin=123456", httpState.usbLocalUrl)
+
+        val legacyTvState = httpsState.copy(ips = listOf("192.168.1.10"), legacyTvMode = true)
+        assertEquals(listOf("http://192.168.1.10:8080/"), legacyTvState.urls)
+        assertEquals("http://192.168.1.10:8080/?pin=123456&mode=mjpeg", legacyTvState.qrUrl)
+        assertEquals("adb reverse tcp:8080 tcp:8080", legacyTvState.usbReverseCommand)
+        assertEquals("http://localhost:8080/?pin=123456&mode=mjpeg", legacyTvState.usbLocalUrl)
     }
 }

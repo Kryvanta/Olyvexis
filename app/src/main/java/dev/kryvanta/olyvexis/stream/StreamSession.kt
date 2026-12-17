@@ -56,14 +56,22 @@ sealed interface StreamState {
         val httpsPort: Int?,
         /** 6-digit pairing PIN required for browser access. */
         val pairingPin: String,
+        /** True when session started in Legacy Smart TV (HTTP + JPEG) compatibility mode. */
+        val legacyTvMode: Boolean = false,
     ) : StreamState {
-        val urls get() = ips.map { ip -> httpsPort?.let { "https://$ip:$it/" } ?: "http://$ip:$port/" }
+        val urls get() = if (legacyTvMode) httpUrls else ips.map { ip -> httpsPort?.let { "https://$ip:$it/" } ?: "http://$ip:$port/" }
         val httpUrls get() = ips.map { ip -> "http://$ip:$port/" }
         val url get() = urls.firstOrNull()
-        val qrUrl get() = url?.let { "${it}?pin=$pairingPin" }
-        val activePort get() = httpsPort ?: port
+        val qrUrl get() = url?.let { if (legacyTvMode) "${it}?pin=$pairingPin&mode=mjpeg" else "${it}?pin=$pairingPin" }
+        val activePort get() = if (legacyTvMode) port else (httpsPort ?: port)
         val usbReverseCommand get() = "adb reverse tcp:$activePort tcp:$activePort"
-        val usbLocalUrl get() = if (httpsPort != null) "https://localhost:$httpsPort/?pin=$pairingPin" else "http://localhost:$port/?pin=$pairingPin"
+        val usbLocalUrl get() = if (!legacyTvMode && httpsPort != null) {
+            "https://localhost:$httpsPort/?pin=$pairingPin"
+        } else if (legacyTvMode) {
+            "http://localhost:$port/?pin=$pairingPin&mode=mjpeg"
+        } else {
+            "http://localhost:$port/?pin=$pairingPin"
+        }
     }
     data class Failed(val message: String) : StreamState
 }
@@ -88,10 +96,14 @@ object StreamSession {
     private const val PREFS_NAME = "olyvexis_stream"
     private const val KEY_QUALITY = "quality"
     private const val KEY_TARGET_FPS = "target_fps"
+    private const val KEY_LEGACY_TV_MODE = "legacy_tv_mode"
+    private const val LEGACY_TV_FPS = 24
     private val _quality = MutableStateFlow(StreamQuality.Auto)
     val quality: StateFlow<StreamQuality> = _quality.asStateFlow()
     private val _targetFps = MutableStateFlow(60)
     val targetFps: StateFlow<Int> = _targetFps.asStateFlow()
+    private val _legacyTvMode = MutableStateFlow(false)
+    val legacyTvMode: StateFlow<Boolean> = _legacyTvMode.asStateFlow()
     private var prefsLoaded = false
 
     fun initPrefs(context: Context) {
@@ -100,6 +112,7 @@ object StreamSession {
         val p = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         _quality.value = StreamQuality.fromKey(p.getString(KEY_QUALITY, StreamQuality.Auto.key))
         _targetFps.value = normalizeTargetFps(p.getInt(KEY_TARGET_FPS, 60))
+        _legacyTvMode.value = p.getBoolean(KEY_LEGACY_TV_MODE, false)
     }
 
     fun setQuality(context: Context, value: StreamQuality) {
@@ -117,6 +130,13 @@ object StreamSession {
             .edit().putInt(KEY_TARGET_FPS, clamped).apply()
     }
 
+    fun setLegacyTvMode(context: Context, enabled: Boolean) {
+        initPrefs(context)
+        _legacyTvMode.value = enabled
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit().putBoolean(KEY_LEGACY_TV_MODE, enabled).apply()
+    }
+
     internal fun normalizeTargetFps(fps: Int): Int = if (fps <= 30) 30 else 60
 
     internal fun effectiveBitRate(quality: StreamQuality, width: Int): Int {
@@ -132,6 +152,8 @@ object StreamSession {
     private val mutex = Mutex()
     private val audioMutex = Mutex()
     private var encoder: VideoEncoder? = null
+    private var jpegEncoder: JpegFrameEncoder? = null
+    private var sessionLegacyTv = false
     private var audioStreamer: AudioStreamer? = null
     private var audioConfig: Pair<Int, Int>? = null
     private var server: StreamServer? = null
@@ -181,17 +203,33 @@ object StreamSession {
         _state.value = StreamState.Starting
         try {
             enableResizableActivities(context.applicationContext)
+            val legacyTv = _legacyTvMode.value
+            sessionLegacyTv = legacyTv
             val chosen = _quality.value
-            val candidates = SIZES.filter { (w, h) -> w <= chosen.maxWidth && h <= chosen.maxHeight }
-                .ifEmpty { listOf(1280 to 720) }
-            // Prefer the highest size within the user's chosen quality cap.
-            val (width, height, supportedFps) = candidates.firstNotNullOfOrNull { (w, h) ->
-                VideoEncoder.supportedFrameRate(w, h)?.let { Triple(w, h, it) }
-            } ?: error("No H.264 encoder on this device can do 1280x720")
-            val frameRate = minOf(supportedFps, _targetFps.value)
-            val bitRate = effectiveBitRate(chosen, width)
-            val enc = VideoEncoder(width, height, bitRate = bitRate, frameRate = frameRate).also { encoder = it }
-            val surface = enc.prepare()
+            val width: Int
+            val height: Int
+            val frameRate: Int
+            val surface: android.view.Surface
+            if (legacyTv) {
+                width = 1280
+                height = 720
+                frameRate = LEGACY_TV_FPS
+                val jEnc = JpegFrameEncoder(width, height, frameRate = frameRate).also { jpegEncoder = it }
+                surface = jEnc.prepare()
+            } else {
+                val candidates = SIZES.filter { (w, h) -> w <= chosen.maxWidth && h <= chosen.maxHeight }
+                    .ifEmpty { listOf(1280 to 720) }
+                // Prefer the highest size within the user's chosen quality cap.
+                val (w, h, supportedFps) = candidates.firstNotNullOfOrNull { (cw, ch) ->
+                    VideoEncoder.supportedFrameRate(cw, ch)?.let { Triple(cw, ch, it) }
+                } ?: error("No H.264 encoder on this device can do 1280x720")
+                width = w
+                height = h
+                frameRate = minOf(supportedFps, _targetFps.value)
+                val bitRate = effectiveBitRate(chosen, width)
+                val enc = VideoEncoder(width, height, bitRate = bitRate, frameRate = frameRate).also { encoder = it }
+                surface = enc.prepare()
+            }
             val ips = NetworkInfo.localIpv4s(context)
             val tls = runCatching { SelfSignedTls.create(ips) }.onFailure { Log.w(TAG, "Could not create the self-signed TLS certificate", it) }.getOrNull()
             val files = FileTransferStore(context)
@@ -202,11 +240,13 @@ object StreamSession {
                 sslContext = tls,
                 onKeyFrameNeeded = {
                     encoder?.requestKeyFrame()
+                    jpegEncoder?.requestFrame()
                     DesktopActivity.redraw()
                 },
                 onClientsChanged = { n ->
                     _state.update { if (it is StreamState.Running) it.copy(clients = n) else it }
                     encoder?.setSuspended(n == 0)
+                    jpegEncoder?.setSuspended(n == 0)
                     if (n > 0) DesktopActivity.redraw()
                 },
                 // Mouse/keyboard events from browser -> desktop display.
@@ -225,10 +265,12 @@ object StreamSession {
                     DesktopController.showToast(context.getString(R.string.desk_clip_received))
                 },
                 onAudioDemandChanged = { needed -> scope.launch { syncAudio(needed) } },
+                initialVideoMode = if (legacyTv) StreamServer.VIDEO_MODE_MJPEG else StreamServer.VIDEO_MODE_H264,
+                onJpegDemandChanged = { needed -> scope.launch { syncVideoEncoderMode(needed) } },
             ).also { server = it }
             srv.start()
             val advertiser = MdnsAdvertiser(context).also { mdns = it }
-            advertiser.start(srv.httpsPort ?: srv.port, https = srv.httpsPort != null)
+            advertiser.start(if (legacyTv) srv.port else (srv.httpsPort ?: srv.port), https = !legacyTv && srv.httpsPort != null)
             val vd = VirtualDisplayController().also { display = it }
             val id = vd.create(width, height, DPI, surface)
             input = BrowserInput(
@@ -254,7 +296,8 @@ object StreamSession {
                 val payload = org.json.JSONObject().put("type", "clip").put("text", text).toString()
                 server?.broadcastText(payload)
             }
-            enc.start(srv::broadcast)
+            encoder?.start(srv::broadcast)
+            jpegEncoder?.start(srv::broadcastJpeg)
             // Launch desktop UI (taskbar, windows) on the newly created display.
             val desktop = vd.launch(ComponentName(context, DesktopActivity::class.java))
             if (!desktop.isSuccess || desktop.stdout.contains("Error")) {
@@ -270,9 +313,11 @@ object StreamSession {
                 frameRate = frameRate,
                 httpsPort = srv.httpsPort,
                 pairingPin = srv.pairingPin,
+                legacyTvMode = legacyTv,
             )
             if (srv.hasAudioDemand()) scope.launch { syncAudio(true) }
-            Log.i(TAG, "Session running: display #$id, port ${srv.port}")
+            if (!legacyTv && srv.hasJpegDemand()) scope.launch { syncVideoEncoderMode(true) }
+            Log.i(TAG, "Session running: display #$id, port ${srv.port}, legacyTv=$legacyTv")
         } catch (e: Exception) {
             Log.e(TAG, "Could not start the session", e)
             stopLocked()
@@ -286,11 +331,33 @@ object StreamSession {
         val vd = display ?: return@withLock
         val srv = server ?: return@withLock
         val chosen = _quality.value
-        val maxW = if (chosen == StreamQuality.Auto) 1920 else chosen.maxWidth
-        val maxH = if (chosen == StreamQuality.Auto) 1080 else chosen.maxHeight
+        val maxW = if (jpegEncoder != null) 1280 else if (chosen == StreamQuality.Auto) 1920 else chosen.maxWidth
+        val maxH = if (jpegEncoder != null) 720 else if (chosen == StreamQuality.Auto) 1080 else chosen.maxHeight
         val w = DesktopController.even(requestedWidth.coerceIn(800, maxW))
         val h = DesktopController.even(requestedHeight.coerceIn(500, maxH))
         if (w == cur.width && h == cur.height) return@withLock
+        if (jpegEncoder != null) {
+            var newJpeg: JpegFrameEncoder? = null
+            try {
+                val jEnc = JpegFrameEncoder(w, h, frameRate = LEGACY_TV_FPS).also { newJpeg = it }
+                val newSurface = jEnc.prepare()
+                vd.setSurface(newSurface)
+                vd.resize(w, h, DPI)
+                jpegEncoder?.stop()
+                jpegEncoder = jEnc
+                newJpeg = null
+                input?.updateSize(w, h)
+                srv.notifyResized(w, h)
+                jEnc.start(srv::broadcastJpeg)
+                DesktopActivity.redraw()
+                _state.update { if (it is StreamState.Running) it.copy(width = w, height = h, frameRate = LEGACY_TV_FPS) else it }
+                Log.i(TAG, "Desktop resized (JPEG) to ${w}x$h @ $LEGACY_TV_FPS fps")
+            } catch (e: Exception) {
+                newJpeg?.stop()
+                Log.w(TAG, "Could not resize JPEG encoder to ${w}x$h", e)
+            }
+            return@withLock
+        }
         val fps = VideoEncoder.supportedFrameRate(w, h) ?: cur.frameRate
         val bitRate = chosen.bitRate.coerceAtMost(if (w * h >= 1920 * 1080) 6_000_000 else 4_000_000)
         var newEnc: VideoEncoder? = null
@@ -310,6 +377,52 @@ object StreamSession {
         } catch (e: Exception) {
             newEnc?.stop()
             Log.w(TAG, "Could not resize to ${w}x$h", e)
+        }
+    }
+
+    /** Hot-swap between H.264 [VideoEncoder] and [JpegFrameEncoder] when a legacy TV browser requests MJPEG. */
+    private suspend fun syncVideoEncoderMode(jpegNeeded: Boolean) = mutex.withLock {
+        val cur = _state.value as? StreamState.Running ?: return@withLock
+        val vd = display ?: return@withLock
+        val srv = server ?: return@withLock
+        if (sessionLegacyTv) return@withLock
+        if (jpegNeeded && jpegEncoder == null) {
+            var newJpeg: JpegFrameEncoder? = null
+            try {
+                val jEnc = JpegFrameEncoder(cur.width, cur.height, frameRate = LEGACY_TV_FPS).also { newJpeg = it }
+                val newSurface = jEnc.prepare()
+                vd.setSurface(newSurface)
+                encoder?.stop()
+                encoder = null
+                jpegEncoder = jEnc
+                newJpeg = null
+                jEnc.start(srv::broadcastJpeg)
+                DesktopActivity.redraw()
+                Log.i(TAG, "Switched active encoder to JPEG compatibility mode (${cur.width}x${cur.height})")
+            } catch (e: Exception) {
+                newJpeg?.stop()
+                Log.w(TAG, "Could not switch to JPEG compatibility mode", e)
+            }
+        } else if (!jpegNeeded && jpegEncoder != null) {
+            var newEnc: VideoEncoder? = null
+            try {
+                val chosen = _quality.value
+                val fps = minOf(VideoEncoder.supportedFrameRate(cur.width, cur.height) ?: 30, _targetFps.value)
+                val bitRate = effectiveBitRate(chosen, cur.width)
+                val enc = VideoEncoder(cur.width, cur.height, bitRate = bitRate, frameRate = fps).also { newEnc = it }
+                val newSurface = enc.prepare()
+                vd.setSurface(newSurface)
+                jpegEncoder?.stop()
+                jpegEncoder = null
+                encoder = enc
+                newEnc = null
+                enc.start(srv::broadcast)
+                DesktopActivity.redraw()
+                Log.i(TAG, "Switched active encoder back to H.264 (${cur.width}x${cur.height})")
+            } catch (e: Exception) {
+                newEnc?.stop()
+                Log.w(TAG, "Could not switch back to H.264 encoder", e)
+            }
         }
     }
 
@@ -380,6 +493,9 @@ object StreamSession {
         display = null
         encoder?.stop()
         encoder = null
+        jpegEncoder?.stop()
+        jpegEncoder = null
+        sessionLegacyTv = false
         server?.stop()
         server = null
         restoreResizableActivities(appContext)

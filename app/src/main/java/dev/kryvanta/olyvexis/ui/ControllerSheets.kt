@@ -130,6 +130,7 @@ fun LaptopSheet(state: StreamState, onStart: () -> Unit, onStop: () -> Unit, onD
     val context = LocalContext.current
     val quality by StreamSession.quality.collectAsState()
     val targetFps by StreamSession.targetFps.collectAsState()
+    val legacyTvMode by StreamSession.legacyTvMode.collectAsState()
     LaunchedEffect(Unit) { StreamSession.initPrefs(context) }
     PhoneSheet(stringResource(R.string.sheet_laptop_title), onDismiss) {
         when (state) {
@@ -193,6 +194,25 @@ fun LaptopSheet(state: StreamState, onStart: () -> Unit, onStop: () -> Unit, onD
                             )
                         }
                     }
+                }
+                Spacer(Modifier.height(10.dp))
+                SettingRow(
+                    DeskIcons.Monitor,
+                    stringResource(R.string.stream_legacy_tv_title),
+                    onClick = { StreamSession.setLegacyTvMode(context, !legacyTvMode) },
+                ) {
+                    Switch(
+                        checked = legacyTvMode,
+                        onCheckedChange = { StreamSession.setLegacyTvMode(context, it) },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = Color.White,
+                            checkedTrackColor = DeskColors.Accent,
+                        ),
+                    )
+                }
+                if (legacyTvMode) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(stringResource(R.string.stream_legacy_tv_desc), color = DeskColors.TextCaption, fontSize = 12.sp)
                 }
                 Spacer(Modifier.height(10.dp))
                 Text(stringResource(R.string.sheet_laptop_open_access_warning), color = DeskColors.Warning, fontSize = 12.sp)
@@ -282,7 +302,14 @@ fun LaptopSheet(state: StreamState, onStart: () -> Unit, onStop: () -> Unit, onD
                         )
                     }
                     Spacer(Modifier.height(10.dp))
-                    Text(stringResource(R.string.sheet_laptop_open_url), color = DeskColors.TextCaption, fontSize = 14.sp)
+                    Text(
+                        stringResource(
+                            if (state.legacyTvMode) R.string.sheet_laptop_legacy_tv_open_url
+                            else R.string.sheet_laptop_open_url,
+                        ),
+                        color = DeskColors.TextCaption,
+                        fontSize = 14.sp,
+                    )
                     Spacer(Modifier.height(10.dp))
                     if (state.urls.isEmpty()) {
                         Text(stringResource(R.string.sheet_laptop_no_ip), color = DeskColors.Warning, fontSize = 14.sp)

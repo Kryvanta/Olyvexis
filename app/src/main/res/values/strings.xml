@@ -52,6 +52,9 @@
     <string name="sheet_laptop_copied">Copied</string>
     <string name="sheet_laptop_cert_hint">First time over HTTPS: your browser will show a self-signed certificate warning. Choose Advanced and proceed to continue.</string>
     <string name="sheet_laptop_tv_http_title">Smart TV / HTTP (use this if your TV browser blocks HTTPS):</string>
+    <string name="stream_legacy_tv_title">Legacy Smart TV mode</string>
+    <string name="stream_legacy_tv_desc">Uses plain HTTP and universal compatibility streaming for older Smart TV browsers without WebCodecs or MSE.</string>
+    <string name="sheet_laptop_legacy_tv_open_url">Legacy TV mode is active. Open this HTTP address in your TV browser:</string>
     <string name="sheet_laptop_stop">Stop streaming</string>
 
     <string name="sheet_settings_title">Settings</string>

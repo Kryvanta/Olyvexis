@@ -52,16 +52,22 @@ class StreamServer(
     private val onUploadFile: ((String, Long, InputStream) -> Result<String>)? = null,
     private val onRemoteClipboard: ((String) -> Unit)? = null,
     private val onAudioDemandChanged: (Boolean) -> Unit = {},
+    private val initialVideoMode: String = VIDEO_MODE_H264,
+    private val onJpegDemandChanged: (Boolean) -> Unit = {},
 ) {
     companion object {
         const val DEFAULT_PORT = 8765
         const val PIN_COOKIE_NAME = "olyvexis_pin"
+        const val VIDEO_MODE_H264 = "h264"
+        const val VIDEO_MODE_MJPEG = "mjpeg"
         private const val TAG = "Olyvexis/Server"
         private const val FLAG_KEY = 2
         private const val FLAG_AUDIO = 4
+        private const val FLAG_JPEG = 8
 
         /** Max queued packets per client; when full, drops until the next keyframe. */
         private const val CLIENT_QUEUE = 4
+        private const val JPEG_QUEUE = 2
         private const val AUDIO_QUEUE = 4
         private const val MAX_CONNECTIONS = 16
         private const val MAX_HANDSHAKES = 8
@@ -114,6 +120,8 @@ class StreamServer(
     }.apply { removeOnCancelPolicy = true }
     @Volatile private var stopped = false
     @Volatile private var audioDemand = false
+    @Volatile private var jpegDemand = false
+    @Volatile private var preferredVideoMode: String = initialVideoMode
 
     /** Latest SPS/PPS prepended before every keyframe so new clients can decode immediately. */
     @Volatile private var config: ByteArray? = null
@@ -200,6 +208,7 @@ class StreamServer(
         clients.forEach { it.close() }
         clients.clear()
         notifyAudioDemand()
+        notifyJpegDemand()
         connections.forEach { runCatching { it.close() } }
         watchdog.shutdownNow()
         onClientsChanged(0)
@@ -207,7 +216,7 @@ class StreamServer(
 
     private fun helloJson(): ByteArray {
         val httpsPart = httpsPort?.let { ""","httpsPort":$it""" } ?: ""
-        return """{"type":"hello","width":$width,"height":$height$httpsPart}""".toByteArray()
+        return """{"type":"hello","width":$width,"height":$height,"videoMode":"$preferredVideoMode"$httpsPart}""".toByteArray()
     }
 
     /** Broadcast updated desktop dimensions to existing and future clients. */
@@ -249,6 +258,7 @@ class StreamServer(
         var needKey = false
         synchronized(lock) {
             for (client in clients) {
+                if (client.jpegMode) continue
                 if (client.waitingForKey && !packet.isKeyFrame) continue
                 if (client.offerVideo(frame)) {
                     if (packet.isKeyFrame) client.waitingForKey = false
@@ -260,6 +270,32 @@ class StreamServer(
             }
         }
         if (needKey) onKeyFrameNeeded()
+    }
+
+    /** Send a JPEG video frame to legacy/MJPEG clients. */
+    fun broadcastJpeg(jpeg: ByteArray) {
+        if (jpeg.isEmpty() || clients.none { it.jpegMode }) return
+        val frame = WebSocket.frameHeader(WebSocket.OP_BINARY, 1 + jpeg.size) { out, off ->
+            out[off] = FLAG_JPEG.toByte()
+            System.arraycopy(jpeg, 0, out, off + 1, jpeg.size)
+        }
+        synchronized(lock) {
+            for (client in clients) {
+                if (client.jpegMode) client.offerJpeg(frame)
+            }
+        }
+    }
+
+    fun hasJpegDemand(): Boolean = synchronized(lock) { !stopped && clients.any { it.jpegMode } }
+
+    private fun notifyJpegDemand() {
+        val needed = synchronized(lock) {
+            val next = !stopped && clients.any { it.jpegMode }
+            if (next == jpegDemand) return
+            jpegDemand = next
+            next
+        }
+        onJpegDemandChanged(needed)
     }
 
     fun broadcastText(json: String) {
@@ -381,6 +417,12 @@ class StreamServer(
 
             if (request.path == "/api/auth" && request.method == "POST") {
                 handleAuth(input, output, request, clientIp)
+                socket.close()
+                return
+            }
+
+            if (request.path == "/mse.js" && (request.method == "GET" || request.method == "HEAD")) {
+                serveFile(output, request)
                 socket.close()
                 return
             }
@@ -611,12 +653,16 @@ class StreamServer(
         runCatching { socket.sendBufferSize = 128 * 1024 }
         handshakeComplete()
 
+        val wantsJpeg = preferredVideoMode == VIDEO_MODE_MJPEG ||
+            queryParam(request.query, "mode").equals(VIDEO_MODE_MJPEG, ignoreCase = true)
         val client = synchronized(lock) {
             if (stopped) return socket.close()
-            Client(socket, output, WebSocket.frame(WebSocket.OP_TEXT, helloJson())).also { clients += it }
+            Client(socket, output, WebSocket.frame(WebSocket.OP_TEXT, helloJson()), initialJpeg = wantsJpeg)
+                .also { clients += it }
         }
+        notifyJpegDemand()
         onClientsChanged(clients.size)
-        Log.i(TAG, "New client: ${socket.inetAddress.hostAddress ?: "unknown"}")
+        Log.i(TAG, "New client: ${socket.inetAddress.hostAddress ?: "unknown"} (mode=${if (wantsJpeg) VIDEO_MODE_MJPEG else VIDEO_MODE_H264})")
         client.startWriter()
         onKeyFrameNeeded()
 
@@ -630,6 +676,12 @@ class StreamServer(
                         when {
                             parsed?.optString("type") == "keyframe" -> {
                                 client.waitingForKey = true
+                                onKeyFrameNeeded()
+                            }
+                            parsed?.optString("t") == "mode" -> {
+                                val nextJpeg = parsed.optString("mode").equals(VIDEO_MODE_MJPEG, ignoreCase = true)
+                                client.switchJpegMode(nextJpeg)
+                                notifyJpegDemand()
                                 onKeyFrameNeeded()
                             }
                             parsed?.optString("t") == "ping" -> {
@@ -658,6 +710,7 @@ class StreamServer(
             client.close()
             clients -= client
             notifyAudioDemand()
+            notifyJpegDemand()
             onClientsChanged(clients.size)
         }
     }
@@ -844,11 +897,14 @@ class StreamServer(
         private val socket: Socket,
         private val output: OutputStream,
         private val hello: ByteArray,
+        initialJpeg: Boolean = false,
     ) {
         private val queueLock = Object()
         private val queue = ArrayDeque<ByteArray>(CLIENT_QUEUE)
         private val audioQueue = ArrayDeque<ByteArray>(AUDIO_QUEUE)
         @Volatile var waitingForKey = true
+        @Volatile var jpegMode = initialJpeg
+            private set
         @Volatile var audioEnabled = false
         @Volatile private var open = true
         @Volatile private var writeStartedNanos = 0L
@@ -862,6 +918,21 @@ class StreamServer(
             queue.addLast(frame)
             queueLock.notifyAll()
             true
+        }
+
+        fun offerJpeg(frame: ByteArray) = synchronized(queueLock) {
+            if (!open || !jpegMode) return
+            while (queue.size >= JPEG_QUEUE) queue.removeFirst()
+            queue.addLast(frame)
+            queueLock.notifyAll()
+        }
+
+        fun switchJpegMode(enabled: Boolean) = synchronized(queueLock) {
+            if (jpegMode == enabled) return
+            jpegMode = enabled
+            queue.clear()
+            waitingForKey = !enabled
+            queueLock.notifyAll()
         }
 
         fun resetForVideo(helloFrame: ByteArray) = synchronized(queueLock) {

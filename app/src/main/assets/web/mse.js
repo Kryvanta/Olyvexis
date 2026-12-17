@@ -8,6 +8,20 @@
 window.MsePlayer = (() => {
 'use strict';
 
+const AVC_MIMES = [
+  'video/mp4; codecs="avc1.42e01f"',
+  'video/mp4; codecs="avc1.42E01F"',
+  'video/mp4; codecs="avc1.42001e"',
+  'video/mp4; codecs="avc1.4d401f"',
+  'video/mp4; codecs="avc1.64001f"',
+  'video/mp4; codecs="avc1.640028"',
+  'video/mp4',
+];
+
+function getMediaSource() {
+  return window.MediaSource || window.ManagedMediaSource || window.WebKitMediaSource || null;
+}
+
 class MsePlayer {
   constructor(video, onError) {
     this.video = video;
@@ -20,16 +34,24 @@ class MsePlayer {
     this.held = null;        // frame held back until next frame reveals its duration
     this.ready = false;
     this.lastTrim = 0;
+    this._onVideoError = null;
   }
 
   static supported() {
-    const MS = window.MediaSource || window.ManagedMediaSource;
-    return !!MS && MS.isTypeSupported('video/mp4; codecs="avc1.42E01F"');
+    const MS = getMediaSource();
+    if (!MS || typeof MS.isTypeSupported !== 'function') return false;
+    for (let i = 0; i < AVC_MIMES.length; i++) {
+      try {
+        if (MS.isTypeSupported(AVC_MIMES[i])) return true;
+      } catch (e) {}
+    }
+    return false;
   }
 
   /** data: Uint8Array Annex B; ptsUs: number; key: whether frame is a keyframe (contains SPS/PPS). */
   push(data, ptsUs, key) {
-    if (this.queue.length >= 6) {
+    const maxQueue = this.buffer ? 8 : 24;
+    if (this.queue.length >= maxQueue) {
       this.onError('MSE queue is behind the live stream');
       return;
     }
@@ -50,31 +72,53 @@ class MsePlayer {
   }
 
   start(sps, pps) {
-    const MS = window.MediaSource || window.ManagedMediaSource;
+    const MS = getMediaSource();
+    const urlApi = window.URL || window.webkitURL;
+    if (!MS || !urlApi) {
+      this.onError('MSE unavailable');
+      return;
+    }
     const codec = 'avc1.' + [sps[1], sps[2], sps[3]].map(b => ('0' + b.toString(16)).slice(-2)).join('');
     const size = spsSize(sps);
     this.source = new MS();
     if (window.ManagedMediaSource && MS === window.ManagedMediaSource) this.video.disableRemotePlayback = true;
-    this.url = URL.createObjectURL(this.source);
+    this.url = urlApi.createObjectURL(this.source);
+    this._onVideoError = () => {
+      if (this.ready) this.onError('MSE video error');
+    };
+    this.video.addEventListener('error', this._onVideoError);
     this.video.src = this.url;
     this.ready = true;
     const onSourceOpen = () => {
       this.source.removeEventListener('sourceopen', onSourceOpen);
       if (!this.ready) return;
-      try {
-        this.buffer = this.source.addSourceBuffer(`video/mp4; codecs="${codec}"`);
-        try { this.buffer.mode = 'segments'; } catch (modeErr) {}
-        this.buffer.addEventListener('updateend', () => {
-          if (!this.ready) return;
-          this.catchUp();
-          this.flush();
-        });
-        this.buffer.addEventListener('error', () => this.onError('MSE error'));
-        this.queue.unshift(initSegment(sps, pps, size.width, size.height));
-        this.flush();
-      } catch (e) {
-        this.onError('MSE: ' + e.message);
+      const candidates = ['video/mp4; codecs="' + codec + '"'].concat(AVC_MIMES);
+      let sb = null;
+      let lastErr = null;
+      for (let i = 0; i < candidates.length; i++) {
+        const mime = candidates[i];
+        try {
+          if (typeof MS.isTypeSupported === 'function' && !MS.isTypeSupported(mime)) continue;
+          sb = this.source.addSourceBuffer(mime);
+          break;
+        } catch (e) {
+          lastErr = e;
+        }
       }
+      if (!sb) {
+        this.onError('MSE: ' + (lastErr ? lastErr.message : 'unsupported codec'));
+        return;
+      }
+      this.buffer = sb;
+      try { this.buffer.mode = 'segments'; } catch (modeErr) {}
+      this.buffer.addEventListener('updateend', () => {
+        if (!this.ready) return;
+        this.catchUp();
+        this.flush();
+      });
+      this.buffer.addEventListener('error', () => this.onError('MSE error'));
+      this.queue.unshift(initSegment(sps, pps, size.width, size.height));
+      this.flush();
     };
     this.source.addEventListener('sourceopen', onSourceOpen);
     const playPromise = this.video.play();
@@ -130,12 +174,20 @@ class MsePlayer {
   }
 
   close() {
+    const urlApi = window.URL || window.webkitURL;
     try { if (this.source && this.source.readyState === 'open') this.source.endOfStream(); } catch (err) { console.debug('MSE endOfStream skipped:', err); }
     this.ready = false;
     this.queue.length = 0;
     this.held = null;
-    if (this.video) { this.video.removeAttribute('src'); this.video.load(); }
-    if (this.url) URL.revokeObjectURL(this.url);
+    if (this.video) {
+      if (this._onVideoError) {
+        this.video.removeEventListener('error', this._onVideoError);
+        this._onVideoError = null;
+      }
+      this.video.removeAttribute('src');
+      this.video.load();
+    }
+    if (this.url && urlApi) urlApi.revokeObjectURL(this.url);
     this.url = null;
   }
 }
@@ -184,7 +236,7 @@ function spsSize(sps) {
   const se = () => { const v = ue(); return v & 1 ? (v + 1) / 2 : -v / 2; };
   const profile = u(8); u(16); ue();
   let chroma = 1;
-  if ([100, 110, 122, 244, 44, 83, 86, 118, 128, 138, 139, 134, 135].includes(profile)) {
+  if ([100, 110, 122, 244, 44, 83, 86, 118, 128, 138, 139, 134, 135].indexOf(profile) >= 0) {
     chroma = ue();
     if (chroma === 3) u(1);
     ue(); ue(); u(1);
