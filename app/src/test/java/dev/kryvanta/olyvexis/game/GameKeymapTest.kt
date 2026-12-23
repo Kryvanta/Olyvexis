@@ -84,6 +84,7 @@ class GameKeymapTest {
         assertEquals("Free Fire", BuiltinGameProfiles.defaultForPackage("com.dts.freefireth").name)
         assertEquals("PUBG Mobile", BuiltinGameProfiles.defaultForPackage("com.vng.pubgmobile").name)
         assertEquals("Call of Duty: Mobile", BuiltinGameProfiles.defaultForPackage("com.garena.game.codm").name)
+        assertEquals("Delta Force", BuiltinGameProfiles.defaultForPackage("com.garena.game.df").name)
         assertEquals("MOBA (Arena / Wild Rift)", BuiltinGameProfiles.defaultForPackage("com.garena.game.kgvn").name)
     }
 }

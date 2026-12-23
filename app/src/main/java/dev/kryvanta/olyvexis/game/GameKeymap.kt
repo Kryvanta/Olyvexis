@@ -940,6 +940,33 @@ object BuiltinGameProfiles {
         ),
     )
 
+    val deltaForce = GameProfile(
+        name = "Delta Force",
+        game = "com.garena.game.df",
+        referenceAspect = 1.839f,
+        toggleKey = "Backquote",
+        controls = listOf(
+            GameControl.Joystick("W", "A", "S", "D", 0.164f, 0.737f, 0.075f, walkKey = "AltLeft"),
+            GameControl.Camera(0.62f, 0.46f, 0.36f, 0.12f, 0.80f, 0.80f, 0.00045f, 0.00045f, adsKey = "MouseRight"),
+            GameControl.Hold("MouseLeft", 0.853f, 0.751f),
+            GameControl.Tap("MouseRight", 0.963f, 0.536f),
+            GameControl.Tap("Space", 0.963f, 0.697f),
+            GameControl.Tap("C", 0.844f, 0.928f),
+            GameControl.Tap("Z", 0.938f, 0.882f),
+            GameControl.Tap("R", 0.761f, 0.821f),
+            GameControl.Tap("G", 0.684f, 0.903f),
+            GameControl.Tap("X", 0.876f, 0.357f),
+            GameControl.Tap("Q", 0.128f, 0.413f),
+            GameControl.Tap("E", 0.199f, 0.413f),
+            GameControl.Tap("V", 0.898f, 0.229f),
+            GameControl.Tap("4", 0.312f, 0.903f),
+            GameControl.Tap("1", 0.433f, 0.915f),
+            GameControl.Tap("2", 0.534f, 0.915f),
+            GameControl.Tap("Tab", 0.033f, 0.901f),
+            GameControl.Tap("M", 0.100f, 0.194f),
+        ),
+    )
+
     val moba = GameProfile(
         name = "MOBA (Arena / Wild Rift)",
         game = null,
@@ -957,7 +984,7 @@ object BuiltinGameProfiles {
         ),
     )
 
-    val all: List<GameProfile> = listOf(freeFire, pubgMobile, codMobile, moba)
+    val all: List<GameProfile> = listOf(freeFire, pubgMobile, codMobile, deltaForce, moba)
 
     fun defaultForPackage(pkg: String?): GameProfile {
         val p = pkg?.lowercase().orEmpty()
@@ -965,6 +992,7 @@ object BuiltinGameProfiles {
             p.contains("freefire") -> freeFire
             p.contains("pubg") || p == "com.tencent.ig" || p == "com.rekoo.pubgm" -> pubgMobile
             p.contains("callofduty") || p.contains("codm") -> codMobile
+            p == "com.garena.game.df" || p.contains("deltaforce") -> deltaForce
             p.contains("kgvn") || p.contains("ngame") || p.contains("wildrift") || p.contains("mobile.legends") -> moba
             else -> freeFire
         }
