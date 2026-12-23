@@ -267,20 +267,40 @@ private fun Phone(onCapRefreshRate: (Boolean) -> Unit = {}) {
         }
     }
 
+    // A dimmed button still answers a tap: it opens the step that is missing, Shizuku or a desktop to type on.
+    val shizukuReady = shizuku == ShizukuState.Ready
+    val openShizuku = { sheet = Sheet.Shizuku }
+
     // Essential phone controls only (Display, Typing, Laptop, Settings); Apps/Sound/Shortcuts live on desktop or inside Settings.
     val buttons = buildList {
         if (external != null) {
             add(
-                PadButton(DeskIcons.Monitor, stringResource(R.string.btn_display), enabled = shizuku == ShizukuState.Ready, active = cableRunning != null) {
-                    scope.launch {
-                        if (cableRunning != null) CableSession.stop(context) else CableSession.start(context, external)
+                PadButton(DeskIcons.Monitor, stringResource(R.string.btn_display), enabled = shizukuReady, active = cableRunning != null) {
+                    if (!shizukuReady) {
+                        openShizuku()
+                    } else {
+                        scope.launch {
+                            if (cableRunning != null) CableSession.stop(context) else CableSession.start(context, external)
+                        }
                     }
                 },
             )
         }
-        add(PadButton(DeskIcons.Keyboard, stringResource(R.string.btn_typing), enabled = desktopRunning, active = liveTyping) { liveTyping = !liveTyping })
+        add(
+            PadButton(DeskIcons.Keyboard, stringResource(R.string.btn_typing), enabled = desktopRunning, active = liveTyping) {
+                when {
+                    desktopRunning -> liveTyping = !liveTyping
+                    shizukuReady -> sheet = Sheet.Laptop
+                    else -> openShizuku()
+                }
+            },
+        )
         if (cableRunning == null) {
-            add(PadButton(DeskIcons.Wifi, stringResource(R.string.btn_laptop), enabled = shizuku == ShizukuState.Ready, active = streamRunning != null) { sheet = Sheet.Laptop })
+            add(
+                PadButton(DeskIcons.Wifi, stringResource(R.string.btn_laptop), enabled = shizukuReady, active = streamRunning != null) {
+                    if (shizukuReady) sheet = Sheet.Laptop else openShizuku()
+                },
+            )
         }
         add(PadButton(DeskIcons.Settings, stringResource(R.string.btn_settings)) { sheet = Sheet.Settings })
     }

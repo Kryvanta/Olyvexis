@@ -125,7 +125,7 @@ data class ControllerStatus(
     val windows: Int = 0,
 )
 
-/** Pill button along the top edge of the trackpad. */
+/** Pill button along the top edge of the trackpad. Not [enabled] only dims it: [onClick] then shows what is missing. */
 data class PadButton(
     val icon: ImageVector,
     val caption: String,
@@ -892,7 +892,7 @@ private fun RoundButton(button: PadButton, landscape: Boolean) {
                         else -> DeskColors.OverlayScrim
                     },
                 )
-                .clickable(enabled = button.enabled, onClick = button.onClick),
+                .clickable(onClick = button.onClick),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
