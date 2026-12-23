@@ -141,6 +141,11 @@ object CableSession {
                     }
                 }
             }
+            // Some ROMs (Xiaomi) report success but keep mirroring the phone: the desktop never opens on the display.
+            if (activeDisplayId == mode.displayId && !desktopOpenedOn(mode.displayId)) {
+                Log.w(TAG, "Desktop did not open on display #${mode.displayId}, trying a presentation window")
+                activeDisplayId = launchViaPresentation(context, mode) ?: error(context.getString(R.string.cable_launch_blocked))
+            }
             desktopDisplayId = activeDisplayId
             if (activeDisplayId == mode.displayId) {
                 runCatching {
@@ -316,12 +321,13 @@ object CableSession {
         } catch (e: SecurityException) {
             throw IllegalStateException(message, e)
         }
-        val opened = withTimeoutOrNull(3_000) {
-            while (ScreenCapture.desktopDisplayId != displayId) delay(50)
-            true
-        }
-        check(opened == true) { message }
+        check(desktopOpenedOn(displayId)) { message }
     }
+
+    private suspend fun desktopOpenedOn(displayId: Int): Boolean = withTimeoutOrNull(5_000) {
+        while (ScreenCapture.desktopDisplayId != displayId) delay(50)
+        true
+    } == true
 
     suspend fun stop(context: Context) = mutex.withLock {
         unplugListener?.let { context.getSystemService(DisplayManager::class.java).unregisterDisplayListener(it) }

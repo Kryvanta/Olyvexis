@@ -60,6 +60,8 @@ class BrowserInput(
     private val keyDownTimes = ConcurrentHashMap<Int, Long>()
 
     init {
+        // Shown from the start: on a TV nothing else tells where the phone's trackpad points.
+        DesktopController.cursor.value = width / 2f to height / 2f
         scope.launch {
             for (task in queue) runCatching { task() }.onFailure { Log.w(TAG, "Could not inject input", it) }
         }
