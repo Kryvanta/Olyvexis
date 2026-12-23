@@ -242,6 +242,7 @@
       audioBtn: 'Âm thanh',
       audioBtnOn: 'Âm thanh: Bật',
       audioUnavailable: 'Không thể thu âm thanh thiết bị.',
+      audioHint: 'Bấm vào trang này để nghe âm thanh',
       clipBtn: 'Clipboard',
       filesBtn: 'Tệp',
       kbdBtn: 'Bàn phím',
@@ -281,6 +282,7 @@
       audioBtn: 'Sound',
       audioBtnOn: 'Sound: On',
       audioUnavailable: 'Device audio capture is unavailable.',
+      audioHint: 'Click this page to hear sound',
       clipBtn: 'Clip',
       filesBtn: 'Files',
       kbdBtn: 'Keyboard',
@@ -604,6 +606,15 @@
       }
     }
 
+    // Someone who steers with the phone never clicks here, and browsers may hold sound back until a click.
+    function offerAudio() {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC || audioWanted || audioMutedByUser || audioFailed) return;
+      if (!audioCtx) audioCtx = new AC({ latencyHint: 'interactive' });
+      if (audioCtx.state === 'running') setAudioEnabled(true);
+      else showToast(T.audioHint);
+    }
+
     function handleAudio(buf) {
       if (!audioWanted || !audioCtx || buf.byteLength <= 4) return;
       if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
@@ -721,6 +732,7 @@
         if (MODE === 'mjpeg') send({ t: 'mode', mode: 'mjpeg' });
         renderStatus();
         if (audioWanted) send({ t: 'audio', on: true });
+        else offerAudio();
       } else if (msg.type === 'pong' && typeof msg.ts === 'number') {
         rttMs = Math.max(0, Date.now() - msg.ts);
       } else if (msg.type === 'audio') {
@@ -946,6 +958,7 @@
     bindPictureEvents(canvas);
     bindPictureEvents(video);
     window.addEventListener('blur', cancelPointer);
+    document.addEventListener('click', e => { if (e.target !== audioBtn) autoEnableAudioIfNeeded(); });
     document.addEventListener('contextmenu', e => e.preventDefault());
     document.addEventListener('wheel', e => {
       if (clipPanel.contains(e.target) || filesPanel.contains(e.target)) return;

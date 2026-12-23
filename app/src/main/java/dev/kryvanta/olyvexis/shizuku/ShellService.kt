@@ -257,6 +257,7 @@ class ShellService(context: Context) : IShellService.Stub() {
                     audioRunning = true
                 }
                 record.startRecording()
+                check(record.recordingState == AudioRecord.RECORDSTATE_RECORDING) { "Audio capture did not start" }
                 val worker = thread(name = "olyvexis-audio-cap", isDaemon = true) {
                     val pcm = ByteArray(frameBytes)
                     val out = ParcelFileDescriptor.AutoCloseOutputStream(writeFd)
