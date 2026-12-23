@@ -61,7 +61,7 @@ class VideoEncoder(
             if (withProfile) {
                 // Baseline profile: no B-frames, low latency, universally supported by WebCodecs.
                 setInteger(MediaFormat.KEY_PROFILE, MediaCodecInfo.CodecProfileLevel.AVCProfileBaseline)
-                setInteger(MediaFormat.KEY_LEVEL, MediaCodecInfo.CodecProfileLevel.AVCLevel41)
+                setInteger(MediaFormat.KEY_LEVEL, avcLevel(width, height, frameRate))
                 setInteger(MediaFormat.KEY_LOW_LATENCY, 1)
                 setInteger(MediaFormat.KEY_PRIORITY, 0)
                 setInteger(MediaFormat.KEY_OPERATING_RATE, frameRate)
@@ -136,15 +136,30 @@ class VideoEncoder(
     companion object {
         private const val TAG = "Olyvexis/Encoder"
 
+        /** Selectable frame rates, highest first. */
+        val FRAME_RATES = listOf(120, 60, 30)
+
+        /** Lowest H.264 level that allows this size and rate; a lower one makes encoders cut quality or refuse. */
+        internal fun avcLevel(width: Int, height: Int, frameRate: Int): Int {
+            val macroblocks = ((width + 15) / 16) * ((height + 15) / 16)
+            val perSecond = macroblocks * frameRate
+            return when {
+                macroblocks <= 8_192 && perSecond <= 245_760 -> MediaCodecInfo.CodecProfileLevel.AVCLevel41
+                macroblocks <= 8_704 && perSecond <= 522_240 -> MediaCodecInfo.CodecProfileLevel.AVCLevel42
+                perSecond <= 983_040 -> MediaCodecInfo.CodecProfileLevel.AVCLevel51
+                else -> MediaCodecInfo.CodecProfileLevel.AVCLevel52
+            }
+        }
+
         /**
-         * Highest frame rate (60 or 30) supported by an H.264 encoder at this resolution, or null
+         * Highest of [FRAME_RATES], up to [target], supported by an H.264 encoder at this resolution, or null
          * if unsupported. Budget devices often cap at 1280x720@30.
          */
-        fun supportedFrameRate(width: Int, height: Int): Int? {
+        fun supportedFrameRate(width: Int, height: Int, target: Int): Int? {
             val encoders = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.filter { info ->
                 info.isEncoder && info.supportedTypes.any { it.equals(MediaFormat.MIMETYPE_VIDEO_AVC, ignoreCase = true) }
             }
-            for (fps in listOf(60, 30)) {
+            for (fps in FRAME_RATES.filter { it <= target }) {
                 val ok = encoders.any { info ->
                     runCatching {
                         info.getCapabilitiesForType(MediaFormat.MIMETYPE_VIDEO_AVC).videoCapabilities

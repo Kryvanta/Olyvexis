@@ -14,7 +14,7 @@ interface IShellService {
     ShellResult exec(String command, long timeoutMs) = 2;
 
     int createVirtualDisplay(String name, int width, int height, int densityDpi,
-            in Surface surface, boolean systemDecorations) = 3;
+            in Surface surface, boolean systemDecorations, int refreshRate) = 3;
 
     void resizeVirtualDisplay(int displayId, int width, int height, int densityDpi) = 4;
 

@@ -91,7 +91,7 @@ class MainActivity : ComponentActivity() {
         }
         DesktopController.wallpaperPicker = wallpaperPicker
         setContent {
-            OlyvexisTheme { Phone(onDesktopActiveChanged = ::capPhoneRefreshRate) }
+            OlyvexisTheme { Phone(onCapRefreshRate = ::capPhoneRefreshRate) }
         }
     }
 
@@ -170,7 +170,7 @@ class MainActivity : ComponentActivity() {
 private enum class Sheet { None, Laptop, Settings, Shizuku, Keys, MouseCheck }
 
 @Composable
-private fun Phone(onDesktopActiveChanged: (Boolean) -> Unit = {}) {
+private fun Phone(onCapRefreshRate: (Boolean) -> Unit = {}) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val shizuku by ShizukuManager.state.collectAsState()
@@ -202,8 +202,9 @@ private fun Phone(onDesktopActiveChanged: (Boolean) -> Unit = {}) {
     val streamRunning = stream as? StreamState.Running
     val desktopRunning = cableRunning != null || streamRunning != null
 
-    LaunchedEffect(desktopRunning) {
-        onDesktopActiveChanged(desktopRunning)
+    val capPhone = desktopRunning && (streamRunning?.frameRate ?: 60) <= 60
+    LaunchedEffect(capPhone) {
+        onCapRefreshRate(capPhone)
     }
 
     // Auto-start desktop when an external display is connected.

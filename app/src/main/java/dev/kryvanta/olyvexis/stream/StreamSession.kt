@@ -28,8 +28,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 enum class StreamQuality(val key: String, val maxWidth: Int, val maxHeight: Int, val bitRate: Int) {
-    Ultra("ultra", 2560, 1440, 12_000_000),
-    Auto("auto", 1920, 1080, 8_000_000),
+    Ultra("ultra", 2560, 1440, 20_000_000),
+    Auto("auto", 1920, 1080, 12_000_000),
     Balanced("balanced", 1280, 720, 4_000_000),
     Smooth("smooth", 1280, 720, 2_500_000),
     ;
@@ -51,7 +51,7 @@ sealed interface StreamState {
         /** Local IPv4 addresses (Wi-Fi, hotspot, USB tethering). Empty if none. */
         val ips: List<String>,
         val clients: Int,
-        /** Active encoder frame rate (60, or 30 if the encoder cannot sustain 60). */
+        /** Active encoder frame rate: the chosen one, or lower if the encoder cannot sustain it. */
         val frameRate: Int,
         val httpsPort: Int?,
         /** 6-digit pairing PIN required for browser access. */
@@ -137,15 +137,16 @@ object StreamSession {
             .edit().putBoolean(KEY_LEGACY_TV_MODE, enabled).apply()
     }
 
-    internal fun normalizeTargetFps(fps: Int): Int = if (fps <= 30) 30 else 60
+    internal fun normalizeTargetFps(fps: Int): Int = VideoEncoder.FRAME_RATES.firstOrNull { fps >= it } ?: 30
 
-    internal fun effectiveBitRate(quality: StreamQuality, width: Int): Int {
+    internal fun effectiveBitRate(quality: StreamQuality, width: Int, frameRate: Int): Int {
         val cap = when {
-            width >= 2560 -> 12_000_000
-            width >= 1920 -> 8_000_000
-            else -> 4_000_000
+            width > 1920 -> 20_000_000
+            width > 1280 -> 12_000_000
+            else -> 6_000_000
         }
-        return quality.bitRate.coerceAtMost(cap)
+        val bitRate = quality.bitRate.coerceAtMost(cap)
+        return if (frameRate > 60) bitRate * 3 / 2 else bitRate
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -221,12 +222,12 @@ object StreamSession {
                     .ifEmpty { listOf(1280 to 720) }
                 // Prefer the highest size within the user's chosen quality cap.
                 val (w, h, supportedFps) = candidates.firstNotNullOfOrNull { (cw, ch) ->
-                    VideoEncoder.supportedFrameRate(cw, ch)?.let { Triple(cw, ch, it) }
+                    VideoEncoder.supportedFrameRate(cw, ch, _targetFps.value)?.let { Triple(cw, ch, it) }
                 } ?: error("No H.264 encoder on this device can do 1280x720")
                 width = w
                 height = h
-                frameRate = minOf(supportedFps, _targetFps.value)
-                val bitRate = effectiveBitRate(chosen, width)
+                frameRate = supportedFps
+                val bitRate = effectiveBitRate(chosen, width, frameRate)
                 val enc = VideoEncoder(width, height, bitRate = bitRate, frameRate = frameRate).also { encoder = it }
                 surface = enc.prepare()
             }
@@ -271,6 +272,7 @@ object StreamSession {
             srv.start()
             val advertiser = MdnsAdvertiser(context).also { mdns = it }
             advertiser.start(if (legacyTv) srv.port else (srv.httpsPort ?: srv.port), https = !legacyTv && srv.httpsPort != null)
+            VirtualDisplayController.refreshRate = maxOf(60, frameRate)
             val vd = VirtualDisplayController().also { display = it }
             val id = vd.create(width, height, DPI, surface)
             input = BrowserInput(
@@ -360,8 +362,8 @@ object StreamSession {
             }
             return@withLock
         }
-        val fps = VideoEncoder.supportedFrameRate(w, h) ?: cur.frameRate
-        val bitRate = chosen.bitRate.coerceAtMost(if (w * h >= 1920 * 1080) 6_000_000 else 4_000_000)
+        val fps = VideoEncoder.supportedFrameRate(w, h, _targetFps.value) ?: cur.frameRate
+        val bitRate = effectiveBitRate(chosen, w, fps)
         var newEnc: VideoEncoder? = null
         try {
             val enc = VideoEncoder(w, h, bitRate = bitRate, frameRate = fps).also { newEnc = it }
@@ -409,8 +411,8 @@ object StreamSession {
             var newEnc: VideoEncoder? = null
             try {
                 val chosen = _quality.value
-                val fps = minOf(VideoEncoder.supportedFrameRate(cur.width, cur.height) ?: 30, _targetFps.value)
-                val bitRate = effectiveBitRate(chosen, cur.width)
+                val fps = VideoEncoder.supportedFrameRate(cur.width, cur.height, _targetFps.value) ?: 30
+                val bitRate = effectiveBitRate(chosen, cur.width, fps)
                 val enc = VideoEncoder(cur.width, cur.height, bitRate = bitRate, frameRate = fps).also { newEnc = it }
                 val newSurface = enc.prepare()
                 vd.setSurface(newSurface)
@@ -493,6 +495,7 @@ object StreamSession {
         // Release the virtual display first so it stops rendering into the encoder surface.
         display?.release()
         display = null
+        VirtualDisplayController.refreshRate = 60
         encoder?.stop()
         encoder = null
         jpegEncoder?.stop()

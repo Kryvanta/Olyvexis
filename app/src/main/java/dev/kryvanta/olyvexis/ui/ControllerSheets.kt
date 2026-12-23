@@ -175,7 +175,7 @@ fun LaptopSheet(state: StreamState, onStart: () -> Unit, onStop: () -> Unit, onD
                 Text(stringResource(R.string.stream_fps_label), color = DeskColors.TextCaption, fontSize = 12.sp)
                 Spacer(Modifier.height(6.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf(60 to R.string.stream_fps_60, 30 to R.string.stream_fps_30).forEach { (fps, labelRes) ->
+                    listOf(120 to R.string.stream_fps_120, 60 to R.string.stream_fps_60, 30 to R.string.stream_fps_30).forEach { (fps, labelRes) ->
                         val active = targetFps == fps
                         Box(
                             Modifier

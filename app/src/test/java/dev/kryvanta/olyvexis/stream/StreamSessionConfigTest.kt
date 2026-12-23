@@ -1,5 +1,6 @@
 package dev.kryvanta.olyvexis.stream
 
+import android.media.MediaCodecInfo.CodecProfileLevel
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -19,12 +20,24 @@ class StreamSessionConfigTest {
         assertEquals(30, StreamSession.normalizeTargetFps(24))
         assertEquals(30, StreamSession.normalizeTargetFps(30))
         assertEquals(60, StreamSession.normalizeTargetFps(60))
-        assertEquals(60, StreamSession.normalizeTargetFps(120))
+        assertEquals(60, StreamSession.normalizeTargetFps(90))
+        assertEquals(120, StreamSession.normalizeTargetFps(120))
 
-        assertEquals(12_000_000, StreamSession.effectiveBitRate(StreamQuality.Ultra, 2560))
-        assertEquals(8_000_000, StreamSession.effectiveBitRate(StreamQuality.Ultra, 1920))
-        assertEquals(4_000_000, StreamSession.effectiveBitRate(StreamQuality.Auto, 1280))
-        assertEquals(2_500_000, StreamSession.effectiveBitRate(StreamQuality.Smooth, 1280))
+        assertEquals(20_000_000, StreamSession.effectiveBitRate(StreamQuality.Ultra, 2560, 60))
+        assertEquals(12_000_000, StreamSession.effectiveBitRate(StreamQuality.Ultra, 1920, 60))
+        assertEquals(18_000_000, StreamSession.effectiveBitRate(StreamQuality.Auto, 1920, 120))
+        assertEquals(12_000_000, StreamSession.effectiveBitRate(StreamQuality.Auto, 1600, 60))
+        assertEquals(6_000_000, StreamSession.effectiveBitRate(StreamQuality.Auto, 1280, 60))
+        assertEquals(2_500_000, StreamSession.effectiveBitRate(StreamQuality.Smooth, 1280, 60))
+    }
+
+    @Test
+    fun h264LevelFitsSizeAndRate() {
+        assertEquals(CodecProfileLevel.AVCLevel41, VideoEncoder.avcLevel(1920, 1080, 30))
+        assertEquals(CodecProfileLevel.AVCLevel42, VideoEncoder.avcLevel(1920, 1080, 60))
+        assertEquals(CodecProfileLevel.AVCLevel51, VideoEncoder.avcLevel(1920, 1080, 120))
+        assertEquals(CodecProfileLevel.AVCLevel51, VideoEncoder.avcLevel(2560, 1440, 60))
+        assertEquals(CodecProfileLevel.AVCLevel52, VideoEncoder.avcLevel(2560, 1440, 120))
     }
 
     @Test

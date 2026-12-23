@@ -20,6 +20,10 @@ import kotlinx.coroutines.sync.withLock
 class VirtualDisplayController {
     companion object {
         const val DISPLAY_NAME = "Olyvexis"
+
+        /** Refresh rate for new displays, the desktop and its app windows alike; the running session sets it. */
+        @Volatile
+        var refreshRate = 60
     }
 
     @Volatile
@@ -68,7 +72,7 @@ class VirtualDisplayController {
     ): Int {
         check(displayId == null) { "Virtual display already created" }
         val id = ShizukuManager.withShell {
-            it.createVirtualDisplay(DISPLAY_NAME, width, height, densityDpi, surface, systemDecorations)
+            it.createVirtualDisplay(DISPLAY_NAME, width, height, densityDpi, surface, systemDecorations, refreshRate)
         }
         displayId = id
         return id

@@ -6,6 +6,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
+import android.hardware.display.VirtualDisplayConfig
 import android.hardware.input.InputManager
 import android.media.AudioAttributes
 import android.media.AudioFormat
@@ -405,6 +406,7 @@ class ShellService(context: Context) : IShellService.Stub() {
         densityDpi: Int,
         surface: Surface?,
         systemDecorations: Boolean,
+        refreshRate: Int,
     ): Int {
         // Try the full flag set first; if rejected (older Android, custom ROM, or missing
         // ADD_TRUSTED_DISPLAY), progressively drop hidden flags.
@@ -418,7 +420,17 @@ class ShellService(context: Context) : IShellService.Stub() {
         for (flags in attempts) {
             Log.i(TAG, "createVirtualDisplay $name ${width}x$height@$densityDpi flags=0x${flags.toString(16)}")
             try {
-                display = displayManager.createVirtualDisplay(name, width, height, densityDpi, surface, flags)
+                display = if (refreshRate > 60 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                    displayManager.createVirtualDisplay(
+                        VirtualDisplayConfig.Builder(name, width, height, densityDpi)
+                            .setSurface(surface)
+                            .setFlags(flags)
+                            .setRequestedRefreshRate(refreshRate.toFloat())
+                            .build(),
+                    )
+                } else {
+                    displayManager.createVirtualDisplay(name, width, height, densityDpi, surface, flags)
+                }
                 if (display != null) break
             } catch (e: Exception) {
                 Log.w(TAG, "Rejected with flags=0x${flags.toString(16)}", e)

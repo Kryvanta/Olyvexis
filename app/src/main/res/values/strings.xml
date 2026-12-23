@@ -292,6 +292,7 @@
     <string name="stream_quality_balanced">720p</string>
     <string name="stream_quality_smooth">Smooth</string>
     <string name="stream_fps_label">Frame rate</string>
+    <string name="stream_fps_120">120 fps</string>
     <string name="stream_fps_60">60 fps (Fluid)</string>
     <string name="stream_fps_30">30 fps (Power saver)</string>
     <string name="sheet_laptop_usb_title">USB cable (zero Wi-Fi lag via ADB reverse):</string>

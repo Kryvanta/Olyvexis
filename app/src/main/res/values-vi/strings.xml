@@ -292,6 +292,7 @@
     <string name="stream_quality_balanced">720p</string>
     <string name="stream_quality_smooth">Nhẹ</string>
     <string name="stream_fps_label">Tốc độ khung hình</string>
+    <string name="stream_fps_120">120 fps</string>
     <string name="stream_fps_60">60 fps (Mượt)</string>
     <string name="stream_fps_30">30 fps (Tiết kiệm)</string>
     <string name="sheet_laptop_usb_title">Cáp USB (không trễ Wi-Fi qua ADB reverse):</string>
