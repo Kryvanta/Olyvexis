@@ -291,6 +291,7 @@ class DesktopActivity : ComponentActivity() {
      */
     @SuppressLint("RestrictedApi")
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (dev.kryvanta.olyvexis.game.GameModeController.onAndroidKeyEvent(event)) return true
         val code = event.keyCode
         val down = event.action == KeyEvent.ACTION_DOWN
         if (DesktopController.lockOpen.value) {
@@ -324,9 +325,17 @@ class DesktopActivity : ComponentActivity() {
             }
             return super.dispatchKeyEvent(event) // typing into app drawer / search field
         }
+        if (down && event.repeatCount == 0 && code == KeyEvent.KEYCODE_ESCAPE && DesktopController.handleEscForTaskbar()) {
+            return true
+        }
         if (top == null || DesktopController.textFocusOwner != null) return super.dispatchKeyEvent(event)
         DesktopController.forwardKey(top.id, event)
         return true
+    }
+
+    override fun dispatchGenericMotionEvent(ev: MotionEvent): Boolean {
+        if (dev.kryvanta.olyvexis.game.GameModeController.onGamepadMotionEvent(ev)) return true
+        return super.dispatchGenericMotionEvent(ev)
     }
 }
 
@@ -447,6 +456,16 @@ internal fun AppSurface(window: AppWindow) {
                 setOnTouchListener { _, ev -> forward(ev) }
                 // Mouse: hover and wheel scroll.
                 setOnGenericMotionListener { _, ev -> forward(ev) }
+                addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
+                    val newW = right - left
+                    val newH = bottom - top
+                    if (newW > 0 && newH > 0 && (newW != oldRight - oldLeft || newH != oldBottom - oldTop)) {
+                        val current = DesktopController.windows.value.firstOrNull { it.id == window.id } ?: window
+                        surfaceTexture?.setDefaultBufferSize(current.bufferWidth, current.bufferHeight)
+                        applyAspectTransform(this@apply, current.bufferWidth, current.bufferHeight)
+                        this@apply.tag = intArrayOf(current.bufferWidth, current.bufferHeight, newW, newH)
+                    }
+                }
             }
         },
         update = { view ->

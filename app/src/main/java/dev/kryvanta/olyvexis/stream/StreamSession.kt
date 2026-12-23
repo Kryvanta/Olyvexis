@@ -287,6 +287,8 @@ object StreamSession {
                         "back" -> DesktopController.topWindow()?.let { DesktopController.sendBack(it.id) }
                         "spotlight" -> DesktopController.toggleOverlay(DesktopController.spotlightOpen)
                         "mission_control" -> DesktopController.toggleOverlay(DesktopController.missionControlOpen)
+                        "game_mode" -> dev.kryvanta.olyvexis.game.GameModeController.toggle()
+                        "game_exit" -> dev.kryvanta.olyvexis.game.GameModeController.exit()
                     }
                 },
             ).also { ActiveInput.current = it }

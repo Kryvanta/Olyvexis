@@ -427,4 +427,28 @@
     <string name="desk_win_snap_tr">Gắn góc trên-phải</string>
     <string name="desk_win_snap_bl">Gắn góc dưới-trái</string>
     <string name="desk_win_snap_br">Gắn góc dưới-phải</string>
+
+    <!-- Chế độ Game -->
+    <string name="desk_game_mode">Chế độ Game</string>
+    <string name="desk_game_mode_entered">Chế độ Game: %1$s (F2 sửa phím, ` hoặc Esc thoát)</string>
+    <string name="desk_game_mode_exited">Đã thoát chế độ Game</string>
+    <string name="desk_game_show_keys">Hiện phím</string>
+    <string name="desk_game_hide_keys">Ẩn phím</string>
+    <string name="desk_game_edit_keys">Sửa phím</string>
+    <string name="desk_game_rebind">Đổi phím</string>
+    <string name="desk_game_fix_scale">Sửa tỉ lệ</string>
+    <string name="desk_game_exit">Thoát</string>
+    <string name="desk_game_editor_title">Phím game: %1$s</string>
+    <string name="desk_game_editor_hint">Kéo nút đặt lên vị trí nút trong game. Bấm vào nút để đổi phím (bàn phím, chuột hoặc tay cầm).</string>
+    <string name="desk_game_press_key_hint">Nhấn một phím bàn phím, chuột hoặc tay cầm để gán...</string>
+    <string name="desk_game_sens">Nhạy %.2fx</string>
+    <string name="desk_game_delete_key">Xóa</string>
+    <string name="desk_game_export_json">Chép JSON</string>
+    <string name="desk_game_import_json">Dán JSON</string>
+    <string name="desk_game_exported">Đã chép JSON profile (dùng chung Mirrovex)</string>
+    <string name="desk_game_imported">Đã nhập profile phím game</string>
+    <string name="desk_game_import_failed">Clipboard không chứa JSON profile hợp lệ</string>
+    <string name="desk_game_reset">Mặc định</string>
+    <string name="desk_game_play">Chơi</string>
+    <string name="desk_game_done">Đóng</string>
 </resources>

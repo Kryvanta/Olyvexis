@@ -166,6 +166,7 @@
     <button id="backBtn" class="hud-btn hud-extra" title="Back">Back</button>
     <button id="searchBtn" class="hud-btn hud-extra" title="Spotlight">Search</button>
     <button id="mcBtn" class="hud-btn hud-extra" title="Mission Control">Workspaces</button>
+    <button id="gameBtn" class="hud-btn hud-extra" title="Game Mode">Game Mode</button>
     <button id="lockBtn" class="hud-btn hud-extra" title="Pointer Lock">Lock Mouse</button>
     <button id="audioBtn" class="hud-btn hud-extra">Sound</button>
     <button id="clipBtn" class="hud-btn hud-extra">Clip</button>
@@ -823,7 +824,10 @@
     let pendingMove = null;
     let moveFrame = 0;
     let lockedPos = { x: 0.5, y: 0.5 };
+    let browserGameMode = false;
     const lockBtn = document.getElementById('lockBtn');
+    const gameBtn = document.getElementById('gameBtn');
+    gameBtn.textContent = IS_VI ? 'Chế độ Game' : 'Game Mode';
 
     function isPointerLocked() {
       return document.pointerLockElement === canvas || document.pointerLockElement === video;
@@ -832,6 +836,26 @@
       const locked = isPointerLocked();
       lockBtn.classList.toggle('active', locked);
       lockBtn.textContent = locked ? (IS_VI ? 'Đã khoá chuột (Esc)' : 'Mouse Locked (Esc)') : (IS_VI ? 'Khoá chuột' : 'Lock Mouse');
+      if (!locked && browserGameMode) {
+        browserGameMode = false;
+        gameBtn.classList.remove('active');
+        send({ t: 'action', name: 'game_exit' });
+      }
+    });
+    gameBtn.addEventListener('click', () => {
+      if (browserGameMode) {
+        browserGameMode = false;
+        gameBtn.classList.remove('active');
+        send({ t: 'action', name: 'game_exit' });
+        if (isPointerLocked() && document.exitPointerLock) document.exitPointerLock();
+      } else {
+        browserGameMode = true;
+        gameBtn.classList.add('active');
+        send({ t: 'action', name: 'game_mode' });
+        const pic = activePicture();
+        if (pic.requestPointerLock) pic.requestPointerLock();
+        focusKbd();
+      }
     });
     lockBtn.addEventListener('click', () => {
       if (isPointerLocked()) {
@@ -893,11 +917,17 @@
         if (el !== activePicture()) return;
         if (retryBox.style.display === 'flex' || (activePointer !== null && activePointer !== e.pointerId)) return;
         if (isPointerLocked()) {
+          const dx = e.movementX || 0;
+          const dy = e.movementY || 0;
+          if (browserGameMode) {
+            if (dx || dy) send({ t: 'gm', dx, dy });
+            return;
+          }
           const W = (screenInfo && screenInfo.width) || 1920;
           const H = (screenInfo && screenInfo.height) || 1080;
-          lockedPos.x = Math.min(1, Math.max(0, lockedPos.x + (e.movementX || 0) / W));
-          lockedPos.y = Math.min(1, Math.max(0, lockedPos.y + (e.movementY || 0) / H));
-          sendPointer('move', e, lockedPos);
+          lockedPos.x = Math.min(1, Math.max(0, lockedPos.x + dx / W));
+          lockedPos.y = Math.min(1, Math.max(0, lockedPos.y + dy / H));
+          send({ t: 'm', a: 'move', x: lockedPos.x, y: lockedPos.y, dx, dy, b: e.buttons, btn: e.button });
           return;
         }
         const p = toDesktop(e);

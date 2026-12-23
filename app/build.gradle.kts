@@ -14,8 +14,8 @@ android {
         applicationId = "dev.kryvanta.olyvexis"
         minSdk = 30 // Android 11
         targetSdk = 35
-        versionCode = (project.findProperty("versionCode") as String?)?.toIntOrNull() ?: 2
-        versionName = (project.findProperty("versionName") as String?) ?: "1.3.0"
+        versionCode = (project.findProperty("versionCode") as String?)?.toIntOrNull() ?: 44
+        versionName = (project.findProperty("versionName") as String?) ?: "1.4.0"
     }
 
     signingConfigs {
@@ -67,6 +67,7 @@ dependencies {
     implementation(libs.shizuku.provider)
 
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
 }
 
 kotlin {

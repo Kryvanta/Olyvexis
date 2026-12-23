@@ -432,18 +432,33 @@ private fun TrackpadArea(
     val lifecycleOwner = remember(context) { context.findHostActivity() as? LifecycleOwner }
     val (mouseConnected, _) = rememberInputDevices().value
     var pointerCaptured by remember { mutableStateOf(false) }
+    var userReleasedCapture by remember { mutableStateOf(false) }
     var captureView by remember { mutableStateOf<TrackpadMouseCaptureView?>(null) }
 
     DisposableEffect(captureView, lifecycleOwner) {
         val view = captureView
         PhysicalMouseInput.hostTaskId = context.findHostActivity()?.taskId ?: -1
         if (view != null) {
-            PhysicalMouseInput.onExplicitReleaseRequested = { view.releaseCaptureExplicitly() }
+            PhysicalMouseInput.onCaptureRequested = {
+                userReleasedCapture = false
+                view.autoCaptureOnHover = true
+                view.requestCaptureNow()
+            }
+            PhysicalMouseInput.onExplicitReleaseRequested = {
+                userReleasedCapture = true
+                view.autoCaptureOnHover = false
+                view.releaseCaptureExplicitly()
+            }
             PhysicalMouseInput.onReclaimRequested = { view.scheduleReclaimFromAppClick() }
         }
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_START -> view?.hostStarted = true
+                Lifecycle.Event.ON_START -> {
+                    view?.hostStarted = true
+                    if (!userReleasedCapture && inputReady && allowMouseCapture && mouseConnected) {
+                        view?.postDelayed({ view.requestCaptureNow() }, 180L)
+                    }
+                }
                 // Not ON_PAUSE: a click or scroll in a desktop app can pause us briefly, which must not drop the lock.
                 Lifecycle.Event.ON_STOP -> {
                     view?.hostStarted = false
@@ -455,16 +470,25 @@ private fun TrackpadArea(
         lifecycleOwner?.lifecycle?.addObserver(observer)
         onDispose {
             lifecycleOwner?.lifecycle?.removeObserver(observer)
+            PhysicalMouseInput.onCaptureRequested = null
             PhysicalMouseInput.onExplicitReleaseRequested = null
             PhysicalMouseInput.onReclaimRequested = null
             view?.releaseCaptureExplicitly()
         }
     }
 
-    LaunchedEffect(inputReady, allowMouseCapture) {
+    LaunchedEffect(inputReady, allowMouseCapture, mouseConnected, captureView) {
         if (!inputReady || !allowMouseCapture) {
+            userReleasedCapture = false
+            captureView?.autoCaptureOnHover = false
             captureView?.releaseCaptureExplicitly()
             PhysicalMouseInput.reset()
+        } else if (mouseConnected && !userReleasedCapture) {
+            captureView?.autoCaptureOnHover = true
+            delay(180L)
+            if (!userReleasedCapture) {
+                captureView?.requestCaptureNow()
+            }
         }
     }
 
@@ -504,6 +528,7 @@ private fun TrackpadArea(
                 },
                 update = { view ->
                     view.mouseEnabled = inputReady && allowMouseCapture
+                    view.autoCaptureOnHover = view.mouseEnabled && !userReleasedCapture
                     if (!view.mouseEnabled) {
                         view.releaseCaptureExplicitly()
                     }
@@ -524,7 +549,11 @@ private fun TrackpadArea(
                         .padding(bottom = 12.dp)
                         .clip(CircleShape)
                         .background(DeskColors.OverlayScrim)
-                        .clickable { captureView?.releaseCaptureExplicitly() }
+                        .clickable {
+                            userReleasedCapture = true
+                            captureView?.autoCaptureOnHover = false
+                            captureView?.releaseCaptureExplicitly()
+                        }
                         .padding(horizontal = 12.dp, vertical = 5.dp),
                 )
             } else if (inputReady && allowMouseCapture && mouseConnected) {
@@ -538,7 +567,11 @@ private fun TrackpadArea(
                         .padding(bottom = 12.dp)
                         .clip(CircleShape)
                         .background(DeskColors.OverlayScrim)
-                        .clickable { captureView?.requestCaptureNow() }
+                        .clickable {
+                            userReleasedCapture = false
+                            captureView?.autoCaptureOnHover = true
+                            captureView?.requestCaptureNow()
+                        }
                         .padding(horizontal = 12.dp, vertical = 5.dp),
                 )
             }
@@ -558,6 +591,7 @@ private class TrackpadMouseCaptureView(
 ) : View(context) {
     var mouseEnabled = false
     var hostStarted = true
+    var autoCaptureOnHover = false
     private var capturePending = false
     private var captureLocked = false
     private var reclaimScheduled = false
@@ -793,6 +827,9 @@ private class TrackpadMouseCaptureView(
 
     override fun onHoverEvent(event: MotionEvent): Boolean {
         if (mouseEnabled && PhysicalMouseInput.isMouse(event)) {
+            if (autoCaptureOnHover && !hasPointerCapture() && !captureLocked) {
+                requestCaptureNow()
+            }
             return PhysicalMouseInput.onTrackpadEvent(event)
         }
         return false

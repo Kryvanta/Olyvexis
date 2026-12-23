@@ -94,6 +94,8 @@ object DesktopController {
     val MIN_HEIGHT get() = (220 * density).toInt()
     /** Height windows can fill: the whole desktop when the taskbar auto-hides. */
     val workAreaHeight get() = desktopHeight - if (autoHideTaskbar.value) 0 else TASKBAR
+    /** Full height available to a maximized (fullscreen) window with the taskbar hidden. */
+    val maximizedWindowHeight get() = (desktopHeight - TITLE_BAR).coerceAtLeast(MIN_HEIGHT)
 
     private val WINDOW_DPI get() = (160 * density).toInt().coerceIn(120, 320)
 
@@ -163,6 +165,8 @@ object DesktopController {
     val nightLightMode = MutableStateFlow(0)
     val brightness = MutableStateFlow(1f)
     val autoHideTaskbar = MutableStateFlow(false)
+    /** Temporary taskbar reveal when a maximized window auto-hides the taskbar (toggled via Esc or bottom edge). */
+    val taskbarRevealed = MutableStateFlow(false)
     /** 0 = Small, 1 = Medium, 2 = Large. */
     val iconSize = MutableStateFlow(1)
     val doNotDisturb = MutableStateFlow(false)
@@ -295,6 +299,7 @@ object DesktopController {
         val recentsRaw = p.getString("recent_packages", "") ?: ""
         recentPackages.value = recentsRaw.split('|').filter { it.isNotBlank() }
         presets.value = decodePresets(p.getString("workspace_presets", null))
+        dev.kryvanta.olyvexis.game.GameModeController.init(app)
     }
 
     fun toggleOverlay(flag: kotlinx.coroutines.flow.MutableStateFlow<Boolean>) {
@@ -720,6 +725,23 @@ object DesktopController {
         return next
     }
 
+    fun hasMaximizedVisibleWindow(): Boolean =
+        visibleWindows().any { !it.minimized && it.restoreBounds != null }
+
+    fun hideRevealedTaskbar() {
+        if (taskbarRevealed.value) taskbarRevealed.value = false
+    }
+
+    /**
+     * When a maximized window is hiding the taskbar, Esc reveals (or re-hides) the taskbar
+     * without leaving the desktop session. Returns true if consumed.
+     */
+    fun handleEscForTaskbar(): Boolean {
+        if (!hasMaximizedVisibleWindow() || hasOpenOverlay()) return false
+        taskbarRevealed.value = !taskbarRevealed.value
+        return true
+    }
+
     fun hasOpenOverlay(): Boolean =
         drawerOpen.value || spotlightOpen.value || shortcutsOpen.value || settingsOpen.value ||
             clipboardOpen.value || missionControlOpen.value || contextMenu.value != null || quickPanelOpen.value
@@ -913,6 +935,38 @@ object DesktopController {
         notification.value = null
     }
 
+    @Suppress("DEPRECATION")
+    private fun isGamePackage(pkg: String): Boolean {
+        val pm = appContext?.packageManager ?: return false
+        return runCatching {
+            val info = pm.getApplicationInfo(pkg, 0)
+            info.category == android.content.pm.ApplicationInfo.CATEGORY_GAME ||
+                (info.flags and android.content.pm.ApplicationInfo.FLAG_IS_GAME) != 0
+        }.getOrDefault(false)
+    }
+
+    /**
+     * Triggers a brief 2 px virtual-display resize nudge so game engines (Unreal/Unity/NativeActivity)
+     * receive a fresh configuration & surfaceChanged callback and snap to the exact window aspect ratio.
+     */
+    fun nudgeResize(windowId: Int) {
+        val window = find(windowId) ?: return
+        val vd = displays[windowId] ?: return
+        val (bw, bh, dpi) = computeBufferSpec(window.width, window.height, window.app.component.packageName)
+        if (bw <= 4 || bh <= 4) return
+        scope.launch {
+            runCatching {
+                vd.resize(bw - 2, bh, dpi)
+                delay(70L)
+                val latest = find(windowId) ?: return@runCatching
+                val (lbw, lbh, ldpi) = computeBufferSpec(latest.width, latest.height, latest.app.component.packageName)
+                vd.resize(lbw, lbh, ldpi)
+                update(windowId) { it.copy(bufferWidth = lbw, bufferHeight = lbh) }
+                dev.kryvanta.olyvexis.game.GameModeController.onWindowResized(windowId, lbw, lbh)
+            }.onFailure { Log.w(TAG, "nudgeResize failed for window $windowId", it) }
+        }
+    }
+
     /**
      * Launch or focus an app: brings an existing window to front, or opens a new window
      * restoring its last saved position and size.
@@ -938,7 +992,7 @@ object DesktopController {
         }
 
         val saved = loadBounds(pkg)
-        val launchMax = appLaunchMaximized(pkg)
+        val launchMax = appLaunchMaximized(pkg) || (saved == null && isGamePackage(pkg))
         _windows.update { list ->
             val n = list.size
             val maxW = desktopWidth.coerceAtLeast(MIN_WIDTH)
@@ -951,13 +1005,14 @@ object DesktopController {
             val y = (saved?.getOrNull(1) ?: (28 + 30 * n)).coerceIn(0, (workAreaHeight - h - TITLE_BAR).coerceAtLeast(0))
             val ws = activeWorkspace.value
             val win = if (launchMax) {
+                taskbarRevealed.value = false
                 AppWindow(
                     id = ids.getAndIncrement(),
                     app = app,
                     x = 0,
                     y = 0,
                     width = even(maxW),
-                    height = even(maxH),
+                    height = even(maximizedWindowHeight),
                     z = topZ(list) + 1,
                     restoreBounds = listOf(x, y, w, h),
                     workspace = ws,
@@ -1018,6 +1073,15 @@ object DesktopController {
                 val r = withFocusTransition { vd.launchInWindow(window.app.component) }
                 if (!r.isSuccess || r.stdout.contains("Error")) {
                     update(windowId) { it.copy(error = (r.stdout + "\n" + r.stderr).trim()) }
+                } else if (isGamePackage(window.app.component.packageName)) {
+                    // Games (Unreal/Unity) often initialize their EGL surface before the virtual display
+                    // settles; nudging the display size twice snaps scaling to the exact window bounds.
+                    scope.launch {
+                        delay(1_200L)
+                        if (find(windowId) != null) nudgeResize(windowId)
+                        delay(2_200L)
+                        if (find(windowId) != null) nudgeResize(windowId)
+                    }
                 }
             } catch (e: Exception) {
                 createdDisplay?.let { vd ->
@@ -1039,6 +1103,15 @@ object DesktopController {
                 val r = withFocusTransition { vd.launchInWindow(window.app.component) }
                 if (!r.isSuccess || r.stdout.contains("Error")) {
                     update(windowId) { it.copy(error = (r.stdout + "\n" + r.stderr).trim()) }
+                } else if (isGamePackage(window.app.component.packageName)) {
+                    // Games (Unreal/Unity) often initialize their EGL surface before the virtual display
+                    // settles; nudging the display size twice snaps scaling to the exact window bounds.
+                    scope.launch {
+                        delay(1_200L)
+                        if (find(windowId) != null) nudgeResize(windowId)
+                        delay(2_200L)
+                        if (find(windowId) != null) nudgeResize(windowId)
+                    }
                 }
             } catch (e: Exception) {
                 update(windowId) { it.copy(error = e.message ?: e.toString()) }
@@ -1063,6 +1136,15 @@ object DesktopController {
                 val r = withFocusTransition { vd.launchInWindow(window.app.component) }
                 if (!r.isSuccess || r.stdout.contains("Error")) {
                     update(windowId) { it.copy(error = (r.stdout + "\n" + r.stderr).trim()) }
+                } else if (isGamePackage(window.app.component.packageName)) {
+                    // Games (Unreal/Unity) often initialize their EGL surface before the virtual display
+                    // settles; nudging the display size twice snaps scaling to the exact window bounds.
+                    scope.launch {
+                        delay(1_200L)
+                        if (find(windowId) != null) nudgeResize(windowId)
+                        delay(2_200L)
+                        if (find(windowId) != null) nudgeResize(windowId)
+                    }
                 }
             } catch (e: Exception) {
                 update(windowId) { it.copy(error = e.message ?: e.toString()) }
@@ -1129,6 +1211,7 @@ object DesktopController {
         saveBounds(window)
         val (bw, bh, dpi) = computeBufferSpec(window.width, window.height, window.app.component.packageName)
         update(windowId) { it.copy(bufferWidth = bw, bufferHeight = bh) }
+        dev.kryvanta.olyvexis.game.GameModeController.onWindowResized(windowId, bw, bh)
         scope.launch {
             runCatching { displays[windowId]?.resize(bw, bh, dpi) }
                 .onFailure { Log.w(TAG, "Could not resize", it) }
@@ -1145,11 +1228,12 @@ object DesktopController {
         desktopWidth = width
         desktopHeight = height
         val maxH = (workAreaHeight - TITLE_BAR).coerceAtLeast(MIN_HEIGHT)
+        val fullMaxH = maximizedWindowHeight
         val changed = mutableListOf<Int>()
         _windows.update { list ->
             list.map { w ->
                 val updated = if (w.restoreBounds != null) {
-                    w.copy(x = 0, y = 0, width = even(width), height = even(maxH))
+                    w.copy(x = 0, y = 0, width = even(width), height = even(fullMaxH))
                 } else {
                     val nw = even(w.width.coerceIn(MIN_WIDTH, width.coerceAtLeast(MIN_WIDTH)))
                     val nh = even(w.height.coerceIn(MIN_HEIGHT, maxH))
@@ -1192,19 +1276,22 @@ object DesktopController {
     fun minimize(windowId: Int) = update(windowId) { it.copy(minimized = true) }
 
     fun toggleMaximize(windowId: Int) {
+        var nowMaximized = false
         update(windowId) {
             val restore = it.restoreBounds
             if (restore != null) {
                 it.copy(x = restore[0], y = restore[1], width = restore[2], height = restore[3], restoreBounds = null)
             } else {
+                nowMaximized = true
                 it.copy(
                     x = 0, y = 0,
-                    width = desktopWidth.coerceAtLeast(MIN_WIDTH),
-                    height = (workAreaHeight - TITLE_BAR).coerceAtLeast(MIN_HEIGHT),
+                    width = even(desktopWidth.coerceAtLeast(MIN_WIDTH)),
+                    height = even(maximizedWindowHeight),
                     restoreBounds = listOf(it.x, it.y, it.width, it.height),
                 )
             }
         }
+        if (nowMaximized) taskbarRevealed.value = false
         focus(windowId)
         commitResize(windowId)
     }
@@ -1289,6 +1376,7 @@ object DesktopController {
     }
 
     fun close(windowId: Int) {
+        dev.kryvanta.olyvexis.game.GameModeController.onWindowClosed(windowId)
         find(windowId)?.let(::saveBounds)
         _windows.update { list -> list.filterNot { it.id == windowId } }
         val vd = displays.remove(windowId) ?: return
@@ -1296,6 +1384,7 @@ object DesktopController {
     }
 
     fun closeAll() {
+        dev.kryvanta.olyvexis.game.GameModeController.exit(silent = true)
         mouseAsTouch.reset()
         _windows.value.forEach { close(it.id) }
         closeOverlays()
@@ -1482,6 +1571,11 @@ object DesktopController {
             0, 0, 1f, 1f, 0, 0, android.view.InputDevice.SOURCE_TOUCHSCREEN, 0,
         )
         enqueue(state.displayId, event)
+    }
+
+    /** Enqueues a synthetic multi-touch [MotionEvent] from Game Mode directly into [displayId]. */
+    fun enqueueGameTouch(displayId: Int, event: MotionEvent) {
+        inputQueue.trySend(PendingInput.Motion(displayId, event))
     }
 
     /** The input loop in init owns [event] from here on and recycles MotionEvents after injecting. */

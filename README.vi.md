@@ -18,7 +18,8 @@
 
 - Cửa sổ virtual display đổi kích thước được, hỗ trợ workspaces và DPI riêng từng app.
 - Xuất hình qua USB-C DisplayPort Alt Mode / HDMI, Wi-Fi Laptop Mode hoặc preview trên điện thoại.
-- Tích hợp phone trackpad và bàn phím.
+- Tích hợp phone trackpad, bàn phím và tự động khóa chuột USB/Bluetooth.
+- Chế độ Game đa điểm 5 ngón (`WASD`, xoay chuột, tay cầm Gamepad), profile JSON dùng chung Mirrovex, trình kéo thả sửa phím (`F2`) và tự ẩn taskbar khi mở toàn màn hình (bấm `Esc` để hiện lại).
 - Hiện thông báo của điện thoại trên desktop, bấm vào để mở app.
 
 ## Cài đặt

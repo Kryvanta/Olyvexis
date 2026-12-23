@@ -62,6 +62,7 @@ object PhysicalMouseInput {
     @Volatile var isCaptured: Boolean = false
     @Volatile var isCaptureLocked: Boolean = false
     @Volatile var hostTaskId: Int = -1
+    @Volatile var onCaptureRequested: (() -> Unit)? = null
     @Volatile var onExplicitReleaseRequested: (() -> Unit)? = null
     @Volatile var onReclaimRequested: (() -> Unit)? = null
     @Volatile private var lastInjectedClickMs: Long = 0L
@@ -118,6 +119,10 @@ object PhysicalMouseInput {
             refocusTouchDownTime = -1L
         }
         return true
+    }
+
+    fun requestCapture() {
+        onCaptureRequested?.invoke()
     }
 
     fun requestExplicitRelease() {
@@ -440,6 +445,7 @@ object PhysicalKeyboardInput {
         if (!allowForwarding || ActiveInput.current == null) return false
         if (!ExternalDevices.isPhysicalKeyboardEvent(event)) return false
         if (isSystemReservedKey(event.keyCode)) return false
+        if (dev.kryvanta.olyvexis.game.GameModeController.onAndroidKeyEvent(event)) return true
         if (DesktopController.handleShortcutKey(event)) return true
         ActiveInput.handlePhysicalKey(event)
         return true

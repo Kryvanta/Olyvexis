@@ -599,18 +599,26 @@ internal fun Desktop() {
         }
 
         // Bottom Fluent Desktop Taskbar
+        val gameModeEnabled by dev.kryvanta.olyvexis.game.GameModeController.enabled.collectAsState()
+        val taskbarRevealed by DesktopController.taskbarRevealed.collectAsState()
         val hasOpenWindow = workspaceWindows.any { !it.minimized }
+        val hasMaximizedWindow = workspaceWindows.any { !it.minimized && it.restoreBounds != null }
         val bottomEdgeSource = remember { MutableInteractionSource() }
         val bottomEdgeHovered by bottomEdgeSource.collectIsHoveredAsState()
-        val taskbarShown = !autoHideTaskbar || !hasOpenWindow || drawerOpen || quickPanelOpen ||
-            spotlightOpen || settingsOpen || clipboardOpen || missionControlOpen ||
-            imeBridgeOpen || bottomEdgeHovered
+        val overlayNeedsTaskbar = drawerOpen || quickPanelOpen || spotlightOpen || settingsOpen ||
+            clipboardOpen || missionControlOpen || imeBridgeOpen
+        val hideForFullscreen = gameModeEnabled || hasMaximizedWindow
+        val taskbarShown = if (hideForFullscreen) {
+            (!gameModeEnabled && taskbarRevealed) || overlayNeedsTaskbar || bottomEdgeHovered
+        } else {
+            !autoHideTaskbar || !hasOpenWindow || overlayNeedsTaskbar || bottomEdgeHovered
+        }
 
         Box(
             Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .height(taskbarDp)
+                .height(if (taskbarShown) taskbarDp else 6.dp)
                 .hoverable(bottomEdgeSource),
         ) {
             AnimatedVisibility(
@@ -2620,7 +2628,10 @@ private fun WindowFrame(window: AppWindow) {
                 .pointerInput(Unit) {
                     awaitPointerEventScope {
                         while (true) {
-                            if (awaitPointerEvent(PointerEventPass.Initial).type == PointerEventType.Press) focusManager.clearFocus()
+                            if (awaitPointerEvent(PointerEventPass.Initial).type == PointerEventType.Press) {
+                                focusManager.clearFocus()
+                                DesktopController.hideRevealedTaskbar()
+                            }
                         }
                     }
                 },
@@ -2647,6 +2658,10 @@ private fun WindowFrame(window: AppWindow) {
                                         x = titlePos.x + pos.x.toInt(),
                                         y = titlePos.y + pos.y.toInt(),
                                         items = listOf(
+                                            context.getString(R.string.desk_game_mode) to { dev.kryvanta.olyvexis.game.GameModeController.toggle(window.id) },
+                                            context.getString(R.string.desk_game_edit_keys) to { dev.kryvanta.olyvexis.game.GameModeController.openEditor(window.id) },
+                                            context.getString(R.string.desk_game_fix_scale) to { DesktopController.nudgeResize(window.id) },
+                                            "" to {},
                                             context.getString(R.string.desk_win_refit) to { DesktopController.restartInWindow(window.id) },
                                             context.getString(R.string.desk_win_aspect) to { DesktopController.togglePhoneAspect(window.id) },
                                             "" to {},
@@ -2721,6 +2736,27 @@ private fun WindowFrame(window: AppWindow) {
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
                     )
+                    val gameEnabled by dev.kryvanta.olyvexis.game.GameModeController.enabled.collectAsState()
+                    val gameEditing by dev.kryvanta.olyvexis.game.GameModeController.editing.collectAsState()
+                    val gameTargetId by dev.kryvanta.olyvexis.game.GameModeController.targetWindowId.collectAsState()
+                    val isGameTarget = gameEnabled && gameTargetId == window.id
+                    val isEditTarget = gameEditing && gameTargetId == window.id
+                    WindowControl(
+                        label = stringResource(R.string.desk_game_edit_keys),
+                        width = 32.dp,
+                        hoverColor = if (isEditTarget) DesktopTheme.accent else Color(0x18FFFFFF),
+                        onClick = {
+                            if (isEditTarget) dev.kryvanta.olyvexis.game.GameModeController.closeEditor(false)
+                            else dev.kryvanta.olyvexis.game.GameModeController.openEditor(window.id)
+                        },
+                    ) { drawKeymapGlyph(if (isEditTarget) DesktopTheme.accentBright else it) }
+                    WindowControl(
+                        label = stringResource(R.string.desk_game_mode),
+                        width = 34.dp,
+                        hoverColor = if (isGameTarget) DesktopTheme.accent else Color(0x18FFFFFF),
+                        onClick = { dev.kryvanta.olyvexis.game.GameModeController.toggle(window.id) },
+                        onSecondaryClick = { dev.kryvanta.olyvexis.game.GameModeController.openEditor(window.id) },
+                    ) { drawGamepadGlyph(if (isGameTarget) DesktopTheme.accentBright else it) }
                     TitleRoundButton(
                         active = window.keepOnTop,
                         activeColor = DesktopTheme.accent,
@@ -2770,6 +2806,7 @@ private fun WindowFrame(window: AppWindow) {
 
             Box(Modifier.fillMaxWidth().height(px(window.height))) {
                 AppSurface(window)
+                GameModeWindowOverlay(window.id)
 
                 if (window.displayId == null && window.error == null) {
                     Column(

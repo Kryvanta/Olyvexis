@@ -427,4 +427,28 @@
     <string name="desk_win_snap_tr">Snap top-right</string>
     <string name="desk_win_snap_bl">Snap bottom-left</string>
     <string name="desk_win_snap_br">Snap bottom-right</string>
+
+    <!-- Game Mode -->
+    <string name="desk_game_mode">Game mode</string>
+    <string name="desk_game_mode_entered">Game mode: %1$s (F2 edit keys, ` or Esc exit)</string>
+    <string name="desk_game_mode_exited">Exited game mode</string>
+    <string name="desk_game_show_keys">Show keys</string>
+    <string name="desk_game_hide_keys">Hide keys</string>
+    <string name="desk_game_edit_keys">Edit keys</string>
+    <string name="desk_game_rebind">Rebind</string>
+    <string name="desk_game_fix_scale">Fix scale</string>
+    <string name="desk_game_exit">Exit</string>
+    <string name="desk_game_editor_title">Keymap: %1$s</string>
+    <string name="desk_game_editor_hint">Drag buttons onto game controls. Click a button to rebind (keyboard, mouse, or gamepad).</string>
+    <string name="desk_game_press_key_hint">Press any keyboard, mouse, or gamepad button to bind...</string>
+    <string name="desk_game_sens">Sens %.2fx</string>
+    <string name="desk_game_delete_key">Delete</string>
+    <string name="desk_game_export_json">Copy JSON</string>
+    <string name="desk_game_import_json">Paste JSON</string>
+    <string name="desk_game_exported">Copied Mirrovex/Olyvexis profile JSON</string>
+    <string name="desk_game_imported">Imported keymap profile</string>
+    <string name="desk_game_import_failed">Clipboard does not contain a valid keymap JSON</string>
+    <string name="desk_game_reset">Reset</string>
+    <string name="desk_game_play">Play</string>
+    <string name="desk_game_done">Close</string>
 </resources>

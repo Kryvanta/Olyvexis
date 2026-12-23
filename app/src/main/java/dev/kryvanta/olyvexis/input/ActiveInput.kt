@@ -77,6 +77,21 @@ object ActiveInput {
     @Volatile var current: BrowserInput? = null
 
     fun handle(event: InputEvent) {
+        val game = dev.kryvanta.olyvexis.game.GameModeController
+        if (game.isActive() || (game.editing.value && game.capturingControlIndex.value != null)) {
+            when (event) {
+                is InputEvent.PointerMove -> if (game.onMouseDelta(event.dx, event.dy)) return
+                is InputEvent.Button -> {
+                    val btnName = when (event.button) {
+                        MouseButton.Primary -> "MouseLeft"
+                        MouseButton.Secondary -> "MouseRight"
+                        MouseButton.Middle -> "MouseMiddle"
+                    }
+                    if (game.onMouseButton(btnName, event.pressed)) return
+                }
+                else -> Unit
+            }
+        }
         val input = current ?: return
         val speed = InputSettings.pointerSpeed.value
         val scrollGain = InputSettings.scrollSpeed.value * (if (InputSettings.naturalScrolling.value) 1f else -1f)

@@ -107,9 +107,13 @@ class MainActivity : ComponentActivity() {
     @android.annotation.SuppressLint("RestrictedApi")
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
         dev.kryvanta.olyvexis.input.MouseCheck.recordKey(event)
+        if (dev.kryvanta.olyvexis.game.GameModeController.onAndroidKeyEvent(event)) return true
         if (event.keyCode == android.view.KeyEvent.KEYCODE_ESCAPE && event.action == android.view.KeyEvent.ACTION_DOWN &&
             !event.isAltPressed // Alt+Esc switches desktop windows
         ) {
+            if (event.repeatCount == 0 && DesktopController.handleEscForTaskbar()) {
+                return true
+            }
             val focused = currentFocus ?: window.decorView.findFocus()
             if (dev.kryvanta.olyvexis.input.PhysicalMouseInput.isCaptured ||
                 dev.kryvanta.olyvexis.input.PhysicalMouseInput.isCaptureLocked ||
@@ -141,6 +145,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun dispatchGenericMotionEvent(ev: android.view.MotionEvent): Boolean {
+        if (dev.kryvanta.olyvexis.game.GameModeController.onGamepadMotionEvent(ev)) return true
         dev.kryvanta.olyvexis.input.MouseCheck.record(ev)
         val mouse = dev.kryvanta.olyvexis.input.PhysicalMouseInput
         if (mouse.isCaptureLocked && !mouse.isCaptured && mouse.isMouse(ev)) {

@@ -18,7 +18,8 @@
 
 - Resizable virtual display windows with workspaces and per-app DPI scaling.
 - Output over USB-C DisplayPort Alt Mode / HDMI, Wi-Fi Laptop Mode, or phone preview.
-- Built-in phone trackpad and keyboard input.
+- Built-in phone trackpad and keyboard input, with automatic USB/Bluetooth mouse capture.
+- Game mode with 5-finger multi-touch keymap (`WASD`, mouse look, Gamepad), Mirrovex-compatible JSON profiles, drag-and-drop key editor (`F2`), and fullscreen auto-hide taskbar (`Esc` to reveal).
 - Phone notifications shown on the desktop; click one to open its app.
 
 ## Install

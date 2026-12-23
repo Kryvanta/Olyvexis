@@ -76,6 +76,7 @@ class BrowserInput(
         val msg = runCatching { JSONObject(text) }.getOrNull() ?: return
         when (msg.optString("t")) {
             "m" -> mouse(msg)
+            "gm" -> gameMouseDelta(msg)
             "w" -> wheel(msg)
             "k" -> key(msg)
             "txt" -> msg.optString("s").takeIf { it.isNotEmpty() }?.let { s ->
@@ -95,9 +96,36 @@ class BrowserInput(
         }
     }
 
+    private fun gameMouseDelta(msg: JSONObject) {
+        val dx = msg.optDouble("dx", 0.0).toFloat()
+        val dy = msg.optDouble("dy", 0.0).toFloat()
+        if (dx.isFinite() && dy.isFinite() && (dx != 0f || dy != 0f)) {
+            dev.kryvanta.olyvexis.game.GameModeController.onMouseDelta(dx, dy)
+        }
+    }
+
     @Synchronized
     private fun mouse(msg: JSONObject) {
         val actionName = msg.optString("a")
+        val game = dev.kryvanta.olyvexis.game.GameModeController
+        if (game.isActive() || (game.editing.value && game.capturingControlIndex.value != null)) {
+            if (actionName == "down" || actionName == "up") {
+                val btnName = when (msg.optInt("btn")) {
+                    0 -> "MouseLeft"
+                    1 -> "MouseMiddle"
+                    2 -> "MouseRight"
+                    else -> null
+                }
+                if (btnName != null && game.onMouseButton(btnName, actionName == "down")) return
+            } else if (actionName == "move" && game.isActive()) {
+                val dx = msg.optDouble("dx", 0.0).toFloat()
+                val dy = msg.optDouble("dy", 0.0).toFloat()
+                if (dx.isFinite() && dy.isFinite() && (dx != 0f || dy != 0f)) {
+                    game.onMouseDelta(dx, dy)
+                }
+                return
+            }
+        }
         if (actionName == "cancel") {
             handleMouseCancel()
             return
@@ -294,24 +322,36 @@ class BrowserInput(
             if (down) DesktopController.closeOverlays()
             return true
         }
+        if (keyCode == KeyEvent.KEYCODE_ESCAPE && down && DesktopController.handleEscForTaskbar()) {
+            return true
+        }
         return false
     }
 
     @Synchronized
     private fun key(msg: JSONObject) {
-        val keyCode = KeyMap.fromDomCode(msg.optString("code")) ?: return
+        val domCode = msg.optString("code")
+        val down = msg.optString("a") == "down"
+        val repeat = msg.optInt("r")
+        val canonical = dev.kryvanta.olyvexis.game.GameKeyNames.fromDomCode(domCode)
+        val game = dev.kryvanta.olyvexis.game.GameModeController
+        if (canonical != null) {
+            if (repeat > 0 && down && game.isActive()) return
+            if (game.onCanonicalKey(canonical, down)) return
+        } else if (game.isActive()) {
+            return
+        }
+        val keyCode = KeyMap.fromDomCode(domCode) ?: return
         val mods = msg.optInt("m")
-        if (shortcut(keyCode, msg.optString("a") == "down", mods)) return
+        if (shortcut(keyCode, down, mods)) return
         var meta = 0
         if (mods and 1 != 0) meta = meta or KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON
         if (mods and 2 != 0) meta = meta or KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON
         if (mods and 4 != 0) meta = meta or KeyEvent.META_ALT_ON or KeyEvent.META_ALT_LEFT_ON
         if (mods and 8 != 0) meta = meta or KeyEvent.META_META_ON or KeyEvent.META_META_LEFT_ON
-        val down = msg.optString("a") == "down"
         val now = SystemClock.uptimeMillis()
         val dt = if (down) keyDownTimes.getOrPut(keyCode) { now } else keyDownTimes.remove(keyCode) ?: now
         val action = if (down) KeyEvent.ACTION_DOWN else KeyEvent.ACTION_UP
-        val repeat = msg.optInt("r")
         sendKeys { it.injectKey(displayId, action, keyCode, meta, dt, repeat) }
     }
 
