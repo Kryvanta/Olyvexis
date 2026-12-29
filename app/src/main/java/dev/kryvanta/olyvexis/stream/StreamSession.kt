@@ -19,6 +19,7 @@ import dev.kryvanta.olyvexis.shizuku.ShizukuManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -486,15 +487,27 @@ object StreamSession {
         DesktopClipboard.onLocalClipChanged = null
         mdns?.stop()
         mdns = null
-        DesktopController.closeAll()
+        // Release all child app virtual displays before tearing down the desktop virtual display.
+        DesktopController.closeAllAndWait()
         if (ActiveInput.current === input) ActiveInput.current = null
         ShortcutKeyService.setEnabled(false)
         DesktopNotificationService.setEnabled(false)
         input?.close()
         input = null
-        // Release the virtual display first so it stops rendering into the encoder surface.
-        display?.release()
+        val activeDisplay = display
         display = null
+        if (activeDisplay != null) {
+            val releasedId = activeDisplay.displayId
+            if (releasedId != null && dev.kryvanta.olyvexis.desktop.ScreenCapture.desktopDisplayId == releasedId) {
+                DesktopController.finishRequests.value += 1
+                delay(120L)
+            }
+            // Release the virtual display before stopping the encoder so it stops rendering into the surface.
+            activeDisplay.release()
+            // Give DisplayManagerService/WindowManagerService time to finish removing DisplayContent
+            // before an immediate restart creates a new virtual display.
+            delay(180L)
+        }
         VirtualDisplayController.refreshRate = 60
         encoder?.stop()
         encoder = null

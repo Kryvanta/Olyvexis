@@ -545,7 +545,9 @@ class ShellService(context: Context) : IShellService.Stub() {
             flags = flags or FLAG_ALWAYS_UNLOCKED or FLAG_TOUCH_FEEDBACK_DISABLED
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            flags = flags or FLAG_OWN_FOCUS or FLAG_DEVICE_DISPLAY_GROUP
+            // Do not set FLAG_DEVICE_DISPLAY_GROUP without an IVirtualDevice; FLAG_OWN_DISPLAY_GROUP
+            // already places the virtual display in its own isolated DisplayGroup.
+            flags = flags or FLAG_OWN_FOCUS
         }
         if (systemDecorations) flags = flags or FLAG_SHOULD_SHOW_SYSTEM_DECORATIONS
         return flags
@@ -568,7 +570,6 @@ class ShellService(context: Context) : IShellService.Stub() {
         const val FLAG_ALWAYS_UNLOCKED = 1 shl 12
         const val FLAG_TOUCH_FEEDBACK_DISABLED = 1 shl 13
         const val FLAG_OWN_FOCUS = 1 shl 14
-        const val FLAG_DEVICE_DISPLAY_GROUP = 1 shl 15
 
         val ROOT_TASK = Regex("""RootTask id=(\d+) .*displayId=(\d+)""")
 

@@ -107,7 +107,14 @@ class MainActivity : ComponentActivity() {
     @android.annotation.SuppressLint("RestrictedApi")
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
         dev.kryvanta.olyvexis.input.MouseCheck.recordKey(event)
-        if (dev.kryvanta.olyvexis.game.GameModeController.onAndroidKeyEvent(event)) return true
+        val isGamepad = (event.source and android.view.InputDevice.SOURCE_GAMEPAD) == android.view.InputDevice.SOURCE_GAMEPAD ||
+            (event.source and android.view.InputDevice.SOURCE_JOYSTICK) == android.view.InputDevice.SOURCE_JOYSTICK ||
+            android.view.KeyEvent.isGamepadButton(event.keyCode)
+        if ((isGamepad || dev.kryvanta.olyvexis.input.PhysicalKeyboardInput.allowForwarding) &&
+            dev.kryvanta.olyvexis.game.GameModeController.onAndroidKeyEvent(event)
+        ) {
+            return true
+        }
         if (event.keyCode == android.view.KeyEvent.KEYCODE_ESCAPE && event.action == android.view.KeyEvent.ACTION_DOWN &&
             !event.isAltPressed // Alt+Esc switches desktop windows
         ) {

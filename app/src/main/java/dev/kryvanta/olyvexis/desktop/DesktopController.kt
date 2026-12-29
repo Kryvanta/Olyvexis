@@ -94,8 +94,10 @@ object DesktopController {
     val MIN_HEIGHT get() = (220 * density).toInt()
     /** Height windows can fill: the whole desktop when the taskbar auto-hides. */
     val workAreaHeight get() = desktopHeight - if (autoHideTaskbar.value) 0 else TASKBAR
-    /** Full height available to a maximized (fullscreen) window with the taskbar hidden. */
-    val maximizedWindowHeight get() = (desktopHeight - TITLE_BAR).coerceAtLeast(MIN_HEIGHT)
+    /** Height available to a maximized window: full desktop only when the taskbar is hidden. */
+    val maximizedWindowHeight get() = (
+        (if (autoHideTaskbar.value || dev.kryvanta.olyvexis.game.GameModeController.enabled.value) desktopHeight else workAreaHeight) - TITLE_BAR
+    ).coerceAtLeast(MIN_HEIGHT)
 
     private val WINDOW_DPI get() = (160 * density).toInt().coerceIn(120, 320)
 
@@ -223,9 +225,9 @@ object DesktopController {
         lastKeyMs = android.os.SystemClock.uptimeMillis()
     }
 
-    /** On Android 13 every key sent to an app window moves focus there, so reclaiming between keys would flip it per key. */
+    /** Keep pointer capture reclaim from yanking focus away from the app window while typing on a hardware keyboard. */
     fun msUntilTypingQuiet(): Long {
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE || lastKeyMs == 0L) return 0L
+        if (lastKeyMs == 0L) return 0L
         return (TYPING_QUIET_MS - (android.os.SystemClock.uptimeMillis() - lastKeyMs)).coerceAtLeast(0L)
     }
 
@@ -325,35 +327,53 @@ object DesktopController {
         KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
     )
 
+    private val consumedShortcutKeys = ConcurrentHashMap.newKeySet<Int>()
+
     /**
-     * Ctrl+Alt+key (Win stand-in: Android 14+ keeps Win and Alt+Tab for the phone), Alt+F4, and
-     * Alt+Esc / Alt+` / Alt+Tab. Called by the desktop and by the phone app before it forwards a key,
-     * so shortcuts do not depend on the key reaching the desktop. Returns true when the key is consumed.
+     * Ctrl+Alt+key (Win stand-in: Android 14+ keeps some Win shortcuts for the phone), Meta+key,
+     * Alt+F4, and Alt+Esc / Alt+` / Alt+Tab. Called by ShortcutKeyService, DesktopActivity, and
+     * MainActivity before forwarding a key, so shortcuts work regardless of which display has focus.
+     * Returns true when the key is consumed.
      */
     fun handleShortcutKey(event: KeyEvent): Boolean {
         val code = event.keyCode
+        val down = event.action == KeyEvent.ACTION_DOWN
         // Act once per press: a held Alt+F4 would otherwise close every window on key repeat.
-        val first = event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0
+        val first = down && event.repeatCount == 0
         if (lockOpen.value) {
             if (first && (code == KeyEvent.KEYCODE_ENTER || code == KeyEvent.KEYCODE_SPACE || code == KeyEvent.KEYCODE_ESCAPE)) {
                 lockOpen.value = false
             }
             return true
         }
-        if (event.isCtrlPressed && event.isAltPressed && (code == KeyEvent.KEYCODE_A || code in shortcutKeys)) {
-            if (first) {
-                if (code == KeyEvent.KEYCODE_A) drawerOpen.value = !drawerOpen.value
-                else metaShortcut(code, shift = event.isShiftPressed)
+        if (!down && consumedShortcutKeys.remove(code)) return true
+        val matched = when {
+            event.isCtrlPressed && event.isAltPressed && (code == KeyEvent.KEYCODE_A || code in shortcutKeys) -> {
+                if (first) {
+                    if (code == KeyEvent.KEYCODE_A) drawerOpen.value = !drawerOpen.value
+                    else metaShortcut(code, shift = event.isShiftPressed)
+                }
+                true
             }
-            return true
+            event.isMetaPressed && !event.isAltPressed && code in shortcutKeys -> {
+                if (first) metaShortcut(code, shift = event.isShiftPressed, ctrl = event.isCtrlPressed)
+                true
+            }
+            event.isAltPressed && !event.isMetaPressed -> when (code) {
+                KeyEvent.KEYCODE_F4 -> {
+                    if (first) topWindow()?.let { close(it.id) }
+                    true
+                }
+                KeyEvent.KEYCODE_ESCAPE, KeyEvent.KEYCODE_GRAVE, KeyEvent.KEYCODE_TAB -> {
+                    if (first) cycle()
+                    true
+                }
+                else -> false
+            }
+            else -> false
         }
-        if (!event.isAltPressed || event.isMetaPressed) return false
-        when (code) {
-            KeyEvent.KEYCODE_F4 -> if (first) topWindow()?.let { close(it.id) }
-            KeyEvent.KEYCODE_ESCAPE, KeyEvent.KEYCODE_GRAVE, KeyEvent.KEYCODE_TAB -> if (first) cycle()
-            else -> return false
-        }
-        return true
+        if (matched && down) consumedShortcutKeys.add(code)
+        return matched
     }
 
     fun metaShortcut(keyCode: Int, shift: Boolean, ctrl: Boolean = false) {
@@ -652,14 +672,15 @@ object DesktopController {
         val oldBottom = workAreaHeight
         val next = !autoHideTaskbar.value
         autoHideTaskbar.value = next
+        if (!next) taskbarRevealed.value = false
         prefs?.edit()?.putBoolean("auto_hide_taskbar", next)?.apply()
         // Maximized and snapped windows that reach the work area bottom follow it.
         val delta = workAreaHeight - oldBottom
         val changed = _windows.value.filter {
-            it.restoreBounds != null && it.y + it.height + TITLE_BAR == oldBottom
+            it.restoreBounds != null && kotlin.math.abs((it.y + it.height + TITLE_BAR) - oldBottom) <= 2
         }.map { it.id }
         _windows.update { list ->
-            list.map { if (it.id in changed) it.copy(height = (it.height + delta).coerceAtLeast(MIN_HEIGHT)) else it }
+            list.map { if (it.id in changed) it.copy(height = even((it.height + delta).coerceAtLeast(MIN_HEIGHT))) else it }
         }
         changed.forEach(::commitResize)
     }
@@ -725,19 +746,40 @@ object DesktopController {
         return next
     }
 
+    fun resyncMaximizedWindowHeights() {
+        val targetH = even(maximizedWindowHeight)
+        val fullW = even(desktopWidth.coerceAtLeast(MIN_WIDTH))
+        val changed = mutableListOf<Int>()
+        _windows.update { list ->
+            list.map { w ->
+                val isMaximized = w.restoreBounds != null && w.x == 0 && w.y == 0 && w.width >= fullW - 2
+                if (isMaximized && w.height != targetH) {
+                    changed += w.id
+                    w.copy(height = targetH)
+                } else {
+                    w
+                }
+            }
+        }
+        changed.forEach(::commitResize)
+    }
+
     fun hasMaximizedVisibleWindow(): Boolean =
         visibleWindows().any { !it.minimized && it.restoreBounds != null }
+
+    fun hasOpenVisibleWindow(): Boolean =
+        visibleWindows().any { !it.minimized }
 
     fun hideRevealedTaskbar() {
         if (taskbarRevealed.value) taskbarRevealed.value = false
     }
 
     /**
-     * When a maximized window is hiding the taskbar, Esc reveals (or re-hides) the taskbar
-     * without leaving the desktop session. Returns true if consumed.
+     * When auto-hide taskbar is enabled and hiding the taskbar behind an open window, Esc reveals
+     * (or re-hides) the taskbar without leaving the desktop session. Returns true if consumed.
      */
     fun handleEscForTaskbar(): Boolean {
-        if (!hasMaximizedVisibleWindow() || hasOpenOverlay()) return false
+        if (!autoHideTaskbar.value || !hasOpenVisibleWindow() || hasOpenOverlay()) return false
         taskbarRevealed.value = !taskbarRevealed.value
         return true
     }
@@ -936,7 +978,7 @@ object DesktopController {
     }
 
     @Suppress("DEPRECATION")
-    private fun isGamePackage(pkg: String): Boolean {
+    internal fun isGamePackage(pkg: String): Boolean {
         val pm = appContext?.packageManager ?: return false
         return runCatching {
             val info = pm.getApplicationInfo(pkg, 0)
@@ -1384,13 +1426,46 @@ object DesktopController {
     }
 
     fun closeAll() {
+        val toRelease = clearAllWindows()
+        if (toRelease.isNotEmpty()) {
+            scope.launch {
+                withFocusTransition {
+                    for (vd in toRelease) runCatching { vd.release() }
+                }
+            }
+        }
+    }
+
+    /** Closes every window and awaits releasing all child virtual displays before returning. */
+    suspend fun closeAllAndWait() {
+        val toRelease = clearAllWindows()
+        if (toRelease.isNotEmpty()) {
+            withFocusTransition {
+                for (vd in toRelease) runCatching { vd.release() }
+            }
+        }
+    }
+
+    private fun clearAllWindows(): List<VirtualDisplayController> {
         dev.kryvanta.olyvexis.game.GameModeController.exit(silent = true)
         mouseAsTouch.reset()
-        _windows.value.forEach { close(it.id) }
+        consumedShortcutKeys.clear()
+        val current = _windows.value
+        current.forEach(::saveBounds)
+        _windows.value = emptyList()
+        val toRelease = mutableListOf<VirtualDisplayController>()
+        for (w in current) {
+            displays.remove(w.id)?.let { toRelease += it }
+        }
+        val leftoverKeys = displays.keys.toList()
+        for (k in leftoverKeys) {
+            displays.remove(k)?.let { toRelease += it }
+        }
         closeOverlays()
         dismissNotification()
         lockOpen.value = false
         imeBridgeOpen.value = false
+        return toRelease
     }
 
     private val mouseAsTouch = dev.kryvanta.olyvexis.input.MouseAsTouch(scope) { displayId, event ->

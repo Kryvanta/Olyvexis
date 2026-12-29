@@ -441,10 +441,11 @@ object PhysicalKeyboardInput {
         else -> false
     }
 
-    fun onKey(event: KeyEvent): Boolean {
-        if (!allowForwarding || ActiveInput.current == null) return false
+    fun onKey(event: KeyEvent, force: Boolean = false): Boolean {
+        if ((!force && !allowForwarding) || ActiveInput.current == null) return false
         if (!ExternalDevices.isPhysicalKeyboardEvent(event)) return false
         if (isSystemReservedKey(event.keyCode)) return false
+        DesktopController.markTyping()
         if (dev.kryvanta.olyvexis.game.GameModeController.onAndroidKeyEvent(event)) return true
         if (DesktopController.handleShortcutKey(event)) return true
         ActiveInput.handlePhysicalKey(event)

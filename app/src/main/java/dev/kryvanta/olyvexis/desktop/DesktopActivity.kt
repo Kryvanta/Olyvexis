@@ -311,7 +311,10 @@ class DesktopActivity : ComponentActivity() {
             return true
         }
         val top = DesktopController.topWindow()
-        if (DesktopController.handleShortcutKey(event)) return true
+        if (DesktopController.handleShortcutKey(event)) {
+            if (event.isMetaPressed) metaUsedWithOther = true
+            return true
+        }
         if (event.isMetaPressed && down) {
             metaUsedWithOther = true
             DesktopController.metaShortcut(code, shift = event.isShiftPressed, ctrl = event.isCtrlPressed)

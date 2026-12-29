@@ -332,7 +332,7 @@ object CableSession {
     suspend fun stop(context: Context) = mutex.withLock {
         unplugListener?.let { context.getSystemService(DisplayManager::class.java).unregisterDisplayListener(it) }
         unplugListener = null
-        DesktopController.closeAll()
+        DesktopController.closeAllAndWait()
         DesktopController.finishRequests.value += 1
         releasePresentationFallback()
         if (ActiveInput.current === input) ActiveInput.current = null

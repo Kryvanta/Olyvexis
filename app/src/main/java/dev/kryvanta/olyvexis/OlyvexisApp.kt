@@ -24,8 +24,10 @@ class OlyvexisApp : Application() {
         ShizukuManager.init(this)
         // Restore global display settings and shortcut service state if a previous session exited abnormally.
         CoroutineScope(Dispatchers.Main).launch {
-            dev.kryvanta.olyvexis.input.ShortcutKeyService.setEnabled(false)
             ShizukuManager.state.first { it == ShizukuState.Ready }
+            if (dev.kryvanta.olyvexis.input.ActiveInput.current == null) {
+                dev.kryvanta.olyvexis.input.ShortcutKeyService.setEnabled(false)
+            }
             CableSession.recoverLeftoverSettings(this@OlyvexisApp)
             dev.kryvanta.olyvexis.stream.StreamSession.recoverLeftoverSettings(this@OlyvexisApp)
         }

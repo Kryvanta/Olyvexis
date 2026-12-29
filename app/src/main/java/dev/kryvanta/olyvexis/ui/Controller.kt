@@ -165,8 +165,8 @@ fun ControllerScreen(
             keyboard?.hide()
         }
     }
-    DisposableEffect(inputReady, allowMouseCapture, composeFocused) {
-        PhysicalKeyboardInput.allowForwarding = inputReady && allowMouseCapture && !composeFocused
+    DisposableEffect(inputReady, allowMouseCapture, composeFocused, liveTyping) {
+        PhysicalKeyboardInput.allowForwarding = inputReady && allowMouseCapture && !composeFocused && !liveTyping
         onDispose { PhysicalKeyboardInput.allowForwarding = false }
     }
     // Typing in the compose field ends live typing; ending live typing hides the soft keyboard.
@@ -378,7 +378,7 @@ private fun LiveTypingCatcher(
                 val e = ev.nativeKeyEvent
                 val shortcut = e.isAltPressed || e.isMetaPressed || (e.isCtrlPressed && e.keyCode != KeyEvent.KEYCODE_SPACE)
                 if (shortcut) dev.kryvanta.olyvexis.input.MouseCheck.recordKey(e)
-                shortcut && dev.kryvanta.olyvexis.input.PhysicalKeyboardInput.onKey(e)
+                shortcut && dev.kryvanta.olyvexis.input.PhysicalKeyboardInput.onKey(e, force = true)
             },
     )
 }

@@ -6,6 +6,7 @@ import dev.kryvanta.olyvexis.shizuku.ShellResult
 import dev.kryvanta.olyvexis.shizuku.ShizukuManager
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Virtual display for Wi-Fi mode (headless display without mirroring flags).
@@ -20,6 +21,7 @@ import kotlinx.coroutines.sync.withLock
 class VirtualDisplayController {
     companion object {
         const val DISPLAY_NAME = "Olyvexis"
+        private val displaySeq = AtomicInteger(0)
 
         /** Refresh rate for new displays, the desktop and its app windows alike; the running session sets it. */
         @Volatile
@@ -71,8 +73,9 @@ class VirtualDisplayController {
         systemDecorations: Boolean,
     ): Int {
         check(displayId == null) { "Virtual display already created" }
+        val uniqueName = "$DISPLAY_NAME-${displaySeq.incrementAndGet()}"
         val id = ShizukuManager.withShell {
-            it.createVirtualDisplay(DISPLAY_NAME, width, height, densityDpi, surface, systemDecorations, refreshRate)
+            it.createVirtualDisplay(uniqueName, width, height, densityDpi, surface, systemDecorations, refreshRate)
         }
         displayId = id
         return id

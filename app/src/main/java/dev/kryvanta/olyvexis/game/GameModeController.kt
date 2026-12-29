@@ -133,6 +133,7 @@ object GameModeController {
         _capturingControlIndex.value = null
         _targetWindowId.value = win.id
         _enabled.value = true
+        DesktopController.resyncMaximizedWindowHeights()
         DesktopController.cursor.value = null
         dev.kryvanta.olyvexis.input.PhysicalMouseInput.requestCapture()
         DesktopController.nudgeResize(win.id)
@@ -159,9 +160,10 @@ object GameModeController {
             injector.cancelAll()
             _markers.value = engine.markers()
         }
+        DesktopController.resyncMaximizedWindowHeights()
         DesktopController.cursor.value =
             (DesktopController.desktopWidth / 2f) to (DesktopController.desktopHeight / 2f)
-        if (!silent && DesktopController.hasMaximizedVisibleWindow()) {
+        if (!silent && DesktopController.autoHideTaskbar.value && DesktopController.hasOpenVisibleWindow()) {
             DesktopController.taskbarRevealed.value = true
         }
         if (!silent) {
@@ -386,6 +388,12 @@ object GameModeController {
 
     // --- Input hooks (keyboard, mouse, browser, gamepad) ---
 
+    private fun canQuickEnterForTopWindow(): Boolean {
+        if (DesktopController.hasOpenOverlay() || DesktopController.textFocusOwner != null) return false
+        val top = DesktopController.topWindow() ?: return false
+        return _targetWindowId.value == top.id || DesktopController.isGamePackage(top.app.component.packageName)
+    }
+
     /** Handles a key by canonical Mirrovex name (e.g. `"W"`, `"Space"`, `"Backquote"`, `"GamepadSouth"`). */
     fun onCanonicalKey(name: String, pressed: Boolean): Boolean {
         if (_editing.value) {
@@ -402,16 +410,21 @@ object GameModeController {
             return false
         }
         if (name == "F2" && pressed) {
-            if (_enabled.value || (DesktopController.topWindow() != null && !DesktopController.hasOpenOverlay())) {
+            if (_enabled.value || canQuickEnterForTopWindow()) {
                 openEditor(_targetWindowId.value ?: DesktopController.topWindow()?.id)
                 return true
             }
         }
         val toggle = _activeProfile.value.toggleKey
         if (name == toggle && pressed) {
-            if (_enabled.value) exit()
-            else if (DesktopController.topWindow() != null && !DesktopController.hasOpenOverlay()) enter()
-            return true
+            if (_enabled.value) {
+                exit()
+                return true
+            }
+            if (canQuickEnterForTopWindow()) {
+                enter()
+                return true
+            }
         }
         if (!_enabled.value) return false
         if (name == "Escape" && pressed) {
@@ -439,6 +452,16 @@ object GameModeController {
             if (event.keyCode == KeyEvent.KEYCODE_BUTTON_MODE && event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
                 toggle()
                 return true
+            }
+        } else if (!_enabled.value && !_editing.value) {
+            // Never intercept modified shortcuts (e.g. Alt+` window switcher, Shift+` = ~)
+            // or non-game typing when Game Mode is idle.
+            if (dev.kryvanta.olyvexis.input.ActiveInput.current == null ||
+                DesktopController.textFocusOwner != null ||
+                event.isAltPressed || event.isCtrlPressed || event.isMetaPressed || event.isShiftPressed ||
+                event.action != KeyEvent.ACTION_DOWN
+            ) {
+                return false
             }
         }
         if (event.repeatCount > 0 && event.action == KeyEvent.ACTION_DOWN) {

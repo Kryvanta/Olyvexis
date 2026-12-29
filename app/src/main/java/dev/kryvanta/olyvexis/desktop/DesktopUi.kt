@@ -602,16 +602,14 @@ internal fun Desktop() {
         val gameModeEnabled by dev.kryvanta.olyvexis.game.GameModeController.enabled.collectAsState()
         val taskbarRevealed by DesktopController.taskbarRevealed.collectAsState()
         val hasOpenWindow = workspaceWindows.any { !it.minimized }
-        val hasMaximizedWindow = workspaceWindows.any { !it.minimized && it.restoreBounds != null }
         val bottomEdgeSource = remember { MutableInteractionSource() }
         val bottomEdgeHovered by bottomEdgeSource.collectIsHoveredAsState()
         val overlayNeedsTaskbar = drawerOpen || quickPanelOpen || spotlightOpen || settingsOpen ||
             clipboardOpen || missionControlOpen || imeBridgeOpen
-        val hideForFullscreen = gameModeEnabled || hasMaximizedWindow
-        val taskbarShown = if (hideForFullscreen) {
-            (!gameModeEnabled && taskbarRevealed) || overlayNeedsTaskbar || bottomEdgeHovered
+        val taskbarShown = if (gameModeEnabled) {
+            overlayNeedsTaskbar || bottomEdgeHovered
         } else {
-            !autoHideTaskbar || !hasOpenWindow || overlayNeedsTaskbar || bottomEdgeHovered
+            !autoHideTaskbar || !hasOpenWindow || taskbarRevealed || overlayNeedsTaskbar || bottomEdgeHovered
         }
 
         Box(

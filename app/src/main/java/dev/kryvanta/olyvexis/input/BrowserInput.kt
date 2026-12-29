@@ -58,6 +58,10 @@ class BrowserInput(
     private var pointerX = 0f
     private var pointerY = 0f
     private val keyDownTimes = ConcurrentHashMap<Int, Long>()
+    private val textInjectedPhysicalKeys = ConcurrentHashMap.newKeySet<Int>()
+    private val virtualKeyboardMap: KeyCharacterMap by lazy {
+        KeyCharacterMap.load(KeyCharacterMap.VIRTUAL_KEYBOARD)
+    }
 
     init {
         // Shown from the start: on a TV nothing else tells where the phone's trackpad points.
@@ -335,16 +339,17 @@ class BrowserInput(
         val domCode = msg.optString("code")
         val down = msg.optString("a") == "down"
         val repeat = msg.optInt("r")
+        val mods = msg.optInt("m")
         val canonical = dev.kryvanta.olyvexis.game.GameKeyNames.fromDomCode(domCode)
         val game = dev.kryvanta.olyvexis.game.GameModeController
-        if (canonical != null) {
+        val gameIdle = !game.isActive() && !game.editing.value
+        if (canonical != null && (!gameIdle || (mods == 0 && down))) {
             if (repeat > 0 && down && game.isActive()) return
             if (game.onCanonicalKey(canonical, down)) return
         } else if (game.isActive()) {
             return
         }
         val keyCode = KeyMap.fromDomCode(domCode) ?: return
-        val mods = msg.optInt("m")
         if (shortcut(keyCode, down, mods)) return
         var meta = 0
         if (mods and 1 != 0) meta = meta or KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON
@@ -392,17 +397,48 @@ class BrowserInput(
         mouseAt("move", trackpadButtons, 0)
     }
 
+    @Suppress("DEPRECATION")
     fun injectPhysicalKey(event: android.view.KeyEvent) {
+        if (event.action == KeyEvent.ACTION_MULTIPLE) {
+            val chars = event.characters
+            if (!chars.isNullOrEmpty()) injectText(chars)
+            return
+        }
+        val action = event.action
+        if (action != KeyEvent.ACTION_DOWN && action != KeyEvent.ACTION_UP) return
+        val keyCode = event.keyCode
+        val meta = KeyEvent.normalizeMetaState(event.metaState)
+        if (action == KeyEvent.ACTION_UP && textInjectedPhysicalKeys.remove(keyCode)) return
+        if (action == KeyEvent.ACTION_DOWN && !event.isCtrlPressed && !event.isAltPressed && !event.isMetaPressed) {
+            val unicode = event.unicodeChar
+            if (unicode != 0 && (unicode and KeyCharacterMap.COMBINING_ACCENT) == 0 && !Character.isISOControl(unicode)) {
+                val virtualUnicode = virtualKeyboardMap.get(keyCode, meta)
+                if (unicode != virtualUnicode) {
+                    textInjectedPhysicalKeys.add(keyCode)
+                    injectText(String(Character.toChars(unicode)))
+                    return
+                }
+            }
+        }
+        // Build a clean virtual-keyboard KeyEvent with fresh timestamps and flags=0 so InputDispatcher
+        // on Android 14+ does not confuse it with the physical Bluetooth device's state on display 0.
+        val now = SystemClock.uptimeMillis()
+        val dt = if (action == KeyEvent.ACTION_DOWN) {
+            if (event.repeatCount == 0) now.also { keyDownTimes[keyCode] = it }
+            else keyDownTimes.getOrPut(keyCode) { now }
+        } else {
+            keyDownTimes.remove(keyCode) ?: now
+        }
         val copy = KeyEvent(
-            event.downTime,
-            event.eventTime,
-            event.action,
-            event.keyCode,
+            dt,
+            now,
+            action,
+            keyCode,
             event.repeatCount,
-            event.metaState,
-            event.deviceId,
-            event.scanCode,
-            event.flags,
+            meta,
+            KeyCharacterMap.VIRTUAL_KEYBOARD,
+            0,
+            0,
             InputDevice.SOURCE_KEYBOARD,
         )
         if (DesktopActivity.canPostPointer(displayId)) {
