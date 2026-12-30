@@ -35,8 +35,20 @@ object CrashReporter {
     /** The last run's crash, if any: uncaught Kotlin crash file, else native crash/ANR via Android exit reasons. */
     fun takeLastReport(context: Context): String? {
         val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        return reporter(context).takeLastReport(context, prefs, KEY_EXIT_SEEN)
+        val report = reporter(context).takeLastReport(context, prefs, KEY_EXIT_SEEN) ?: return null
+        if (report.startsWith("Exception: Closed by Android: low memory") && wasIdleBackgroundLowMemoryExit(context)) {
+            return null
+        }
+        return report
     }
+
+    private fun wasIdleBackgroundLowMemoryExit(context: Context): Boolean = runCatching {
+        if (android.os.Build.VERSION.SDK_INT < 30) return false
+        val am = context.applicationContext.getSystemService(android.app.ActivityManager::class.java) ?: return false
+        val exit = am.getHistoricalProcessExitReasons(context.packageName, 0, 1).firstOrNull() ?: return false
+        exit.reason == android.app.ApplicationExitInfo.REASON_LOW_MEMORY &&
+            exit.importance > android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_VISIBLE
+    }.getOrDefault(false)
 
     /** A new GitHub issue, filled in with the crash report, the device and the version. */
     fun issueUrl(report: String): String = shared.issueUrl(report)

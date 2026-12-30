@@ -336,7 +336,14 @@ object StreamSession {
         } catch (e: Exception) {
             Log.e(TAG, "Could not start the session", e)
             stopLocked()
-            _state.value = StreamState.Failed(e.message ?: e.toString())
+            val message = if (e.message?.contains("packageName must match the calling uid") == true &&
+                ShizukuManager.serverUid() == 0
+            ) {
+                context.getString(R.string.stream_error_root_shizuku_uid)
+            } else {
+                e.message ?: e.toString()
+            }
+            _state.value = StreamState.Failed(message)
         }
     }
 

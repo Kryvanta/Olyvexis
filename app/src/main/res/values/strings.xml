@@ -452,4 +452,5 @@
     <string name="desk_game_reset">Reset</string>
     <string name="desk_game_play">Play</string>
     <string name="desk_game_done">Close</string>
+    <string name="stream_error_root_shizuku_uid">Android 13 and earlier cannot create a virtual display while Shizuku is started with Root. Stop Shizuku and start it using Wireless Debugging (ADB) instead.</string>
 </resources>

@@ -452,4 +452,5 @@
     <string name="desk_game_reset">Mặc định</string>
     <string name="desk_game_play">Chơi</string>
     <string name="desk_game_done">Đóng</string>
+    <string name="stream_error_root_shizuku_uid">Android 13 trở xuống không hỗ trợ tạo màn hình ảo khi Shizuku chạy bằng quyền Root. Hãy mở Shizuku, dừng dịch vụ rồi khởi động lại bằng Gỡ lỗi không dây (Wireless Debugging / ADB).</string>
 </resources>

@@ -143,7 +143,8 @@ object OlyvexisDiagnostics {
                 val usedMb = (totalMb - availMb).coerceAtLeast(0L)
                 appendLine("RAM: $usedMb/$totalMb MB")
             }
-            appendLine("Privilege: Shizuku=$shizuku | Shortcuts=${if (dev.kryvanta.olyvexis.input.ShortcutKeyService.isConnected) "bound" else "unbound"}")
+            val uidPart = ShizukuManager.serverUid()?.let { "(uid=$it)" }.orEmpty()
+            appendLine("Privilege: Shizuku=$shizuku$uidPart | Shortcuts=${if (dev.kryvanta.olyvexis.input.ShortcutKeyService.isConnected) "bound" else "unbound"}")
             appendLine("Stream: $streamDesc | Quality=${StreamSession.quality.value.key}")
             if (displays.isNotEmpty()) {
                 appendLine("Displays: $displays")
