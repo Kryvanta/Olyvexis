@@ -143,10 +143,18 @@ object OlyvexisDiagnostics {
                 val usedMb = (totalMb - availMb).coerceAtLeast(0L)
                 appendLine("RAM: $usedMb/$totalMb MB")
             }
-            appendLine("Privilege: Shizuku=$shizuku")
+            appendLine("Privilege: Shizuku=$shizuku | Shortcuts=${if (dev.kryvanta.olyvexis.input.ShortcutKeyService.isConnected) "bound" else "unbound"}")
             appendLine("Stream: $streamDesc | Quality=${StreamSession.quality.value.key}")
             if (displays.isNotEmpty()) {
                 appendLine("Displays: $displays")
+            }
+            val externalDevices = android.view.InputDevice.getDeviceIds()
+                .toList()
+                .mapNotNull { android.view.InputDevice.getDevice(it) }
+                .filter { !it.isVirtual && (it.isExternal || it.keyboardType == android.view.InputDevice.KEYBOARD_TYPE_ALPHABETIC) }
+                .joinToString("; ") { d -> "${d.name} (kb=${d.keyboardType}, ext=${d.isExternal})" }
+            if (externalDevices.isNotEmpty()) {
+                appendLine("InputDevices: $externalDevices")
             }
         }.trim()
     }

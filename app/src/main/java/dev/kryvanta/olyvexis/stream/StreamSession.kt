@@ -160,9 +160,18 @@ object StreamSession {
     private var audioConfig: Pair<Int, Int>? = null
     private var server: StreamServer? = null
     private var display: VirtualDisplayController? = null
+    private var parkedDisplay: VirtualDisplayController? = null
+    private var parkedRefreshRate: Int = 60
     private var input: BrowserInput? = null
     private var mdns: MdnsAdvertiser? = null
     private var appContext: Context? = null
+
+    /**
+     * Android 17 (API 37) can crash system_server inside DisplayContent.onParentChanged when
+     * virtual displays are repeatedly released and recreated. Reuse the existing display across
+     * stop/start cycles instead of triggering onDisplayAdded again.
+     */
+    private val reuseDisplays get() = android.os.Build.VERSION.SDK_INT >= 37
 
     private const val STREAM_SETTINGS_PREFS = "stream_settings"
 
@@ -273,9 +282,10 @@ object StreamSession {
             srv.start()
             val advertiser = MdnsAdvertiser(context).also { mdns = it }
             advertiser.start(if (legacyTv) srv.port else (srv.httpsPort ?: srv.port), https = !legacyTv && srv.httpsPort != null)
-            VirtualDisplayController.refreshRate = maxOf(60, frameRate)
-            val vd = VirtualDisplayController().also { display = it }
-            val id = vd.create(width, height, DPI, surface)
+            val desiredRefreshRate = maxOf(60, frameRate)
+            VirtualDisplayController.refreshRate = desiredRefreshRate
+            val (vd, id) = acquireDesktopDisplay(context, width, height, surface, desiredRefreshRate)
+            display = vd
             input = BrowserInput(
                 displayId = id,
                 width = width,
@@ -502,11 +512,24 @@ object StreamSession {
                 DesktopController.finishRequests.value += 1
                 delay(120L)
             }
-            // Release the virtual display before stopping the encoder so it stops rendering into the surface.
-            activeDisplay.release()
-            // Give DisplayManagerService/WindowManagerService time to finish removing DisplayContent
-            // before an immediate restart creates a new virtual display.
-            delay(180L)
+            val canPark = reuseDisplays &&
+                releasedId != null &&
+                ShizukuManager.state.value == dev.kryvanta.olyvexis.shizuku.ShizukuState.Ready &&
+                runCatching { activeDisplay.setSurface(null) }.isSuccess
+            if (canPark) {
+                val previousParked = parkedDisplay
+                parkedDisplay = activeDisplay
+                parkedRefreshRate = VirtualDisplayController.refreshRate
+                if (previousParked != null && previousParked !== activeDisplay) {
+                    runCatching { previousParked.release() }
+                }
+            } else {
+                // Release the virtual display before stopping the encoder so it stops rendering into the surface.
+                activeDisplay.release()
+                // Give DisplayManagerService/WindowManagerService time to finish removing DisplayContent
+                // before an immediate restart creates a new virtual display.
+                delay(180L)
+            }
         }
         VirtualDisplayController.refreshRate = 60
         encoder?.stop()
@@ -517,5 +540,35 @@ object StreamSession {
         server?.stop()
         server = null
         restoreResizableActivities(appContext)
+    }
+
+    private suspend fun acquireDesktopDisplay(
+        context: Context,
+        width: Int,
+        height: Int,
+        surface: android.view.Surface,
+        desiredRefreshRate: Int,
+    ): Pair<VirtualDisplayController, Int> {
+        val candidate = parkedDisplay
+        parkedDisplay = null
+        if (reuseDisplays && candidate != null) {
+            val existingId = candidate.displayId
+            val dm = context.getSystemService(android.hardware.display.DisplayManager::class.java)
+            if (existingId != null && dm?.getDisplay(existingId) != null && parkedRefreshRate == desiredRefreshRate) {
+                val reused = runCatching {
+                    candidate.resize(width, height, DPI)
+                    candidate.setSurface(surface)
+                    existingId
+                }.getOrNull()
+                if (reused != null) {
+                    Log.i(TAG, "Reusing parked virtual display #$reused (${width}x$height)")
+                    return candidate to reused
+                }
+            }
+            runCatching { candidate.release() }
+        }
+        val fresh = VirtualDisplayController()
+        val id = fresh.create(width, height, DPI, surface)
+        return fresh to id
     }
 }

@@ -120,6 +120,9 @@ object DesktopController {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val ids = AtomicInteger(1)
     private val displays = ConcurrentHashMap<Int, VirtualDisplayController>()
+    private val parkedDisplaysLock = Any()
+    private val parkedDisplays = ArrayDeque<VirtualDisplayController>()
+    private val reuseWindowDisplays get() = android.os.Build.VERSION.SDK_INT >= 37
     private var prefs: SharedPreferences? = null
     private var appContext: Context? = null
     private var toastJob: Job? = null
@@ -1086,6 +1089,49 @@ object DesktopController {
         return if (parts.size == 4) parts else null
     }
 
+    private suspend fun acquireWindowDisplay(): VirtualDisplayController {
+        if (reuseWindowDisplays) {
+            val dm = appContext?.getSystemService(android.hardware.display.DisplayManager::class.java)
+            while (true) {
+                val candidate = synchronized(parkedDisplaysLock) {
+                    if (parkedDisplays.isEmpty()) null else parkedDisplays.removeFirst()
+                } ?: break
+                val id = candidate.displayId
+                if (id != null && (dm == null || dm.getDisplay(id) != null)) {
+                    return candidate
+                }
+                runCatching { candidate.release() }
+            }
+        }
+        return VirtualDisplayController()
+    }
+
+    private suspend fun recycleOrReleaseDisplay(vd: VirtualDisplayController, pkg: String?) {
+        val id = vd.displayId
+        if (reuseWindowDisplays &&
+            id != null &&
+            ShizukuManager.state.value == dev.kryvanta.olyvexis.shizuku.ShizukuState.Ready
+        ) {
+            val detached = runCatching { vd.setSurface(null) }.isSuccess
+            if (detached) {
+                if (!pkg.isNullOrBlank()) {
+                    val qPkg = "'${pkg.replace("'", "'\\''")}'"
+                    runCatching { ShizukuManager.runCommand("am force-stop $qPkg") }
+                }
+                val parked = synchronized(parkedDisplaysLock) {
+                    if (parkedDisplays.size < MAX_WINDOWS) {
+                        parkedDisplays.addLast(vd)
+                        true
+                    } else {
+                        false
+                    }
+                }
+                if (parked) return
+            }
+        }
+        runCatching { vd.release() }
+    }
+
     fun attachSurface(windowId: Int, surface: Surface) {
         scope.launch {
             val window = find(windowId) ?: return@launch
@@ -1096,13 +1142,14 @@ object DesktopController {
                     existing.setSurface(surface)
                     return@launch
                 }
-                val vd = VirtualDisplayController()
+                val vd = acquireWindowDisplay()
                 createdDisplay = vd
                 displays[windowId] = vd
                 val (bw, bh, dpi) = computeBufferSpec(window.width, window.height, window.app.component.packageName)
-                val (displayId, _) = vd.attach(bw, bh, dpi, surface)
+                val (displayId, created) = vd.attach(bw, bh, dpi, surface)
+                if (!created) vd.resize(bw, bh, dpi)
                 if (displays[windowId] !== vd) {
-                    vd.release()
+                    recycleOrReleaseDisplay(vd, window.app.component.packageName)
                     return@launch
                 }
                 createdDisplay = null
@@ -1419,10 +1466,11 @@ object DesktopController {
 
     fun close(windowId: Int) {
         dev.kryvanta.olyvexis.game.GameModeController.onWindowClosed(windowId)
-        find(windowId)?.let(::saveBounds)
+        val win = find(windowId)
+        win?.let(::saveBounds)
         _windows.update { list -> list.filterNot { it.id == windowId } }
         val vd = displays.remove(windowId) ?: return
-        scope.launch { withFocusTransition { vd.release() } }
+        scope.launch { withFocusTransition { recycleOrReleaseDisplay(vd, win?.app?.component?.packageName) } }
     }
 
     fun closeAll() {
@@ -1430,36 +1478,36 @@ object DesktopController {
         if (toRelease.isNotEmpty()) {
             scope.launch {
                 withFocusTransition {
-                    for (vd in toRelease) runCatching { vd.release() }
+                    for ((vd, pkg) in toRelease) runCatching { recycleOrReleaseDisplay(vd, pkg) }
                 }
             }
         }
     }
 
-    /** Closes every window and awaits releasing all child virtual displays before returning. */
+    /** Closes every window and awaits recycling/releasing all child virtual displays before returning. */
     suspend fun closeAllAndWait() {
         val toRelease = clearAllWindows()
         if (toRelease.isNotEmpty()) {
             withFocusTransition {
-                for (vd in toRelease) runCatching { vd.release() }
+                for ((vd, pkg) in toRelease) runCatching { recycleOrReleaseDisplay(vd, pkg) }
             }
         }
     }
 
-    private fun clearAllWindows(): List<VirtualDisplayController> {
+    private fun clearAllWindows(): List<Pair<VirtualDisplayController, String?>> {
         dev.kryvanta.olyvexis.game.GameModeController.exit(silent = true)
         mouseAsTouch.reset()
         consumedShortcutKeys.clear()
         val current = _windows.value
         current.forEach(::saveBounds)
         _windows.value = emptyList()
-        val toRelease = mutableListOf<VirtualDisplayController>()
+        val toRelease = mutableListOf<Pair<VirtualDisplayController, String?>>()
         for (w in current) {
-            displays.remove(w.id)?.let { toRelease += it }
+            displays.remove(w.id)?.let { toRelease += it to w.app.component.packageName }
         }
         val leftoverKeys = displays.keys.toList()
         for (k in leftoverKeys) {
-            displays.remove(k)?.let { toRelease += it }
+            displays.remove(k)?.let { toRelease += it to null }
         }
         closeOverlays()
         dismissNotification()

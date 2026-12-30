@@ -410,10 +410,13 @@ object ExternalDevices {
     }
 
     fun isPhysicalKeyboardEvent(event: KeyEvent): Boolean {
-        if (event.deviceId <= 0) return false
+        if (event.deviceId <= 0 || KeyEvent.isGamepadButton(event.keyCode)) return false
         val dev = event.device ?: return false
-        return !dev.isVirtual &&
-            dev.isExternal &&
+        if (dev.isVirtual) return false
+        // Composite Bluetooth keyboards often advertise gamepad/media sources alongside an alphabetic
+        // keyboard; trust any non-virtual alphabetic keyboard for non-gamepad keys.
+        if (dev.keyboardType == InputDevice.KEYBOARD_TYPE_ALPHABETIC) return true
+        return dev.isExternal &&
             dev.keyboardType != InputDevice.KEYBOARD_TYPE_NONE &&
             !dev.supportsSource(InputDevice.SOURCE_GAMEPAD) &&
             !dev.supportsSource(InputDevice.SOURCE_JOYSTICK)

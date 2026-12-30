@@ -65,6 +65,11 @@ class DesktopNotificationService : NotificationListenerService() {
 
         suspend fun setEnabled(on: Boolean) {
             runCatching {
+                if (on) {
+                    runCatching {
+                        ShizukuManager.runCommand("appops set ${BuildConfig.APPLICATION_ID} ACCESS_RESTRICTED_SETTINGS allow")
+                    }
+                }
                 ShizukuManager.runCommand("cmd notification ${if (on) "allow_listener" else "disallow_listener"} $COMPONENT")
             }.onFailure { Log.w(TAG, "Could not ${if (on) "enable" else "disable"} desktop notifications", it) }
         }
